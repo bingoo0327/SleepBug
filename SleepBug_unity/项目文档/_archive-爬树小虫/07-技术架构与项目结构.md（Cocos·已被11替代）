@@ -1,0 +1,231 @@
+# 07 · 技术架构与项目结构
+
+> Cocos Creator 3.8.8 · 分层架构 · 微信小游戏适配
+> 版本 v0.1（2026-09-03）
+
+---
+
+## 一、工程目录
+
+```
+ I:\NewWork2026\助眠游戏\
+ ├── SleepBug/                        # Cocos 工程
+ │   ├── assets/
+ │   │   ├── scripts/
+ │   │   │   ├── GameRoot.ts          # 入口，挂载在场景根节点
+ │   │   │   ├── config/              # 静态配置（纯数据，无逻辑）
+ │   │   │   ├── core/                # 核心系统（单例管理器）
+ │   │   │   ├── model/               # 数据模型 + 存档
+ │   │   │   ├── util/                # 工具（数学、随机、时间、对象池）
+ │   │   │   └── view/                # 视图组件（挂在节点上）
+ │   │   ├── scenes/
+ │   │   │   ├── Boot.scene           # 启动
+ │   │   │   └── Main.scene           # 主场景
+ │   │   ├── resources/
+ │   │   │   ├── audio/               # 动态加载（分包）
+ │   │   │   └── textures/
+ │   │   ├── art/                     # 美术源（不入包，仅工程内引用）
+ │   │   │   ├── concept/             # 概念小样
+ │   │   │   ├── creatures/           # 昆虫
+ │   │   │   ├── trees/               # 场景
+ │   │   │   └── ui/
+ │   │   └── prefabs/
+ │   ├── settings/v2/
+ │   ├── profiles/v2/
+ │   ├── package.json                 # name: SleepBug, creator: 3.8.8
+ │   └── tsconfig.json
+ └── 项目文档/                         # 本目录
+```
+
+---
+
+## 二、分层职责
+
+| 层 | 职责 | 依赖 | 禁止 |
+|----|------|------|------|
+| **config** | 纯静态数据（数值表、掉落表、皮肤表、时段表） | 无 | 禁止写逻辑、禁止 import core |
+| **util** | 无状态工具函数 | 无 | 禁止 import 其他层 |
+| **model** | 数据结构 + 存档读写 + 状态 | config, util | 禁止操作节点 |
+| **core** | 系统管理器（单例）：输入、音频、爬升、生成、广告、商城 | config, model, util | 禁止直接操作具体 UI 节点（走事件） |
+| **view** | UI / 场景组件，表现层 | core, model, config | 禁止写业务规则 |
+| **GameRoot** | 组装、初始化顺序、生命周期 | 全部 | — |
+
+> **依赖方向单向**：`view → core → model → config`，`util` 为横切。
+
+---
+
+## 三、核心管理器（core）
+
+| 类 | 职责 | 关键接口 |
+|----|------|---------|
+| `GameState` | 全局状态机（BOOT/IDLE/RESTING/SLEEP/…） | `setState()`, `on()` |
+| `ClimbSystem` | 爬升计算：点击 / 呼吸节拍 / 自动爬升 | `onClick()`, `update(dt)`, `heightM` |
+| `BreathSystem` | 呼吸节拍周期与顺势判定 | `getPhase()`, `isInhalePeak()` |
+| `TreeGenerator` | 树干分段对象池 + 树叉/收集物生成 | `update(height)`, `recycle()` |
+| `CollectSystem` | 收集判定、掉落、入账 | `tryCollect(item)`, `rollDrop(height)` |
+| `TimeSystem` | 昼夜相位、时段插值、时间校验 | `samplePhase()`, `getNightFactor()` |
+| `AudioManager` | 三层 BGM + SFX + 淡变 | `playMelody()`, `fadeTo()`, `playSfx()` |
+| `SaveManager` | 存档读写、迁移、校验 | `load()`, `save()`, `migrate()` |
+| `OfflineSystem` | 离线收益结算 | `settle()` |
+| `ShopService` | 购买、解锁、切换 | `buy()`, `equip()` |
+| `AdService` | 激励视频、频控、静默时段 | `showRewarded()`, `canShow()` |
+| `SleepModeSystem` | 睡眠计时、渐暗 | `start(min)`, `stop()` |
+
+---
+
+## 四、关键技术方案
+
+### 4.1 树干无限滚动（对象池）
+
+```
+ 屏幕纵向：小虫固定在 65% 位置，树干向下滚动
+
+        ┌─────────────┐  y = +1334
+        │  Segment+2  │  ← 池[2]
+        ├─────────────┤
+        │  Segment+1  │  ← 池[1]       当前显示范围
+        ├─────────────┤  y = 0
+        │  Segment 0  │  ← 池[0]   ← 小虫在 y = 65%
+        ├─────────────┤
+        │  Segment-1  │  ← 池[3]
+        └─────────────┘  y = -1334
+```
+
+| 项 | 值 |
+|----|-----|
+| Segment 高度 | 1334 px（1 屏） |
+| 池容量 | **4** |
+| 回收条件 | `segment.y + H < -1.2 * H` → 移到最上方并重新随机化 |
+| 重新随机化 | 换树干贴图变体、重新生成树叉位置、重新 roll 收集物 |
+| DrawCall 控制 | 树干 + 树叉 + 收集物**打图集**，目标 DrawCall ≤ **25** |
+
+```ts
+// TreeGenerator 核心循环
+update(scrollY: number) {
+  const H = SEGMENT_HEIGHT;
+  const baseIndex = Math.floor(scrollY / H);
+  for (let i = -1; i <= 2; i++) {
+    const idx = baseIndex + i;
+    const seg = this.pool[i + 1];
+    if (seg.index !== idx) {
+      seg.index = idx;
+      this.randomize(seg, idx);      // 换新内容
+    }
+    seg.node.y = -(scrollY - idx * H);
+  }
+}
+```
+
+### 4.2 呼吸节拍
+
+```ts
+// BreathSystem
+const INHALE = 4.0, EXHALE = 6.0, PERIOD = 10.0;
+
+getPhase(t: number): { phase: 'in'|'out', progress: number, isPeak: boolean } {
+  const p = (t % PERIOD) / PERIOD;
+  if (p < INHALE / PERIOD) {
+    const progress = p / (INHALE / PERIOD);
+    return { phase: 'in', progress, isPeak: progress > 0.7 };
+  }
+  return { phase: 'out', progress: (p - INHALE/PERIOD) / (EXHALE/PERIOD), isPeak: false };
+}
+```
+
+> `isPeak` 为 `progress > 0.7`，即吸气阶段后 30%（1.2 s），对应文档中的顺势窗口。
+
+### 4.3 昼夜插值
+
+```ts
+// TimeSystem
+getNightFactor(heightM: number): number {
+  // 0 = 黄昏最亮，1 = 深夜最暗
+  if (heightM >= 200) return 0.35;         // 黎明回升
+  return clamp01(heightM / 200);
+}
+
+samplePhase(heightM: number): PhaseParams {
+  const [a, b, t] = locateSegment(heightM);
+  return lerpParams(PHASE_TABLE[a], PHASE_TABLE[b], smoothstep(t));
+}
+```
+
+### 4.4 存档与防刷
+
+```ts
+// SaveManager
+save() {
+  const data = { ...this.data, lastSaveAt: Date.now() };
+  const json = JSON.stringify(data);
+  const checksum = simpleHash(json + SALT);
+  wx.setStorageSync(KEY, { json, checksum });
+}
+
+// 时间倒退检测
+settleOffline() {
+  const now = Date.now();
+  if (now < this.data.lastOnlineAt) {
+    console.warn('[SaveManager] 系统时间倒退，本轮离线收益为 0');
+    return { dew: 0, petal: 0, glow: 0, meters: 0, suspicious: true };
+  }
+  const elapsed = Math.min(now - this.data.lastOnlineAt, 12 * 3600 * 1000);
+  // ...
+}
+```
+
+### 4.5 微信小游戏适配清单
+
+| 项 | 处理 |
+|----|------|
+| 音频解锁 | 首次 `touchstart` 后调用 `wx.createInnerAudioContext()` 并播放一段静音 |
+| 分包 | `game.json` 配置 `subpackages`，用 `cc.assetManager.loadBundle()` 加载 |
+| 广告 | `wx.createRewardedVideoAd()`，需处理 `onClose`、`onError` |
+| 存储 | `wx.setStorageSync`（上限 10 MB） |
+| 后台 | `wx.onHide` 强制存档 + 音频淡出；`wx.onShow` 结算离线 |
+| 分享 | `wx.shareAppMessage()`，分享图 = 当前画面截图 + 温柔文案 |
+| 安全区 | `wx.getSystemInfoSync().safeArea` |
+| 屏幕常亮 | **不设置**（允许用户锁屏） |
+
+---
+
+## 五、性能预算
+
+| 指标 | 目标 | 说明 |
+|------|------|------|
+| 帧率 | **60 FPS**（低端机 ≥ 30） | |
+| DrawCall | **≤ 25** | 靠图集 + 合批 |
+| 内存 | **≤ 180 MB** | 微信 iOS 小游戏警戒线 |
+| 节点数 | **≤ 300** | 对象池严格控制 |
+| 启动耗时 | **≤ 3 s**（首屏可交互） | 分包异步加载 |
+| 包体（主包） | **≤ 3.5 MB** | 硬限制 4 MB |
+
+---
+
+## 六、编码规范
+
+| 项 | 规范 |
+|----|------|
+| 命名 | 类 PascalCase，方法/变量 camelCase，常量 UPPER_SNAKE |
+| 文件 | 一个文件一个类，文件名 = 类名 |
+| 事件 | 统一走 `EventBus`（core/util/EventBus.ts），禁止直接持有引用 |
+| 日志 | 统一 `Log.i/w/e()`，**构建时自动剔除** |
+| 魔法数字 | **全部进 config**，禁止代码中出现裸数值 |
+| 注释 | 中文，解释"为什么"而非"是什么" |
+| 异步 | 统一 `async/await`，禁止回调地狱 |
+
+---
+
+## 七、与 CYZW 的复用
+
+| 可复用 | 内容 |
+|--------|------|
+| ✅ | `util/` 下大部分工具（随机、时间、对象池、数学） |
+| ✅ | 分层架构与命名习惯 |
+| ✅ | 微信小游戏适配经验（分包、广告、存档） |
+| ✅ | 美术生产流程（9 宫格小样 → pixian.ai → 命名规范） |
+| ❌ | Service 层（CYZW 的 12 个 Service 与经营玩法强耦合） |
+| ❌ | 音频系统（CYZW 是 Pixel RPG 方波音色，本作需全新治愈系） |
+
+---
+
+*文档版本 v0.1 · 2026-09-03 · 待评审*

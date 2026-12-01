@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+<defs>
+ <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#071725"/><stop offset=".55" stop-color="#06121d"/><stop offset="1" stop-color="#02080f"/></linearGradient>
+ <radialGradient id="halo"><stop stop-color="#47737b" stop-opacity=".28"/><stop offset="1" stop-color="#0b1d2a" stop-opacity="0"/></radialGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="10" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <pattern id="stars" width="150" height="180" patternUnits="userSpaceOnUse"><circle cx="24" cy="34" r="1.5" fill="#d8d0b8" opacity=".35"/><circle cx="110" cy="120" r="1" fill="#a8c2c1" opacity=".3"/></pattern>
+</defs>
+<rect width="1080" height="1920" fill="#01050a"/>
+<rect x="36" y="28" width="1008" height="1864" rx="46" fill="url(#bg)" stroke="#d8d0b8" stroke-opacity=".28" stroke-width="2"/>
+<rect x="50" y="42" width="980" height="1836" rx="36" fill="url(#stars)" opacity=".5"/>
+<ellipse cx="540" cy="790" rx="430" ry="520" fill="url(#halo)"/>
+<path d="M320 40 L420 40 L720 800 L610 800 Z M660 40 L760 40 L470 800 L360 800 Z" fill="#86b4b8" opacity=".035"/>
+<!-- corner ornaments -->
+<g fill="none" stroke="#d8d0b8" stroke-opacity=".55" stroke-width="2"><path d="M90 180V92h88 M990 180V92h-88 M90 1740v88h88 M990 1740v88h-88"/><path d="M108 150v-40h40 M972 150v-40h-40 M108 1770v40h40 M972 1770v40h-40"/></g>
+<!-- top score -->
+<text x="540" y="220" text-anchor="middle" fill="#e8e1cb" font-family="Georgia,serif" font-size="72" letter-spacing="9">90000.00M</text>
+<g stroke="#d8d0b8" stroke-width="2" fill="none" opacity=".72"><path d="M270 270H470 M610 270H810"/><path d="M490 270q20-25 40 0q20 25 40 0"/><circle cx="540" cy="270" r="8"/><path d="M516 264l-8 6 8 6 M564 264l8 6-8 6"/></g>
+<!-- progress -->
+<g stroke="#d8d0b8" opacity=".72"><line x1="916" y1="330" x2="916" y2="1540" stroke-width="2"/><line x1="916" y1="1210" x2="916" y2="1540" stroke="#a9c8c7" stroke-width="4"/></g>
+<g fill="none" stroke="#e8e1cb" stroke-width="3"><path d="M892 320h48v40a24 24 0 0 1-48 0z"/><path d="M892 330h-18a20 20 0 0 0 18 26M940 330h18a20 20 0 0 1-18 26M916 384v30M895 420h42"/></g>
+<text x="884" y="1190" text-anchor="end" fill="#e8e1cb" font-size="26" font-family="Georgia,serif">20.00%</text>
+<circle cx="916" cy="1210" r="8" fill="#c7b985"/>
+<!-- jellyfish focus -->
+<g filter="url(#glow)" fill="none" stroke="#d7c48d" stroke-width="6">
+ <path d="M350 860c0-170 85-250 190-250s190 80 190 250c0 28-18 44-46 44H396c-28 0-46-16-46-44z" fill="#b7d0cd" fill-opacity=".09"/>
+ <path d="M395 905c-2 120 40 150 8 330M488 905c-10 140 28 190-2 370M592 905c10 140-28 190 2 370M685 905c2 120-40 150-8 330"/>
+ <path d="M410 830q130 58 260 0" stroke="#e8e1cb" opacity=".7"/>
+ <circle cx="540" cy="760" r="42" fill="#a9c8c7" fill-opacity=".28" stroke="none"/>
+</g>
+<text x="540" y="1330" text-anchor="middle" fill="#d8d0b8" opacity=".7" font-family="Georgia,serif" font-size="20" letter-spacing="8">THE SILENT CURRENT</text>
+<!-- bottom controls -->
+<g fill="none" stroke="#d8d0b8" stroke-width="4" opacity=".9">
+ <g transform="translate(255 1580)"><circle r="14"/><ellipse cy="-48" rx="22" ry="32"/><ellipse cy="48" rx="22" ry="32"/><ellipse cx="-48" rx="32" ry="22"/><ellipse cx="48" rx="32" ry="22"/></g>
+ <g transform="translate(540 1580)"><path d="M0-70C-44-8-58 18-58 42a58 58 0 0 0 116 0C58 18 44-8 0-70z"/><path d="M-24 42a24 24 0 0 0 24 20" opacity=".6"/></g>
+ <g transform="translate(825 1580)"><circle r="28"/><circle r="9"/><path d="M0-62v20M0 42v20M-62 0h20M42 0h20M-44-44l14 14M30 30l14 14M44-44L30-30M-30 30l-14 14"/></g>
+</g>
+<g fill="#e8e1cb" text-anchor="middle" font-family="Georgia,serif"><text x="255" y="1700" font-size="28">5 / 5</text><text x="540" y="1700" font-size="28">100.22M</text><text x="825" y="1700" font-size="23" letter-spacing="3">SETTINGS</text></g>
+<text x="540" y="1805" text-anchor="middle" fill="#d8d0b8" opacity=".45" font-size="18" letter-spacing="12">DEEP SEA · STILLNESS</text>
+</svg>

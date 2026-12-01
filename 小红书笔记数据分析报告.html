@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>小红书创作者笔记数据分析报告</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+            background: #f5f5f7;
+            color: #1d1d1f;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+        .header h1 {
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            background: linear-gradient(135deg, #ff2442, #ff6080);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .header .subtitle {
+            font-size: 14px;
+            color: #86868b;
+        }
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 16px;
+            margin-bottom: 32px;
+        }
+        .kpi-card {
+            background: white;
+            border-radius: 16px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+        }
+        .kpi-card .label {
+            font-size: 13px;
+            color: #86868b;
+            margin-bottom: 4px;
+        }
+        .kpi-card .value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #1d1d1f;
+        }
+        .kpi-card .unit {
+            font-size: 14px;
+            color: #86868b;
+            font-weight: 400;
+        }
+        .kpi-card.highlight {
+            background: linear-gradient(135deg, #ff2442, #ff6080);
+        }
+        .kpi-card.highlight .label,
+        .kpi-card.highlight .value,
+        .kpi-card.highlight .unit {
+            color: white;
+        }
+        .section {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+        }
+        .section-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 16px;
+            padding-left: 12px;
+            border-left: 4px solid #ff2442;
+        }
+        .chart-container {
+            width: 100%;
+            height: 400px;
+        }
+        .chart-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+        @media (max-width: 768px) {
+            .chart-row { grid-template-columns: 1fr; }
+        }
+        .analysis-content {
+            font-size: 14px;
+            color: #333;
+        }
+        .analysis-content h4 {
+            font-size: 16px;
+            margin: 16px 0 8px;
+            color: #1d1d1f;
+        }
+        .analysis-content p {
+            margin-bottom: 8px;
+        }
+        .analysis-content ul {
+            padding-left: 20px;
+            margin-bottom: 12px;
+        }
+        .analysis-content li {
+            margin-bottom: 4px;
+        }
+        .tag {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            margin-right: 4px;
+        }
+        .tag-red { background: #ffe5e9; color: #ff2442; }
+        .tag-blue { background: #e5f0ff; color: #0066ff; }
+        .tag-green { background: #e5ffe9; color: #00b42a; }
+        .tag-orange { background: #fff7e5; color: #ff7d00; }
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        .data-table th, .data-table td {
+            padding: 10px 12px;
+            text-align: right;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .data-table th {
+            background: #fafafa;
+            font-weight: 600;
+            color: #666;
+        }
+        .data-table td:first-child, .data-table th:first-child {
+            text-align: left;
+        }
+        .highlight-row {
+            background: #fff5f6;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>小红书创作者笔记数据分析报告</h1>
+            <p class="subtitle">数据周期：2026-08-30 至 2026-09-18 ｜ 共 13 条笔记</p>
+        </div>
+
+        <!-- KPI 概览 -->
+        <div class="kpi-grid">
+            <div class="kpi-card highlight">
+                <div class="label">总曝光量</div>
+                <div class="value">26,958</div>
+            </div>
+            <div class="kpi-card">
+                <div class="label">总观看量</div>
+                <div class="value">5,390</div>
+            </div>
+            <div class="kpi-card">
+                <div class="label">总点赞</div>
+                <div class="value">255</div>
+            </div>
+            <div class="kpi-card">
+                <div class="label">总收藏</div>
+                <div class="value">101</div>
+            </div>
+            <div class="kpi-card">
+                <div class="label">总评论</div>
+                <div class="value">57</div>
+            </div>
+            <div class="kpi-card">
+                <div class="label">总涨粉</div>
+                <div class="value">21</div>
+            </div>
+        </div>
+
+        <!-- 单条笔记曝光观看排名 -->
+        <div class="section">
+            <div class="section-title">单条笔记曝光与观看排名</div>
+            <div id="chart-ranking" class="chart-container"></div>
+        </div>
+
+        <div class="chart-row">
+            <!-- 互动数据对比 -->
+            <div class="section">
+                <div class="section-title">各笔记互动数据对比</div>
+                <div id="chart-engagement" class="chart-container" style="height:350px"></div>
+            </div>
+
+            <!-- 系列对比 -->
+            <div class="section">
+                <div class="section-title">内容系列表现对比</div>
+                <div id="chart-series" class="chart-container" style="height:350px"></div>
+            </div>
+        </div>
+
+        <!-- 转化漏斗 -->
+        <div class="section">
+            <div class="section-title">整体数据转化漏斗</div>
+            <div id="chart-funnel" class="chart-container" style="height:300px"></div>
+        </div>
+
+        <!-- 详细数据表 -->
+        <div class="section">
+            <div class="section-title">完整笔记数据明细</div>
+            <div style="overflow-x:auto">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>笔记名称</th>
+                            <th>发布时间</th>
+                            <th>曝光</th>
+                            <th>观看</th>
+                            <th>点击率</th>
+                            <th>点赞</th>
+                            <th>评论</th>
+                            <th>收藏</th>
+                            <th>涨粉</th>
+                            <th>分享</th>
+                            <th>人均时长</th>
+                        </tr>
+                    </thead>
+                    <tbody id="data-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 分析结论与建议 -->
+        <div class="section">
+            <div class="section-title">深度分析与优化建议</div>
+            <div class="analysis-content">
+                <h4>一、核心发现</h4>
+                <ul>
+                    <li><span class="tag tag-red">爆款突出</span><strong>《深海之眠Day.4》是绝对爆款</strong>：单条曝光9,694（占总曝光36%），观看2,130（占39.5%），点赞115（占45%），收藏43（占42.6%），涨粉10（占47.6%）。这条笔记几乎撑起了账号近四成的数据。</li>
+                    <li><span class="tag tag-blue">点击率两极分化</span>封面点击率最高达20.7%（Day.4、Day.9），最低仅8.7%（无标题笔记）。高点击率笔记集中在"深海之眠"系列，说明该系列的封面风格更受用户欢迎。</li>
+                    <li><span class="tag tag-green">系列化效果显著</span>"深海之眠"系列（9条）贡献了71.3%的曝光和72.3%的观看，数据表现明显优于"摆摊王"系列（4条）。</li>
+                    <li><span class="tag tag-orange">涨粉效率偏低</span>13条笔记总涨粉仅21人，爆款笔记（Day.4）贡献了近一半。平均每条笔记涨粉1.6人，转化效率有较大提升空间。</li>
+                </ul>
+
+                <h4>二、爆款笔记特征分析</h4>
+                <p>对比爆款《深海之眠Day.4》与其他笔记，发现以下共同特征：</p>
+                <ul>
+                    <li><strong>封面点击率高（20.7%）</strong>：远高于平均水平（约13.3%），说明封面设计和标题在推荐流中极具吸引力。</li>
+                    <li><strong>收藏率高（2.0%）</strong>：收藏43个，收藏率（收藏/观看）达2.0%，说明内容有较强的实用价值或情绪价值，用户愿意保存。</li>
+                    <li><strong>发布时间为晚上22:39</strong>：符合小红书用户晚间活跃高峰时段。</li>
+                    <li><strong>系列内容的第4期</strong>：前3期积累了一定的粉丝基础，第4期内容可能在选题或制作上有突破。</li>
+                </ul>
+
+                <h4>三、问题诊断</h4>
+                <ul>
+                    <li><strong>数据波动大</strong>：单条曝光从708到9,694，相差13.7倍。说明内容稳定性不足，爆款难以复制。</li>
+                    <li><strong>互动深度不够</strong>：平均评论率仅1.06%，评论数普遍偏低。内容缺乏引导互动的设计。</li>
+                    <li><strong>"无标题笔记"表现差</strong>：曝光898、点击率8.7%、点赞仅2，标题缺失严重影响推荐和点击。</li>
+                    <li><strong>分享率极低</strong>：总分享仅10次，分享率0.19%，内容缺乏社交传播属性。</li>
+                </ul>
+
+                <h4>四、优化建议</h4>
+                <ul>
+                    <li><strong>1. 复制爆款公式</strong>：分析《深海之眠Day.4》的封面风格、标题句式、内容结构，在后续笔记中复用。特别是高点击率（20%+）的封面设计思路。</li>
+                    <li><strong>2. 深耕"深海之眠"系列</strong>：该系列数据表现远优于其他内容，建议将主要精力放在这个IP上，保持更新频率。</li>
+                    <li><strong>3. 优化封面与标题</strong>：点击率低于10%的笔记（Day.3、无标题、摆摊王Day.2）需要重新审视封面设计，确保每条笔记都有明确的标题和吸引人的封面。</li>
+                    <li><strong>4. 提升互动引导</strong>：在视频结尾或文案中增加提问、投票、互动话题，提高评论率。例如："你有没有过类似的经历？评论区聊聊"。</li>
+                    <li><strong>5. 固定发布时间</strong>：建议在晚间22:00-23:00发布，与目标受众活跃时间匹配。</li>
+                    <li><strong>6. 关注收藏价值</strong>：收藏率高的内容往往能获得更长尾的推荐流量。在内容中增加"干货总结""实用清单""避坑指南"等元素，提升收藏意愿。</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 数据
+        const notes = [
+            { name: '深海之眠Day.10', date: '09-18', exposure: 949, views: 206, ctr: 12.1, likes: 11, comments: 5, saves: 5, followers: 2, shares: 1, duration: 9, series: '深海之眠' },
+            { name: '深海之眠Day.9', date: '09-16', exposure: 2373, views: 589, ctr: 20.6, likes: 50, comments: 5, saves: 21, followers: 5, shares: 0, duration: 11, series: '深海之眠' },
+            { name: '深海之眠Day.8', date: '09-15', exposure: 1354, views: 174, ctr: 10.7, likes: 12, comments: 4, saves: 4, followers: 0, shares: 1, duration: 6, series: '深海之眠' },
+            { name: '深海之眠Day.5-7', date: '09-14', exposure: 1489, views: 269, ctr: 11.0, likes: 9, comments: 3, saves: 3, followers: 0, shares: 0, duration: 14, series: '深海之眠' },
+            { name: '无标题笔记', date: '09-12', exposure: 898, views: 113, ctr: 8.7, likes: 2, comments: 0, saves: 0, followers: 1, shares: 1, duration: 6, series: '其他' },
+            { name: '深海之眠Day.4', date: '09-09', exposure: 9694, views: 2130, ctr: 20.7, likes: 115, comments: 11, saves: 43, followers: 10, shares: 3, duration: 9, series: '深海之眠' },
+            { name: '深海之眠Day.3', date: '09-08', exposure: 828, views: 153, ctr: 8.8, likes: 8, comments: 4, saves: 1, followers: 0, shares: 1, duration: 7, series: '深海之眠' },
+            { name: '深海之眠Day.2', date: '09-07', exposure: 708, views: 120, ctr: 11.2, likes: 4, comments: 0, saves: 0, followers: 0, shares: 0, duration: 5, series: '深海之眠' },
+            { name: '深海之眠Day.1', date: '09-05', exposure: 924, views: 145, ctr: 15.9, likes: 7, comments: 5, saves: 2, followers: 0, shares: 0, duration: 5, series: '深海之眠' },
+            { name: '摆摊王中王', date: '09-05', exposure: 2083, views: 387, ctr: 13.2, likes: 14, comments: 6, saves: 12, followers: 1, shares: 1, duration: 6, series: '摆摊王' },
+            { name: '摆摊王中王Day.3', date: '09-02', exposure: 1052, views: 239, ctr: 10.1, likes: 6, comments: 2, saves: 1, followers: 1, shares: 2, duration: 26, series: '摆摊王' },
+            { name: '我是摆摊王Day.2', date: '08-31', exposure: 1021, views: 168, ctr: 9.4, likes: 7, comments: 2, saves: 1, followers: 1, shares: 0, duration: 2, series: '摆摊王' },
+            { name: '我是摆摊王', date: '08-30', exposure: 3585, views: 697, ctr: 16.8, likes: 10, comments: 10, saves: 8, followers: 0, shares: 0, duration: 6, series: '摆摊王' }
+        ];
+
+        // 填充表格
+        const tbody = document.getElementById('data-tbody');
+        [...notes].sort((a, b) => b.exposure - a.exposure).forEach(note => {
+            const tr = document.createElement('tr');
+            if (note.exposure > 5000) tr.className = 'highlight-row';
+            tr.innerHTML = `
+                <td>${note.name}</td>
+                <td>${note.date}</td>
+                <td>${note.exposure.toLocaleString()}</td>
+                <td>${note.views.toLocaleString()}</td>
+                <td>${note.ctr}%</td>
+                <td>${note.likes}</td>
+                <td>${note.comments}</td>
+                <td>${note.saves}</td>
+                <td>${note.followers}</td>
+                <td>${note.shares}</td>
+                <td>${note.duration}s</td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        // 图表1：曝光观看排名（横向柱状图）
+        const sortedByExposure = [...notes].sort((a, b) => a.exposure - b.exposure);
+        const chartRanking = echarts.init(document.getElementById('chart-ranking'));
+        chartRanking.setOption({
+            tooltip: {
+                trigger: 'axis',
+                axisPointer: { type: 'shadow' },
+                confine: true
+            },
+            legend: {
+                data: ['曝光量', '观看量'],
+                bottom: 0
+            },
+            grid: { left: 100, right: 40, top: 20, bottom: 40 },
+            xAxis: { type: 'value' },
+            yAxis: {
+                type: 'category',
+                data: sortedByExposure.map(n => n.name),
+                axisLabel: { fontSize: 11 }
+            },
+            series: [
+                {
+                    name: '曝光量',
+                    type: 'bar',
+                    data: sortedByExposure.map(n => n.exposure),
+                    itemStyle: { color: '#ff2442', borderRadius: [0, 4, 4, 0] }
+                },
+                {
+                    name: '观看量',
+                    type: 'bar',
+                    data: sortedByExposure.map(n => n.views),
+                    itemStyle: { color: '#ffb3c1', borderRadius: [0, 4, 4, 0] }
+                }
+            ]
+        });
+
+        // 图表2：互动数据对比
+        const chartEngagement = echarts.init(document.getElementById('chart-engagement'));
+        chartEngagement.setOption({
+            tooltip: {
+                trigger: 'axis',
+                axisPointer: { type: 'shadow' },
+                confine: true
+            },
+            legend: {
+                data: ['点赞', '收藏', '评论'],
+                bottom: 0
+            },
+            grid: { left: 50, right: 20, top: 20, bottom: 50 },
+            xAxis: {
+                type: 'category',
+                data: notes.map(n => n.name.replace('深海之眠', '').replace('我是摆摊王', '摆摊').replace('摆摊王中王', '摆摊王中王')),
+                axisLabel: { rotate: 45, fontSize: 10 }
+            },
+            yAxis: { type: 'value' },
+            series: [
+                {
+                    name: '点赞',
+                    type: 'bar',
+                    stack: 'total',
+                    data: notes.map(n => n.likes),
+                    itemStyle: { color: '#ff2442' }
+                },
+                {
+                    name: '收藏',
+                    type: 'bar',
+                    stack: 'total',
+                    data: notes.map(n => n.saves),
+                    itemStyle: { color: '#ff7d00' }
+                },
+                {
+                    name: '评论',
+                    type: 'bar',
+                    stack: 'total',
+                    data: notes.map(n => n.comments),
+                    itemStyle: { color: '#0066ff' }
+                }
+            ]
+        });
+
+        // 图表3：系列对比
+        const chartSeries = echarts.init(document.getElementById('chart-series'));
+        chartSeries.setOption({
+            tooltip: {
+                trigger: 'item',
+                confine: true
+            },
+            legend: {
+                orient: 'vertical',
+                right: 10,
+                top: 'center'
+            },
+            series: [
+                {
+                    name: '内容系列曝光占比',
+                    type: 'pie',
+                    radius: ['40%', '70%'],
+                    center: ['40%', '50%'],
+                    label: {
+                        formatter: '{b}\n{d}%',
+                        fontSize: 12
+                    },
+                    data: [
+                        { value: 19217, name: '深海之眠系列', itemStyle: { color: '#ff2442' } },
+                        { value: 7741, name: '摆摊王系列', itemStyle: { color: '#0066ff' } }
+                    ]
+                }
+            ]
+        });
+
+        // 图表4：转化漏斗
+        const chartFunnel = echarts.init(document.getElementById('chart-funnel'));
+        chartFunnel.setOption({
+            tooltip: {
+                trigger: 'item',
+                formatter: '{b}: {c}',
+                confine: true
+            },
+            series: [
+                {
+                    type: 'funnel',
+                    left: '10%',
+                    width: '80%',
+                    label: {
+                        show: true,
+                        position: 'inside',
+                        formatter: '{b}\n{c}',
+                        fontSize: 13
+                    },
+                    data: [
+                        { value: 26958, name: '曝光量', itemStyle: { color: '#ff2442' } },
+                        { value: 5390, name: '观看量', itemStyle: { color: '#ff6080' } },
+                        { value: 255, name: '点赞', itemStyle: { color: '#ff99a8' } },
+                        { value: 101, name: '收藏', itemStyle: { color: '#ffb3c1' } },
+                        { value: 21, name: '涨粉', itemStyle: { color: '#ffccd5' } }
+                    ]
+                }
+            ]
+        });
+
+        // 响应式
+        window.addEventListener('resize', () => {
+            chartRanking.resize();
+            chartEngagement.resize();
+            chartSeries.resize();
+            chartFunnel.resize();
+        });
+    </script>
+</body>
+</html>

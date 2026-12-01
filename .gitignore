@@ -1,0 +1,78 @@
+# ============================================================
+# SleepBug · 深海助眠
+# Unity 2022.3.62f3 · 团结引擎微信小游戏
+#
+# 本仓库只保留：C# 源码、Unity 资产、工程设置、设计文档
+# 生成物 / 缓存 / 大型美术源文件 / 外部 SDK 均不入库，
+# 还原方式见 README.md「未入库内容」一节。
+# ============================================================
+
+# ---------- Unity 生成目录 ----------
+SleepBug_unity/SleepBug_unity/[Ll]ibrary/
+SleepBug_unity/SleepBug_unity/[Tt]emp/
+SleepBug_unity/SleepBug_unity/[Oo]bj/
+SleepBug_unity/SleepBug_unity/[Bb]uild/
+SleepBug_unity/SleepBug_unity/[Bb]uilds/
+SleepBug_unity/SleepBug_unity/[Ll]ogs/
+SleepBug_unity/SleepBug_unity/[Uu]ser[Ss]ettings/
+SleepBug_unity/SleepBug_unity/[Mm]emoryCaptures/
+SleepBug_unity/SleepBug_unity/[Rr]ecordings/
+SleepBug_unity/SleepBug_unity/sysinfo.txt
+SleepBug_unity/SleepBug_unity/mono_crash.*
+SleepBug_unity/SleepBug_unity/*.log
+
+# ---------- Unity 自动生成的工程文件 ----------
+SleepBug_unity/SleepBug_unity/*.csproj
+SleepBug_unity/SleepBug_unity/*.unityproj
+SleepBug_unity/SleepBug_unity/*.sln
+SleepBug_unity/SleepBug_unity/*.slnx
+SleepBug_unity/SleepBug_unity/*.suo
+SleepBug_unity/SleepBug_unity/*.user
+SleepBug_unity/SleepBug_unity/*.userprefs
+SleepBug_unity/SleepBug_unity/*.pidb
+SleepBug_unity/SleepBug_unity/*.booproj
+SleepBug_unity/SleepBug_unity/*.svd
+SleepBug_unity/SleepBug_unity/*.pdb
+SleepBug_unity/SleepBug_unity/*.mdb
+SleepBug_unity/SleepBug_unity/*.opendb
+SleepBug_unity/SleepBug_unity/*.VC.db
+
+# ---------- 外部依赖（本地按 README 拉取）----------
+# 微信小游戏 Unity 转换 SDK（gitee 克隆，约 169MB）
+SleepBug_unity/SleepBug_unity/Packages/com.qq.weixin.minigame/
+# Unity MCP 工具（github 克隆）
+SleepBug_unity/unity-mcp/
+
+# ---------- 工具临时数据 ----------
+SleepBug_unity/SleepBug_unity/TextToolDatas/
+
+# ---------- 打包与备份 ----------
+*.7z
+*.rar
+SleepBug_unity/SleepBug_unity.7z
+
+# ---------- 大型美术源文件（仅本地留档）----------
+*.psd
+*.psb
+*.spp
+*.zpr
+*.blend1
+
+# ---------- 本地草稿与备份 ----------
+_backup_source/
+_draft/
+Temp/
+.workbuddy/
+.trae/
+.cursor/
+.vscode/
+.idea/
+
+# ---------- 系统杂项 ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+
+# 软著申请：含签名/身份证等个人信息，严禁入库
+软署/申请签章*.pdf

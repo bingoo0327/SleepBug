@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>水母游戏 UI 设计稿 — 深海静谧风</title>
+<link rel="preconnect" href="https://miaoda.feishu.cn">
+<link href="https://miaoda.feishu.cn/fonts/css2?family=Cormorant+Garamond:wght@300;400;500&family=Noto+Serif+SC:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #060e18;
+    --bg-mid: #0c1d2e;
+    --ink: #0a1622;
+    --cream: #e7dfc8;
+    --cream-dim: rgba(231, 223, 200, 0.62);
+    --cream-faint: rgba(231, 223, 200, 0.22);
+    --gold: #c7b985;
+    --cyan: #a9c8c7;
+    --cyan-glow: rgba(169, 200, 199, 0.22);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #02060c;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'Noto Serif SC', 'Cormorant Garamond', serif;
+    overflow: hidden;
+  }
+
+  /* Phone screen container */
+  .screen {
+    position: relative;
+    width: 415px;
+    height: 861px;
+    background: radial-gradient(ellipse at 50% 42%, rgba(33, 74, 89, 0.24) 0%, transparent 48%), linear-gradient(180deg, #071421 0%, #06111c 48%, #030a12 100%);
+    overflow: hidden;
+    border: 1px solid rgba(231,223,200,0.18);
+    border-radius: 34px;
+    box-shadow: 0 0 80px rgba(0,0,0,0.8);
+  }
+
+  /* Light rays from top */
+  .light-rays {
+    position: absolute;
+    top: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 300px; height: 500px;
+    background: linear-gradient(180deg, rgba(169,200,199,0.08) 0%, transparent 80%);
+    clip-path: polygon(35% 0%, 65% 0%, 100% 100%, 0% 100%);
+    pointer-events: none;
+  }
+  .light-rays::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 30%;
+    width: 120px; height: 400px;
+    background: linear-gradient(180deg, rgba(169,200,199,0.05) 0%, transparent 70%);
+    clip-path: polygon(40% 0%, 60% 0%, 100% 100%, 0% 100%);
+  }
+
+  /* Floating particles */
+  .particle {
+    position: absolute;
+    width: 2px; height: 2px;
+    background: var(--cream-faint);
+    border-radius: 50%;
+    animation: drift 8s ease-in-out infinite;
+  }
+  @keyframes drift {
+    0%, 100% { transform: translateY(0); opacity: 0.3; }
+    50% { transform: translateY(-15px); opacity: 0.7; }
+  }
+
+  /* Corner frame decorations */
+  .corner {
+    position: absolute;
+    width: 50px; height: 50px;
+    pointer-events: none;
+  }
+  .corner svg { width: 100%; height: 100%; }
+  .corner-tl { top: 18px; left: 18px; }
+  .corner-tr { top: 18px; right: 18px; transform: scaleX(-1); }
+  .corner-bl { bottom: 18px; left: 18px; transform: scaleY(-1); }
+  .corner-br { bottom: 18px; right: 18px; transform: scale(-1,-1); }
+
+  /* ===== TOP: number ===== */
+  .top-section {
+    position: absolute;
+    top: 60px; left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    width: 100%;
+  }
+  .top-number {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 36px;
+    font-weight: 400;
+    color: var(--cream);
+    letter-spacing: 3px;
+    margin-bottom: 10px;
+  }
+  .divider {
+    width: 220px;
+    margin: 0 auto;
+    display: block;
+  }
+
+  /* ===== CENTER: jellyfish ===== */
+  .jellyfish-area {
+    position: absolute;
+    top: 44%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+  }
+  .jellyfish-svg {
+    width: 176px; height: 204px;
+    filter: drop-shadow(0 0 24px var(--cyan-glow));
+  }
+
+  /* ===== RIGHT: vertical progress ===== */
+  .progress-rail {
+    position: absolute;
+    right: 32px;
+    top: 130px;
+    bottom: 160px;
+    width: 1px;
+    background: var(--cream-faint);
+  }
+  .progress-fill {
+    position: absolute;
+    bottom: 0;
+    width: 1px;
+    background: var(--cyan);
+    box-shadow: 0 0 6px rgba(169,200,199,0.45);
+  }
+  .progress-icon-top {
+    position: absolute;
+    top: -10px; right: -16px;
+    width: 24px; height: 24px;
+    color: var(--cream-dim);
+  }
+  .progress-label {
+    position: absolute;
+    right: 14px;
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 13px;
+    color: var(--cream-dim);
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+  .progress-dot {
+    position: absolute;
+    right: -3px;
+    width: 7px; height: 7px;
+    background: var(--cream);
+    border-radius: 50%;
+  }
+  .progress-icon-bottom {
+    position: absolute;
+    bottom: -14px; right: -10px;
+    width: 18px; height: 18px;
+    color: var(--cyan);
+    opacity: 0.8;
+  }
+
+  /* ===== BOTTOM: three buttons ===== */
+  .bottom-bar {
+    position: absolute;
+    bottom: 60px;
+    left: 0; right: 0;
+    display: flex;
+    justify-content: space-around;
+    align-items: flex-end;
+    padding: 0 50px;
+  }
+  .btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    background: none;
+    border: none;
+    min-width: 60px;
+    min-height: 60px;
+  }
+  .btn-icon {
+    width: 52px; height: 52px;
+    color: var(--cream-dim);
+    transition: color 0.3s;
+  }
+  .btn:hover .btn-icon { color: var(--cream); filter: drop-shadow(0 0 5px rgba(231,223,200,0.35)); }
+  .btn-label {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 15px;
+    color: var(--cream);
+    letter-spacing: 1px;
+  }
+  .btn-sub {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 11px;
+    color: var(--cream-dim);
+    letter-spacing: 0.5px;
+  }
+
+  /* Small decorative text at very bottom */
+  .bottom-mark {
+    position: absolute;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 9px;
+    color: var(--cream-faint);
+    letter-spacing: 4px;
+    font-size: 0;
+  }
+  .bottom-mark::after {
+    content: '深 海 · 静 谧';
+    font-size: 9px;
+  }
+
+  @media (max-width: 440px), (max-height: 900px) {
+    .screen {
+      width: min(415px, 100vw);
+      height: min(861px, 100vh);
+      border-radius: 28px;
+    }
+    .top-section { top: 48px; }
+    .top-number { font-size: 32px; }
+    .progress-rail { right: 26px; top: 112px; bottom: 142px; }
+    .bottom-bar { bottom: 46px; padding: 0 34px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="screen">
+  <div class="light-rays"></div>
+
+  <!-- Particles -->
+  <div class="particle" style="top:20%;left:30%;animation-delay:0s"></div>
+  <div class="particle" style="top:35%;left:65%;animation-delay:1.5s"></div>
+  <div class="particle" style="top:55%;left:25%;animation-delay:3s"></div>
+  <div class="particle" style="top:70%;left:70%;animation-delay:2s"></div>
+  <div class="particle" style="top:25%;left:50%;animation-delay:4s"></div>
+  <div class="particle" style="top:60%;left:45%;animation-delay:5s"></div>
+
+  <!-- Corner decorations -->
+  <div class="corner corner-tl">
+    <svg viewBox="0 0 50 50" fill="none" stroke="#d8c9a3" stroke-width="0.8" opacity="0.5">
+      <path d="M2 2 L2 20 M2 2 L20 2"/>
+      <path d="M2 8 L14 8 M8 2 L8 14" opacity="0.6"/>
+      <circle cx="2" cy="2" r="1.5" fill="#d8c9a3" opacity="0.6"/>
+    </svg>
+  </div>
+  <div class="corner corner-tr">
+    <svg viewBox="0 0 50 50" fill="none" stroke="#d8c9a3" stroke-width="0.8" opacity="0.5">
+      <path d="M2 2 L2 20 M2 2 L20 2"/>
+      <path d="M2 8 L14 8 M8 2 L8 14" opacity="0.6"/>
+      <circle cx="2" cy="2" r="1.5" fill="#d8c9a3" opacity="0.6"/>
+    </svg>
+  </div>
+  <div class="corner corner-bl">
+    <svg viewBox="0 0 50 50" fill="none" stroke="#d8c9a3" stroke-width="0.8" opacity="0.5">
+      <path d="M2 2 L2 20 M2 2 L20 2"/>
+      <path d="M2 8 L14 8 M8 2 L8 14" opacity="0.6"/>
+      <circle cx="2" cy="2" r="1.5" fill="#d8c9a3" opacity="0.6"/>
+    </svg>
+  </div>
+  <div class="corner corner-br">
+    <svg viewBox="0 0 50 50" fill="none" stroke="#d8c9a3" stroke-width="0.8" opacity="0.5">
+      <path d="M2 2 L2 20 M2 2 L20 2"/>
+      <path d="M2 8 L14 8 M8 2 L8 14" opacity="0.6"/>
+      <circle cx="2" cy="2" r="1.5" fill="#d8c9a3" opacity="0.6"/>
+    </svg>
+  </div>
+
+  <!-- TOP: number + ornate divider -->
+  <div class="top-section">
+    <div class="top-number">90000.00M</div>
+    <svg class="divider" viewBox="0 0 200 20" fill="none">
+      <line x1="0" y1="10" x2="70" y2="10" stroke="#d8c9a3" stroke-width="0.6" opacity="0.6"/>
+      <line x1="130" y1="10" x2="200" y2="10" stroke="#d8c9a3" stroke-width="0.6" opacity="0.6"/>
+      <!-- Center ornament -->
+      <circle cx="100" cy="10" r="2.5" fill="none" stroke="#d8c9a3" stroke-width="0.8" opacity="0.7"/>
+      <circle cx="100" cy="10" r="0.8" fill="#d8c9a3" opacity="0.8"/>
+      <!-- Scroll curls -->
+      <path d="M75 10 Q82 4 88 10 Q92 14 95 10" stroke="#d8c9a3" stroke-width="0.6" fill="none" opacity="0.6"/>
+      <path d="M125 10 Q118 4 112 10 Q108 14 105 10" stroke="#d8c9a3" stroke-width="0.6" fill="none" opacity="0.6"/>
+      <!-- Small diamonds -->
+      <path d="M80 7 L82 10 L80 13 L78 10 Z" fill="#d8c9a3" opacity="0.5"/>
+      <path d="M120 7 L122 10 L120 13 L118 10 Z" fill="#d8c9a3" opacity="0.5"/>
+    </svg>
+  </div>
+
+  <!-- CENTER: jellyfish -->
+  <div class="jellyfish-area">
+    <svg class="jellyfish-svg" viewBox="0 0 120 140" fill="none">
+      <!-- Bell -->
+      <path d="M30 55 Q30 15 60 15 Q90 15 90 55 Q90 60 85 60 L35 60 Q30 60 30 55 Z"
+            fill="rgba(199,185,133,0.10)" stroke="#c7b985" stroke-width="1.2" opacity="0.95"/>
+      <ellipse cx="60" cy="35" rx="20" ry="18" fill="rgba(111,181,217,0.12)"/>
+      <!-- Tentacles -->
+      <path d="M40 60 Q38 80 42 100 Q44 115 40 125" stroke="#c7b985" stroke-width="1.5" fill="none" opacity="0.8"/>
+      <path d="M52 60 Q50 85 54 105 Q56 120 52 130" stroke="#c7b985" stroke-width="1.5" fill="none" opacity="0.8"/>
+      <path d="M68 60 Q70 85 66 105 Q64 120 68 130" stroke="#c7b985" stroke-width="1.5" fill="none" opacity="0.8"/>
+      <path d="M80 60 Q82 80 78 100 Q76 115 80 125" stroke="#c7b985" stroke-width="1.5" fill="none" opacity="0.8"/>
+      <!-- Inner glow -->
+      <circle cx="60" cy="40" r="8" fill="rgba(180,220,240,0.2)"/>
+    </svg>
+  </div>
+
+  <!-- RIGHT: vertical progress -->
+  <div class="progress-rail">
+    <div class="progress-fill" style="height:20%"></div>
+    <div class="progress-icon-top">
+      <!-- Trophy line icon -->
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+        <path d="M7 4 h10 v4 a5 5 0 0 1 -10 0 z"/>
+        <path d="M7 5 H4 a3 3 0 0 0 3 4"/>
+        <path d="M17 5 h3 a3 3 0 0 1 -3 4"/>
+        <line x1="12" y1="13" x2="12" y2="17"/>
+        <line x1="8" y1="20" x2="16" y2="20"/>
+        <line x1="9" y1="17" x2="15" y2="17"/>
+      </svg>
+    </div>
+    <div class="progress-label" style="bottom:20%; transform: translateY(50%);">20.00%</div>
+    <div class="progress-dot" style="bottom:20%;"></div>
+    <div class="progress-icon-bottom">
+      <!-- Small jellyfish icon -->
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+        <path d="M5 10 Q5 4 12 4 Q19 4 19 10 Q19 12 17 12 L7 12 Q5 12 5 10 Z"/>
+        <path d="M8 12 Q7 16 8 19 M12 12 Q12 17 12 20 M16 12 Q17 16 16 19"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- BOTTOM: three buttons -->
+  <div class="bottom-bar">
+    <button class="btn" onclick="showToast('小玩法入口：剩余体力 5/5')">
+      <!-- Flower/petal line icon -->
+      <svg class="btn-icon" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.2">
+        <circle cx="18" cy="18" r="2.5"/>
+        <ellipse cx="18" cy="10" rx="3.5" ry="5"/>
+        <ellipse cx="18" cy="26" rx="3.5" ry="5"/>
+        <ellipse cx="10" cy="18" rx="5" ry="3.5"/>
+        <ellipse cx="26" cy="18" rx="5" ry="3.5"/>
+      </svg>
+      <span class="btn-label">5/5</span>
+    </button>
+
+    <button class="btn" onclick="showToast('水滴：资源 100.22M')">
+      <!-- Teardrop line icon -->
+      <svg class="btn-icon" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.2">
+        <path d="M18 6 Q10 18 10 24 a8 8 0 0 0 16 0 Q26 18 18 6 Z"/>
+        <path d="M14 24 a4 4 0 0 0 4 4" opacity="0.6"/>
+      </svg>
+      <span class="btn-label">100.22M</span>
+    </button>
+
+    <button class="btn" onclick="showToast('设置')">
+      <!-- Gear line icon -->
+      <svg class="btn-icon" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.2">
+        <circle cx="18" cy="18" r="4"/>
+        <path d="M18 8 v3 M18 25 v3 M8 18 h3 M25 18 h3 M11 11 l2 2 M23 23 l2 2 M25 11 l-2 2 M13 23 l-2 2"/>
+        <circle cx="18" cy="18" r="8" opacity="0.4"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="bottom-mark">深 海 静 谧</div>
+</div>
+
+<script>
+function showToast(msg) {
+  let t = document.createElement('div');
+  t.textContent = msg;
+  t.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:rgba(10,22,34,0.9);color:#d8c9a3;padding:8px 20px;border:1px solid rgba(216,201,163,0.3);font-size:13px;letter-spacing:2px;z-index:99;font-family:Noto Serif SC,serif;';
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 1500);
+}
+</script>
+</body>
+</html>

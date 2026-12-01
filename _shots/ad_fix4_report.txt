@@ -1,0 +1,8 @@
+boot save=True Iid=0 [f129]
+trySpend=True now=2 [f171]
+curtain open=True stam=2 [f171]
+content=True text=体力  2/3 [f207]
+iconClick overlay=True [f207]
+overlay exists, Sub=False [f222]
+shot ad_confirm_dialog.png [f222]
+restored=3 [f233]

@@ -1,0 +1,16 @@
+Pangxie（螃蟹）接入清单
+====================
+Art 已有：
+  Pangxie_Idle / Charge / Up.fbx
+  pangxie_Base_color_1002.png  （运行时贴图已复制为 Resources/.../Pangxie_Base_color.png）
+
+在 Unity 菜单执行一次：
+  SleepBug → 接入 Pangxie 螃蟹（骨骼+三态+Prefab）
+
+会生成：
+  Resources/Characters/Pangxie/{anim,controller,prefab,M_PangxieLit}
+
+再执行：
+  SleepBug → Validate Morph Controllers
+
+商城已上架 Id=Pangxie，图鉴图标 T_CodexBio_Pangxie。

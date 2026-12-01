@@ -1,0 +1,54 @@
+BLENDER_VERSION 5.3.0
+SEED 20261129 NO_OUTPUT False
+=== SELF CHECK ===
+TRIANGLES 864
+VERTICES 482
+MESH_OBJECTS 1
+BBOX_DIMS X=1.3000 Y=0.9000 Z=3.4000
+BBOX_MIN X=-0.6500 Y=-0.4500 Z=0.0000
+BBOX_MAX X=0.6500 Y=0.4500 Z=3.4000
+COLUMN main BOTTOM_X=0.3120 BOTTOM_Y=0.3120 BOTTOM_CALIPER=0.3267 TOP_X=0.1426 TOP_Y=0.1531 TOP_CALIPER=0.1539 TOP_FACE_MAX=0.1539 SEG_RATIOS=1.0718,1.0723,1.0735
+COLUMN side_a BOTTOM_X=0.2000 BOTTOM_Y=0.2000 BOTTOM_CALIPER=0.2030 TOP_X=0.1027 TOP_Y=0.1003 TOP_CALIPER=0.1032 TOP_FACE_MAX=0.1032 SEG_RATIOS=1.0816,1.0756,1.0711
+COLUMN side_b BOTTOM_X=0.1600 BOTTOM_Y=0.1600 BOTTOM_CALIPER=0.1619 TOP_X=0.0738 TOP_Y=0.0749 TOP_CALIPER=0.0807 TOP_FACE_MAX=0.0807 SEG_RATIOS=1.0712,1.0642,1.0823
+MOUND_OUTER_RADIAL MIN=0.4585 MAX=0.6281
+MOUND_TOP_Z MIN=0.1146 MAX=0.2766
+ROCKS 9 HALF_BURIED 4 SIZE_MIN=0.0704 SIZE_MAX=0.1803
+COLOR_LAYER Col FLOAT_COLOR POINT 482
+COLOR_RANGE R=0.070..0.277 G=0.072..0.286 B=0.078..0.307
+MATERIALS 1 ['wonder_ab_pillar_mat']
+GEOM_HASH b82820ddfdc0d3495661da420046d05e5d437be44bfb45511d5579ddd73392af
+
+FBX export starting... 'I:\\NewWork2026\\SleepBug\\3D文件\\Wonder_ab_pillar\\wonder_ab_pillar.fbx'
+export finished in 0.0054 sec.
+INFO Draco is available, use library at C:\Program Files\Blender Foundation\Blender 5.3\blender.shared\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Program Files\Blender Foundation\Blender 5.3\blender.shared\bf_intern_meshopt_bridge.dll
+14:52:48 | INFO: Starting glTF 2.0 export
+14:52:48 | INFO: Extracting primitive: wonder_ab_pillar
+14:52:48 | INFO: Primitives created: 1
+14:52:48 | INFO: Finished glTF 2.0 export in 0.04083395004272461 s
+00:02.188  cycles           | WARNING OptiX initialization failed because the installed NVIDIA driver is too old. Please update to the latest driver first!
+00:03.000  render           | Saved: 'I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\preview_front.png'
+00:03.703  render           | Saved: 'I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\preview_threequarter.png'
+00:04.375  render           | Saved: 'I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\preview_side.png'
+
+FBX_HAS_VERTEX_COLOR True
+GLB_INFO {'magic': '0x46546c67', 'version': 2, 'size': 83332, 'attributes': ['COLOR_0', 'NORMAL', 'POSITION', 'TEXCOORD_0'], 'meshes': 1, 'nodes': 1, 'materials': 1, 'has_color0': True, 'has_uv': True}
+VIEW_TRANSFORM Standard
+Info: Saved as "wonder_ab_pillar.blend"
+SAVED_BLEND I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\wonder_ab_pillar.blend
+RENDER_OK front 0.76s I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\preview_front.png
+RENDER_OK threequarter 0.71s I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\preview_threequarter.png
+RENDER_OK side 0.67s I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\preview_side.png
+FILE blend I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\wonder_ab_pillar.blend 118814
+FILE fbx I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\wonder_ab_pillar.fbx 58204
+FILE glb I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\wonder_ab_pillar.glb 83332
+FILE front I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\preview_front.png 167405
+FILE threequarter I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\preview_threequarter.png 166171
+FILE side I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\preview_side.png 162828
+FILE readme I:\NewWork2026\SleepBug\3D文件\Wonder_ab_pillar\README.md 3443
+CAMERAS ORTHO scale=3.90 z=1.70 dist=6.00 target_z=1.70
+TOTAL_SECONDS 2.94
+EXIT_OK
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit

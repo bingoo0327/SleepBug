@@ -1,0 +1,499 @@
+using System;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+/// <summary>
+/// Crown (MorphShop Id=CrownJelly): Idle avatar, Charge/Up copy, clips, controller,
+/// prefab + M_CrownGel with Crown_Base_color. Does not change main scene default jelly.
+/// </summary>
+[InitializeOnLoad]
+public static class CrownTool
+{
+    public const string Art = "Assets/Art/Characters/Crown";
+    public const string Runtime = "Assets/Resources/Characters/Crown";
+    public const string IdleFbx = Art + "/Crown_Idle.fbx";
+    public const string ChargeFbx = Art + "/Crown_Charge.fbx";
+    public const string UpFbx = Art + "/Crown_Up.fbx";
+    public const string AvatarAsset = Art + "/CrownAvatar.asset";
+    public const string IdleAnim = Runtime + "/Crown_Idle.anim";
+    public const string ChargeAnim = Runtime + "/Crown_Charge.anim";
+    public const string UpAnim = Runtime + "/Crown_Up.anim";
+    public const string Controller = Runtime + "/Crown.controller";
+    public const string Prefab = Runtime + "/Crown.prefab";
+    public const string GelMat = "Assets/Resources/Characters/Crown/M_CrownGel.mat";
+    public const string BaseMap = Runtime + "/Crown_Base_color.png";
+
+    const string AutoFlag = "Temp/SleepBugSetupCrown.flag";
+
+    static CrownTool()
+    {
+        EditorApplication.delayCall += TryAutoSetup;
+    }
+
+    static void TryAutoSetup()
+    {
+        var flag = Path.Combine(Directory.GetCurrentDirectory(), AutoFlag);
+        if (!File.Exists(flag)) return;
+        try { File.Delete(flag); } catch { /* ignore */ }
+        SetupAll(true);
+    }
+
+    [MenuItem("SleepBug/角色/上架/Crown 皇冠", false, 11)]
+    public static void MenuSetupAll()
+    {
+        SetupAll(true);
+    }
+
+    [MenuItem("SleepBug/角色/修复 Rig/Crown", false, 12)]
+    public static void MenuFixRig()
+    {
+        if (EnsureAvatar(true) == null) return;
+        PrepareAnimFbx(ChargeFbx, true);
+        PrepareAnimFbx(UpFbx, true);
+        PrepareIdleFbx(true);
+        AssetDatabase.SaveAssets();
+        Debug.Log("Crown Rig fixed.");
+    }
+
+    public static void BatchSetup()
+    {
+        try
+        {
+            SetupAll(true);
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogError(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    public static void SetupAll(bool log)
+    {
+        EnsureFolder(Runtime);
+        EnsureGelMaterial(log);
+        var avatar = EnsureAvatar(log);
+        if (avatar == null) return;
+
+        PrepareIdleFbx(log);
+        PrepareAnimFbx(ChargeFbx, log);
+        PrepareAnimFbx(UpFbx, log);
+        AssetDatabase.Refresh();
+
+        var idle = ExtractFromFbx(IdleFbx, IdleAnim, true, log);
+        var charge = ExtractFromFbx(ChargeFbx, ChargeAnim, false, log);
+        var up = ExtractFromFbx(UpFbx, UpAnim, false, log);
+        if (idle == null || charge == null || up == null)
+        {
+            if (log) Debug.LogError("Crown clip extract failed. Check Import Animation on FBX.");
+            return;
+        }
+
+        SetLoop(idle, true);
+        SetLoop(charge, false);
+        SetLoop(up, false);
+
+        var controller = BuildController(idle, charge, up);
+        var prefab = RebuildPrefab(avatar, controller, log);
+
+        if (log)
+        {
+            Debug.Log(
+                "Crown jelly ready:\n" +
+                "Idle   " + idle.length.ToString("0.00") + "s <- " + IdleFbx + "\n" +
+                "Charge " + charge.length.ToString("0.00") + "s <- " + ChargeFbx + "\n" +
+                "Up     " + up.length.ToString("0.00") + "s <- " + UpFbx + "\n" +
+                "Controller " + Controller + "\n" +
+                "Prefab     " + Prefab + "\n" +
+                "Material   " + GelMat + " + Crown_Base_color");
+            if (prefab != null)
+            {
+                Selection.activeObject = prefab;
+                EditorGUIUtility.PingObject(prefab);
+            }
+        }
+    }
+
+    static void EnsureGelMaterial(bool log)
+    {
+        var shader = Shader.Find("SleepBug/JellyGel");
+        if (shader == null)
+        {
+            if (log) Debug.LogError("Missing SleepBug/JellyGel");
+            return;
+        }
+
+        var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(BaseMap);
+        var mat = AssetDatabase.LoadAssetAtPath<Material>(GelMat);
+        // 已有材质：保留人工调色；打包 SetupAll 不得覆盖
+        if (mat != null)
+        {
+            if (mat.shader != shader) mat.shader = shader;
+            if (tex != null && mat.GetTexture("_BaseMap") == null)
+                mat.SetTexture("_BaseMap", tex);
+            EditorUtility.SetDirty(mat);
+            if (log) Debug.Log("Crown gel keep tuned: " + GelMat);
+            return;
+        }
+
+        mat = new Material(shader) { name = "M_CrownGel" };
+        AssetDatabase.CreateAsset(mat, GelMat);
+
+        // 贴图主导洋红/紫：渐变近白，金边扫光（仅新建时写入默认）
+        mat.SetTexture("_BaseMap", tex);
+        mat.SetColor("_BaseColor", new Color(0.95f, 0.88f, 1f, 1f));
+        mat.SetColor("_MidColor", new Color(0.88f, 0.72f, 0.98f, 1f));
+        mat.SetColor("_TopColor", new Color(1f, 0.9f, 0.98f, 1f));
+        mat.SetColor("_RimTint", new Color(0.95f, 0.72f, 0.35f, 1f));
+        mat.SetColor("_EmissionColor", new Color(0.72f, 0.35f, 0.88f, 1f));
+        mat.SetFloat("_BaseIntensity", 0.7f);
+        mat.SetColor("_FresnelColor", new Color(0.95f, 0.82f, 0.55f, 1f));
+        mat.SetFloat("_FresnelPower", 2.2f);
+        mat.SetFloat("_FresnelIntensity", 1.25f);
+        mat.SetColor("_SweepColor", new Color(1f, 0.88f, 0.55f, 1f));
+        mat.SetFloat("_SweepIntensity", 0.28f);
+        mat.SetFloat("_SweepSpeed", 0.24f);
+        mat.SetFloat("_SweepWidth", 0.16f);
+        mat.SetFloat("_Alpha", 0.55f);
+        mat.SetFloat("_NormalSmooth", 0.28f);
+        mat.SetFloat("_BloomCarry", 0.55f);
+        mat.SetFloat("_Cull", 2f);
+        mat.renderQueue = 3000;
+        EditorUtility.SetDirty(mat);
+        AssetDatabase.SaveAssets();
+        if (log) Debug.Log("Crown gel ready: " + GelMat + (tex != null ? " + Crown_Base_color" : " (missing tex)"));
+    }
+
+    public static Avatar EnsureAvatar(bool log)
+    {
+        PrepareIdleFbx(log);
+        var nested = AssetDatabase.LoadAllAssetsAtPath(IdleFbx).OfType<Avatar>().FirstOrDefault();
+        if (nested != null && nested.isValid)
+        {
+            WriteStandaloneAvatar(nested);
+            return AssetDatabase.LoadAssetAtPath<Avatar>(AvatarAsset) ?? nested;
+        }
+
+        var built = BuildStandaloneAvatar(log);
+        if (built == null && log)
+            Debug.LogError("Cannot build Avatar from Idle. Need Generic + Create From This Model. " + IdleFbx);
+        return built;
+    }
+
+    static void PrepareIdleFbx(bool log)
+    {
+        var importer = AssetImporter.GetAtPath(IdleFbx) as ModelImporter;
+        if (importer == null)
+        {
+            if (log) Debug.LogError("Missing " + IdleFbx);
+            return;
+        }
+        importer.animationType = ModelImporterAnimationType.Generic;
+        importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+        importer.optimizeBones = false;
+        importer.preserveHierarchy = true;
+        importer.optimizeGameObjects = false;
+        importer.importAnimation = true;
+        importer.animationCompression = ModelImporterAnimationCompression.Off;
+        importer.materialImportMode = ModelImporterMaterialImportMode.None;
+        importer.SaveAndReimport();
+    }
+
+    static void PrepareAnimFbx(string fbxPath, bool log)
+    {
+        var importer = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+        if (importer == null)
+        {
+            if (log) Debug.LogError("Missing " + fbxPath);
+            return;
+        }
+        var avatar =
+            AssetDatabase.LoadAssetAtPath<Avatar>(AvatarAsset) ??
+            AssetDatabase.LoadAllAssetsAtPath(IdleFbx).OfType<Avatar>().FirstOrDefault();
+
+        importer.animationType = ModelImporterAnimationType.Generic;
+        importer.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+        if (avatar != null) importer.sourceAvatar = avatar;
+        importer.optimizeBones = false;
+        importer.preserveHierarchy = true;
+        importer.optimizeGameObjects = false;
+        importer.importAnimation = true;
+        importer.resampleCurves = true;
+        importer.animationCompression = ModelImporterAnimationCompression.Off;
+        importer.animationRotationError = 0.01f;
+        importer.animationPositionError = 0.01f;
+        importer.animationScaleError = 0.01f;
+        importer.materialImportMode = ModelImporterMaterialImportMode.None;
+        importer.SaveAndReimport();
+    }
+
+    static void WriteStandaloneAvatar(Avatar src)
+    {
+        var existing = AssetDatabase.LoadAssetAtPath<Avatar>(AvatarAsset);
+        if (existing != null)
+        {
+            EditorUtility.CopySerialized(src, existing);
+            EditorUtility.SetDirty(existing);
+            return;
+        }
+        var copy = UnityEngine.Object.Instantiate(src);
+        copy.name = "CrownAvatar";
+        AssetDatabase.CreateAsset(copy, AvatarAsset);
+    }
+
+    static Avatar BuildStandaloneAvatar(bool log)
+    {
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(IdleFbx);
+        if (prefab == null) return null;
+        var instance = UnityEngine.Object.Instantiate(prefab);
+        instance.name = prefab.name;
+        try
+        {
+            var avatar = AvatarBuilder.BuildGenericAvatar(instance, "");
+            if (avatar == null || !avatar.isValid)
+            {
+                if (log)
+                {
+                    var bones = instance.GetComponentsInChildren<Transform>(true).Select(t => t.name).Take(40);
+                    Debug.LogError("BuildGenericAvatar failed.\n" + string.Join("\n", bones));
+                }
+                return null;
+            }
+            avatar.name = "CrownAvatar";
+            var existing = AssetDatabase.LoadAssetAtPath<Avatar>(AvatarAsset);
+            if (existing != null)
+            {
+                EditorUtility.CopySerialized(avatar, existing);
+                EditorUtility.SetDirty(existing);
+                UnityEngine.Object.DestroyImmediate(avatar);
+                return existing;
+            }
+            AssetDatabase.CreateAsset(avatar, AvatarAsset);
+            return AssetDatabase.LoadAssetAtPath<Avatar>(AvatarAsset);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(instance);
+        }
+    }
+
+    static AnimationClip ExtractFromFbx(string fbxPath, string animPath, bool loop, bool log)
+    {
+        var src = AssetDatabase.LoadAllAssetsAtPath(fbxPath)
+            .OfType<AnimationClip>()
+            .FirstOrDefault(c => c != null && !c.name.StartsWith("__preview__"));
+        if (src == null)
+        {
+            if (log) Debug.LogError("FBX has no clip: " + fbxPath);
+            return AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
+        }
+
+        var copy = UnityEngine.Object.Instantiate(src);
+        copy.name = Path.GetFileNameWithoutExtension(animPath);
+        copy.frameRate = 30f;
+        AlignClipPathsToModel(copy);
+        var settings = AnimationUtility.GetAnimationClipSettings(copy);
+        settings.loopTime = loop;
+        AnimationUtility.SetAnimationClipSettings(copy, settings);
+
+        var existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
+        if (existing != null)
+        {
+            EditorUtility.CopySerialized(copy, existing);
+            existing.name = copy.name;
+            existing.frameRate = 30f;
+            AlignClipPathsToModel(existing);
+            var s2 = AnimationUtility.GetAnimationClipSettings(existing);
+            s2.loopTime = loop;
+            AnimationUtility.SetAnimationClipSettings(existing, s2);
+            EditorUtility.SetDirty(existing);
+            UnityEngine.Object.DestroyImmediate(copy);
+            return existing;
+        }
+
+        AssetDatabase.CreateAsset(copy, animPath);
+        return AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
+    }
+
+    static void SetLoop(AnimationClip clip, bool loop)
+    {
+        if (clip == null) return;
+        var settings = AnimationUtility.GetAnimationClipSettings(clip);
+        settings.loopTime = loop;
+        AnimationUtility.SetAnimationClipSettings(clip, settings);
+        EditorUtility.SetDirty(clip);
+    }
+
+    static void AlignClipPathsToModel(AnimationClip clip)
+    {
+        if (clip == null) return;
+        var model = AssetDatabase.LoadAssetAtPath<GameObject>(IdleFbx);
+        string ns = "";
+        if (model != null)
+        {
+            foreach (var t in model.GetComponentsInChildren<Transform>(true))
+            {
+                int c = t.name.IndexOf(':');
+                if (c > 0 && t.name.IndexOf("joint", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    ns = t.name.Substring(0, c + 1);
+                    break;
+                }
+            }
+        }
+
+        var so = new SerializedObject(clip);
+        string[] props =
+        {
+            "m_RotationCurves", "m_CompressedRotationCurves", "m_EulerCurves",
+            "m_PositionCurves", "m_ScaleCurves", "m_FloatCurves", "m_EditorCurves", "m_PPtrCurves"
+        };
+        foreach (var n in props)
+        {
+            var arr = so.FindProperty(n);
+            if (arr == null || !arr.isArray) continue;
+            for (int i = 0; i < arr.arraySize; i++)
+            {
+                var pathProp = arr.GetArrayElementAtIndex(i).FindPropertyRelative("path");
+                if (pathProp == null || string.IsNullOrEmpty(pathProp.stringValue)) continue;
+                pathProp.stringValue = RewriteAnimPath(pathProp.stringValue, ns);
+            }
+        }
+        so.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(clip);
+    }
+
+    static string RewriteAnimPath(string path, string ns)
+    {
+        var parts = path.Split('/');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var p = parts[i];
+            if (string.IsNullOrEmpty(p)) continue;
+            bool isJoint = p.IndexOf("joint", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (!isJoint) continue;
+            if (string.IsNullOrEmpty(ns))
+            {
+                int c = p.IndexOf(':');
+                if (c >= 0) parts[i] = p.Substring(c + 1);
+            }
+            else if (!p.StartsWith(ns, StringComparison.Ordinal))
+            {
+                int c = p.IndexOf(':');
+                var bare = c >= 0 ? p.Substring(c + 1) : p;
+                parts[i] = ns + bare;
+            }
+        }
+        return string.Join("/", parts);
+    }
+
+    static AnimatorController BuildController(AnimationClip idle, AnimationClip charge, AnimationClip up)
+    {
+        return JellyThreeStateAnimGraph.Build(Controller, idle, charge, up);
+    }
+
+
+    static GameObject RebuildPrefab(Avatar avatar, RuntimeAnimatorController controller, bool log)
+    {
+        var fbx = AssetDatabase.LoadAssetAtPath<GameObject>(IdleFbx);
+        if (fbx == null)
+        {
+            if (log) Debug.LogError("Missing Idle model: " + IdleFbx);
+            return null;
+        }
+
+        GameObject instance = null;
+        try
+        {
+            instance = (GameObject)PrefabUtility.InstantiatePrefab(fbx);
+        }
+        catch
+        {
+            instance = null;
+        }
+        if (instance == null) instance = UnityEngine.Object.Instantiate(fbx);
+
+        instance.name = "Crown";
+        if (PrefabUtility.IsPartOfPrefabInstance(instance))
+            PrefabUtility.UnpackPrefabInstance(instance, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+
+        int boneCount = 0;
+        int skinCount = 0;
+        foreach (var skin in instance.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            skinCount++;
+            if (skin.bones != null) boneCount += skin.bones.Length;
+            skin.shadowCastingMode = ShadowCastingMode.Off;
+            skin.receiveShadows = false;
+        }
+        if (log)
+            Debug.Log("Crown Prefab skins=" + skinCount + " bones=" + boneCount);
+
+        ApplyGelMaterials(instance, log);
+
+        var anim = instance.GetComponentInChildren<Animator>();
+        if (anim == null) anim = instance.AddComponent<Animator>();
+        if (avatar != null) anim.avatar = avatar;
+        anim.runtimeAnimatorController = controller;
+        anim.applyRootMotion = false;
+        anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        if (boneCount == 0 && log)
+            Debug.LogError("Prefab has no skinned bones. Set Idle FBX Rig = Generic + Create From This Model.");
+
+        PrefabUtility.SaveAsPrefabAsset(instance, Prefab);
+        UnityEngine.Object.DestroyImmediate(instance);
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+        return AssetDatabase.LoadAssetAtPath<GameObject>(Prefab);
+    }
+
+    static void ApplyGelMaterials(GameObject instance, bool log)
+    {
+        var gel = AssetDatabase.LoadAssetAtPath<Material>(GelMat);
+        if (gel == null)
+        {
+            if (log) Debug.LogWarning("Missing " + GelMat);
+            return;
+        }
+
+        int slots = 0;
+        foreach (var r in instance.GetComponentsInChildren<Renderer>(true))
+        {
+            if (r.gameObject.name.StartsWith("JellyGlow")) continue;
+            var src = r.sharedMaterials;
+            int n = Mathf.Max(1, src != null ? src.Length : 0);
+            var mats = new Material[n];
+            for (int i = 0; i < n; i++)
+            {
+                mats[i] = gel;
+                slots++;
+            }
+            r.sharedMaterials = mats;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+        }
+        if (log) Debug.Log("Crown applied M_CrownGel slots=" + slots);
+    }
+
+    static void EnsureFolder(string path)
+    {
+        if (AssetDatabase.IsValidFolder(path)) return;
+        var parts = path.Split('/');
+        var cur = parts[0];
+        for (int i = 1; i < parts.Length; i++)
+        {
+            var next = cur + "/" + parts[i];
+            if (!AssetDatabase.IsValidFolder(next))
+                AssetDatabase.CreateFolder(cur, parts[i]);
+            cur = next;
+        }
+    }
+}
+
+// setup-trigger

@@ -1,0 +1,66 @@
+# SleepBug UI 占位图清单（同名 PNG 直接覆盖即可）
+# 运行时目录：Assets/Resources/UI/
+# 备份副本：Assets/Art/UI_Placeholders/
+# 覆盖 S_*.png 后请执行菜单：SleepBug → 导入 UI 九宫格资源
+#
+# ═══════════════════════════════════════════════════════════
+# 底板分层（做风格统一时优先换这些）
+# ═══════════════════════════════════════════════════════════
+#
+# 【L1 弹窗大底板】S_PanelGlass
+#   用处：设置 / 角色商城外框 / 潮涌门帘 / 技能库 / 三选一外框 / 结算外框 / 弹珠盘半透底
+#   现状：九宫格已接，Image.color = white
+#
+# 【L2 列表行底板】S_ListRow / 选中态 S_CardSel
+#   用处：角色商城形态行、图鉴行（水母卡底板）
+#   尺寸：160×80 border 20；色值贴近 #1D4657 + 浅青描边
+#   运行时 Resources 为干净图；Art/UI_Placeholders 带粉线标注方便替换
+#   现状：MorphShop 已接九宫格；装备中用 CardSel
+#
+# 【L3 内容卡片】S_Card / S_CardSel
+#   用处：潮涌三选一技能卡、技能库条目、弹珠三选一卡
+#   现状：九宫格已接
+#
+# 【L4 芯片/入口】S_Chip
+#   用处：主 HUD 水滴条、设置/返回、排行/潮涌入口
+#
+# 【L5 按钮】S_BtnPrimary / S_BtnGhost
+#   用处：购买/装备/进入/结算主次按钮
+#
+# 【暂纯色、未走 Kit】
+#   CleanupRankPanel 全屏底、我的总量卡、列表区 —— 仍纯色（按产品要求可保持）
+#   TideWellPreview 玩法内部分 HUD / 瞄准 —— 故意纯色
+#   SurfaceWonder Dim 遮罩 —— 纯色半透明
+#
+# 文件名 | 实际像素 | 九宫格 border(px) | 用途
+# 注意：border 左右之和必须 < 宽，上下之和必须 < 高
+S_PanelGlass.png | 96x96 | 16 | L1 弹窗玻璃底板
+S_Card.png | 72x72 | 14 | L3 内容卡片底
+S_CardSel.png | 72x72 | 14 | L3 选中卡片 / 形态「使用中」行
+S_ListRow.png | 160x80 | 20 | L2 列表行（形态/图鉴）
+S_BtnPrimary.png | 78x81 | 14 | L5 主按钮
+S_BtnGhost.png | 78x81 | 14 | L5 次按钮
+S_Chip.png | 112x116 | 16 | L4 芯片底
+S_BarTrack.png | 24x24 | 5 | 进度/滑条轨道
+S_BarFill.png | 24x24 | 5 | 进度/滑条填充
+S_SwitchTrack.png | 69x42 | 10 | 设置开关轨道
+S_Knob.png | 48x48 | 无 | 滑条/开关圆点
+S_DropDot.png | 56x56 | 无 | 水滴图标
+S_BubbleDot.png | 56x56 | 无 | 水泡/球数图标
+S_ArrowTri.png | 48x56 | 无 | 上升进度三角
+S_IconGear.png | 56x56 | 无 | 设置齿轮
+S_IconBack.png | 56x56 | 无 | 返回箭头
+S_GlowSoft.png | 192x192 | 无 | 柔光（预留）
+S_GlowBeam.png | 128x512 | 无 | 光柱 UI 占位；运行时用 Resources/VFX/T_GlowBeam（Default）
+S_PickCard.png | 120x160 | 28 | 旧三选一卡占位（现用 S_Card，可删或留作备用）
+S_IconSkillSplit.png | 128x128 | 无 | 三选一·分裂泡 / 技能库·分裂泡（圆形；玩法里半透明片贴圆柱端面）
+S_IconSkillDrop.png | 128x128 | 无 | 三选一·琥珀金球 / 技能库·琥珀球（圆形；玩法里半透明片贴圆柱端面）
+S_IconSkillExplosion.png | 128x128 | 无 | 三选一·爆炸水球 / 技能库·爆炸球（圆形；当前临时沿用 S_IconPickSuck 图，待正式资源替换）
+S_IconPickSuck.png | 128x128 | 无 | 仅 2D 版技能库·垃圾磁遗留（3D 潮涌井已改为爆炸球）
+S_IconSkillBoost.png | 128x128 | 无 | 技能库·加速浪（圆形）
+S_IconSkillBuoy.png | 128x128 | 无 | 技能库·上浮力（圆形）
+#
+# 特效贴图（同目录，非 UI Kit）
+T_Bubble.png | 128x128 | 无 | 场景气泡
+T_SnowDot.png | 64x64 | 无 | 海底雪
+T_JellyGlow.png | 256x256 | 无 | 水母光晕

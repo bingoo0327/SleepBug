@@ -1,0 +1,309 @@
+{
+  "version": "v2.6",
+  "date": "2026-12-01",
+  "total": 30,
+  "order": [
+    "wonder_sl_reefflat",
+    "wonder_sl_kelp",
+    "wonder_sl_coral",
+    "wonder_dn_buoy",
+    "wonder_dn_whalefall",
+    "wonder_dn_irongang",
+    "wonder_tw_freighter",
+    "wonder_tw_flydutch",
+    "wonder_tw_pirate",
+    "wonder_ut_ridge",
+    "wonder_ut_coralfossil",
+    "wonder_ut_brinepool",
+    "wonder_ut_blacksmoker",
+    "wonder_ut_bronzetree",
+    "wonder_ut_volcano",
+    "wonder_mn_saltsnow",
+    "wonder_mn_moai",
+    "wonder_mn_disc",
+    "wonder_mn_monolith",
+    "wonder_mn_plesiosaur",
+    "wonder_mn_beacon",
+    "wonder_ab_pillar",
+    "wonder_ab_glasssponge",
+    "wonder_ab_nodule",
+    "wonder_ab_hydrate",
+    "wonder_ab_gears",
+    "wonder_ab_heart",
+    "wonder_sf_reefedge",
+    "wonder_sf_spray",
+    "wonder_sf_daybreak"
+  ],
+  "entries": [
+    {
+      "id": "wonder_sl_reefflat",
+      "title": "晨曦礁盘",
+      "level": 1,
+      "zone": 5,
+      "unlocksForm": "",
+      "desc": "光从水面斜下来，落在礁盘上，沙粒一颗颗亮起来。你上浮的第一段路，从这里开始变暖。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_sl_kelp",
+      "title": "摇曳海草林",
+      "level": 1,
+      "zone": 5,
+      "unlocksForm": "",
+      "desc": "成片的巨藻顺着水流摆，像一层会呼吸的帘子。光穿过叶片，碎成一地跳动的斑。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_sl_coral",
+      "title": "璀璨珊瑚礁",
+      "level": 5,
+      "zone": 5,
+      "unlocksForm": "Zhangyu",
+      "desc": "鹿角一样的枝、脑纹一样的石、一层层铺开的花。整座礁都在发光，几万个小东西住在里面。光最亮的地方，一顶冠慢慢转过来。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_dn_buoy",
+      "title": "沉降的浮标",
+      "level": 1,
+      "zone": 4,
+      "unlocksForm": "",
+      "desc": "一只红白浮标在水里慢慢转，绳子早断了。它还在标一条早就废弃的航线。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_dn_whalefall",
+      "title": "鲸落遗骸",
+      "level": 3,
+      "zone": 4,
+      "unlocksForm": "",
+      "desc": "一头鲸落在这里，肉早没了，骨头还架着。肋骨之间住满了小东西。它用最后剩下的部分，养活了这一小片海。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_dn_irongang",
+      "title": "沉船·铁钢一号",
+      "level": 5,
+      "zone": 4,
+      "unlocksForm": "Pangxie",
+      "desc": "船体扭成一段一段，像被谁从中间折过。舱口的铁门半开着，里面黑得没有底。螃蟹在门口立着钳子，把这儿当成了自己的城。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_tw_freighter",
+      "title": "半沉的货轮",
+      "level": 1,
+      "zone": 3,
+      "unlocksForm": "",
+      "desc": "巨轮斜插在海里，甲板已经看不见了，船首还固执地翘着。缆绳断成几截，垂进黑里。它像还在往某个港口赶。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_tw_flydutch",
+      "title": "飞翔的荷兰人号",
+      "level": 3,
+      "zone": 3,
+      "unlocksForm": "",
+      "desc": "帆影从暮光深处过来，惨白，没有风也在走。你看不清船上有没有人。它已经走了几百年，大概连自己要去哪都忘了。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_tw_pirate",
+      "title": "幽灵海盗船(防撞栏)",
+      "level": 5,
+      "zone": 3,
+      "unlocksForm": "CannonJelly",
+      "desc": "一艘覆满藤壶的海盗船横在前头，船舷包着铜，凹进去一块。炮口朝天，早就不响了。藤壶和盐霜替它守着这条船。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_ut_ridge",
+      "title": "暗色岩脊",
+      "level": 1,
+      "zone": 2,
+      "unlocksForm": "",
+      "desc": "一道山脊从黑暗里隆起来，棱角早被水磨圆。它不高，却把这一带分成两边。你贴着它往上，像贴着一条睡着的脊梁。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_ut_coralfossil",
+      "title": "化石珊瑚林",
+      "level": 1,
+      "zone": 2,
+      "unlocksForm": "",
+      "desc": "一片珊瑚停在生长的姿势里，枝上落满细沙。它早不是活的了，枝头却还朝着当年有光的方向。",
+      "status": "新增"
+    },
+    {
+      "id": "wonder_ut_brinepool",
+      "title": "海底盐湖",
+      "level": 2,
+      "zone": 2,
+      "unlocksForm": "",
+      "desc": "沙地上摊开一洼水，边上结着白埂，像谁用盐画了个圈。它不流，也不干，就那么沉着。低下去看，湖面还有一道很淡的岸线。",
+      "status": "新增"
+    },
+    {
+      "id": "wonder_ut_blacksmoker",
+      "title": "黑烟囱热泉",
+      "level": 3,
+      "zone": 2,
+      "unlocksForm": "",
+      "desc": "石烟囱一口一口吐黑烟，烟在水里散成羽毛的样子。挨着它的水是烫的，再远一点就是冰的。这里离地心，只隔一层壳。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_ut_bronzetree",
+      "title": "青铜神树",
+      "level": 4,
+      "zone": 2,
+      "unlocksForm": "",
+      "desc": "一棵青铜的树从沙里长出来，三层枝，九只鸟，一条龙顺着树干往下盘。绿锈爬满枝干，鸟还昂着头。它不朝向任何光——这里本来就没有光。",
+      "status": "新增"
+    },
+    {
+      "id": "wonder_ut_volcano",
+      "title": "海底火山轮廓",
+      "level": 5,
+      "zone": 2,
+      "unlocksForm": "CrownJelly",
+      "desc": "火山锥在暗流里显出完整的边，缝里透出一点红，一亮，一暗。它没有喷，也没有睡。你路过的时候，它正好搏动了一下。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_mn_saltsnow",
+      "title": "盐雪沉积带",
+      "level": 1,
+      "zone": 1,
+      "unlocksForm": "",
+      "desc": "盐粒从上头落下来，很慢，落在肩上也不化。这里没有四季，只有一场下了几千年的雪。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_mn_moai",
+      "title": "背向的石像",
+      "level": 1,
+      "zone": 1,
+      "unlocksForm": "",
+      "desc": "一排头从沙里露出来，只露到肩。宽额、长耳，下巴压着沙。它们全都朝同一个方向看——那边什么都没有。",
+      "status": "新增"
+    },
+    {
+      "id": "wonder_mn_disc",
+      "title": "碟形残骸",
+      "level": 2,
+      "zone": 1,
+      "unlocksForm": "",
+      "desc": "一个圆盘半陷在泥里，边缘还看得出几道台阶。它身后拖着一条三百米长的直沟，沟底平得像被抹过。它是滑过来的，然后就停在这。",
+      "status": "新增"
+    },
+    {
+      "id": "wonder_mn_monolith",
+      "title": "无名方碑",
+      "level": 4,
+      "zone": 1,
+      "unlocksForm": "",
+      "desc": "一块黑碑立着，四面磨得极平，一个字也没有。太规整了，规整得不像海能长出来的东西。谁放的，放给谁看。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_mn_plesiosaur",
+      "title": "蛇颈龙骨",
+      "level": 4,
+      "zone": 1,
+      "unlocksForm": "",
+      "desc": "一整副骨架躺在沙上，颈子细长，弯成一个问号。肋骨还合着，四只鳍摊开，像刚躺下不久。可它不该活在这个年代。",
+      "status": "新增"
+    },
+    {
+      "id": "wonder_mn_beacon",
+      "title": "午夜灯塔残骸",
+      "level": 5,
+      "zone": 1,
+      "unlocksForm": "",
+      "desc": "灯塔塌了半截，灯室还亮着。没有船会经过这里，它却一直亮。你游过去时，光刚好扫过你的背。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_ab_pillar",
+      "title": "暗涌岩柱",
+      "level": 1,
+      "zone": 0,
+      "unlocksForm": "",
+      "desc": "石柱从沙里顶出来，顶端消失在你看不见的地方。水流贴着柱身往上爬，把亿万年的划痕磨成哑光。它站了多久，没有谁替它记过。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_ab_glasssponge",
+      "title": "偕老同穴",
+      "level": 1,
+      "zone": 0,
+      "unlocksForm": "",
+      "desc": "一只玻璃做的花瓶立在沙上，瓶口朝天，腔里两点微光贴着壁。它们小的时候进得去，长大后出不来。就这样，一直住到了现在。",
+      "status": "新增"
+    },
+    {
+      "id": "wonder_ab_nodule",
+      "title": "深渊结核带",
+      "level": 2,
+      "zone": 0,
+      "unlocksForm": "",
+      "desc": "沙面铺满黑色的卵石，一颗挨一颗，谁也不碰谁。它们一百万年才长几毫米。你脚下这一片，比人类的历史叠得更厚。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_ab_hydrate",
+      "title": "甲烷冰丘",
+      "level": 2,
+      "zone": 0,
+      "unlocksForm": "",
+      "desc": "沙下鼓起几座矮丘，顶上一层白，像结了霜的糖。偶尔有气泡冒出来，升到半路又被水压按回去。底下的东西，一直想上来。",
+      "status": "新增"
+    },
+    {
+      "id": "wonder_ab_gears",
+      "title": "齿轮残件",
+      "level": 4,
+      "zone": 0,
+      "unlocksForm": "",
+      "desc": "半副铜齿轮陷在淤泥里，齿还咬在另一枚小轮上。它转过，然后停在这个角度，再没动过。是谁在这里上了一根停不下来的发条。",
+      "status": "新增"
+    },
+    {
+      "id": "wonder_ab_heart",
+      "title": "深渊之心",
+      "level": 5,
+      "zone": 0,
+      "unlocksForm": "",
+      "desc": "黑暗正中央，一团光在收缩、舒展，像有什么在呼吸。它不照向任何方向，只是自己亮着。你听得见它，比看得见它更清楚。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_sf_reefedge",
+      "title": "晨曦礁盘边缘",
+      "level": 1,
+      "zone": 6,
+      "unlocksForm": "",
+      "desc": "礁盘的边先亮起来，脚下的黑一点点退成轮廓，头顶的蓝越来越淡。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_sf_spray",
+      "title": "浪尖碎光带",
+      "level": 3,
+      "zone": 6,
+      "unlocksForm": "",
+      "desc": "浪在你头顶碎开，每一滴水都带着一点太阳。整片海面像一条流动的星河，你正从河底浮上来。",
+      "status": "已实装"
+    },
+    {
+      "id": "wonder_sf_daybreak",
+      "title": "破晓天光",
+      "level": 5,
+      "zone": 6,
+      "unlocksForm": "",
+      "desc": "最后一道黑退开了，光铺满水面，没留下一点暗。你从最深处上来，穿过整片海，现在，天亮了。",
+      "status": "已实装"
+    }
+  ]
+}

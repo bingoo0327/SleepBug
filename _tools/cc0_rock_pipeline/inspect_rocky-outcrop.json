@@ -1,0 +1,154 @@
+{
+  "file": "I:/NewWork2026/SleepBug/_tools/cc0_rocks/rocky-outcrop.glb",
+  "file_bytes": 1000800,
+  "blender": "5.3.0",
+  "objects": [
+    {
+      "name": "rocky-outcrop",
+      "type": "EMPTY",
+      "parent": null,
+      "location": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "rocky-outcrop_body",
+      "type": "MESH",
+      "parent": "rocky-outcrop",
+      "location": [
+        -0.0034,
+        -0.0259,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "rocky-outcrop_body",
+      "verts": 13510,
+      "tris": 17850,
+      "materials": [
+        "rocky-outcrop_body_pbr"
+      ],
+      "uv_layers": [
+        "UVMap"
+      ],
+      "color_attrs": [],
+      "bbox_min": [
+        -2.0843,
+        -1.7125,
+        0.0
+      ],
+      "bbox_max": [
+        2.0843,
+        1.7125,
+        2.4669
+      ],
+      "bbox_dim": [
+        4.1686,
+        3.4249,
+        2.4669
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "rocky-outcrop_body_pbr",
+      "use_nodes": true,
+      "node_types": [
+        "ShaderNodeBsdfPrincipled:Principled BSDF",
+        "ShaderNodeOutputMaterial:Material Output",
+        "ShaderNodeTexImage:Image Texture",
+        "ShaderNodeSeparateColor:Separate Color",
+        "ShaderNodeTexImage:Image Texture.001",
+        "ShaderNodeNormalMap:Normal Map",
+        "ShaderNodeTexImage:Image Texture.002"
+      ],
+      "images": [
+        {
+          "node": "Image Texture",
+          "image": "rocky-outcrop_body_basecolor",
+          "size": [
+            2048,
+            2048
+          ],
+          "packed": true
+        },
+        {
+          "node": "Image Texture.001",
+          "image": "rocky-outcrop_body_metallic-rocky-outcrop_body_roughness",
+          "size": [
+            2048,
+            2048
+          ],
+          "packed": true
+        },
+        {
+          "node": "Image Texture.002",
+          "image": "rocky-outcrop_body_normal",
+          "size": [
+            2048,
+            2048
+          ],
+          "packed": true
+        }
+      ]
+    }
+  ],
+  "images": [
+    {
+      "name": "rocky-outcrop_body_basecolor",
+      "size": [
+        2048,
+        2048
+      ],
+      "packed": true,
+      "filepath": ""
+    },
+    {
+      "name": "rocky-outcrop_body_metallic-rocky-outcrop_body_roughness",
+      "size": [
+        2048,
+        2048
+      ],
+      "packed": true,
+      "filepath": ""
+    },
+    {
+      "name": "rocky-outcrop_body_normal",
+      "size": [
+        2048,
+        2048
+      ],
+      "packed": true,
+      "filepath": ""
+    }
+  ],
+  "total_objects": 2,
+  "total_tris": 17850,
+  "scene_bbox": {
+    "min": [
+      -2.0843,
+      -1.7125,
+      0.0
+    ],
+    "max": [
+      2.0843,
+      1.7125,
+      2.4669
+    ],
+    "dim": [
+      4.1686,
+      3.4249,
+      2.4669
+    ]
+  }
+}

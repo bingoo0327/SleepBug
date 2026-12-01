@@ -1,0 +1,584 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!90 &9000000
+Avatar:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: MoonJellyfish_01_IdleAvatar
+  m_AvatarSize: 6208
+  m_Avatar:
+    serializedVersion: 3
+    m_AvatarSkeleton:
+      data:
+        m_Node:
+        - m_ParentId: -1
+          m_AxesId: -1
+        - m_ParentId: 0
+          m_AxesId: -1
+        - m_ParentId: 1
+          m_AxesId: -1
+        - m_ParentId: 1
+          m_AxesId: -1
+        - m_ParentId: 1
+          m_AxesId: -1
+        - m_ParentId: 1
+          m_AxesId: -1
+        - m_ParentId: 1
+          m_AxesId: -1
+        - m_ParentId: 1
+          m_AxesId: -1
+        - m_ParentId: 1
+          m_AxesId: -1
+        - m_ParentId: 0
+          m_AxesId: -1
+        - m_ParentId: 9
+          m_AxesId: -1
+        - m_ParentId: 10
+          m_AxesId: -1
+        - m_ParentId: 11
+          m_AxesId: -1
+        - m_ParentId: 12
+          m_AxesId: -1
+        - m_ParentId: 13
+          m_AxesId: -1
+        - m_ParentId: 14
+          m_AxesId: -1
+        - m_ParentId: 15
+          m_AxesId: -1
+        - m_ParentId: 10
+          m_AxesId: -1
+        - m_ParentId: 17
+          m_AxesId: -1
+        - m_ParentId: 18
+          m_AxesId: -1
+        - m_ParentId: 19
+          m_AxesId: -1
+        - m_ParentId: 20
+          m_AxesId: -1
+        - m_ParentId: 21
+          m_AxesId: -1
+        - m_ParentId: 10
+          m_AxesId: -1
+        - m_ParentId: 23
+          m_AxesId: -1
+        - m_ParentId: 24
+          m_AxesId: -1
+        - m_ParentId: 25
+          m_AxesId: -1
+        - m_ParentId: 26
+          m_AxesId: -1
+        - m_ParentId: 27
+          m_AxesId: -1
+        - m_ParentId: 10
+          m_AxesId: -1
+        - m_ParentId: 29
+          m_AxesId: -1
+        - m_ParentId: 30
+          m_AxesId: -1
+        - m_ParentId: 31
+          m_AxesId: -1
+        - m_ParentId: 32
+          m_AxesId: -1
+        - m_ParentId: 33
+          m_AxesId: -1
+        - m_ParentId: 10
+          m_AxesId: -1
+        - m_ParentId: 35
+          m_AxesId: -1
+        - m_ParentId: 36
+          m_AxesId: -1
+        - m_ParentId: 37
+          m_AxesId: -1
+        - m_ParentId: 38
+          m_AxesId: -1
+        - m_ParentId: 39
+          m_AxesId: -1
+        - m_ParentId: 10
+          m_AxesId: -1
+        - m_ParentId: 41
+          m_AxesId: -1
+        - m_ParentId: 42
+          m_AxesId: -1
+        - m_ParentId: 43
+          m_AxesId: -1
+        - m_ParentId: 44
+          m_AxesId: -1
+        - m_ParentId: 45
+          m_AxesId: -1
+        - m_ParentId: 9
+          m_AxesId: -1
+        - m_ParentId: 47
+          m_AxesId: -1
+        - m_ParentId: 48
+          m_AxesId: -1
+        - m_ParentId: 49
+          m_AxesId: -1
+        - m_ParentId: 0
+          m_AxesId: -1
+        m_ID: 00000000bc27a11314b892a2aee99b3b38d99c4c211df14b9b4cf8d20d7cffa5b72df63cf8969fbe2341e858a6a7b7417e44bad22dfa63e9ee1c2193b447c93b96e153b6d49a45bb51ed326594d3cd176ad053501085f7690276e93e6ecb4c22025bdf50e0a4545d39327693236a29f71b758fd0f8fb4b550ccb54f5f38b0cd2376eba6432cf9c82d3897d3c69e6f4c513a40f1716278169aa09ea1d0e96aa0a2c8a61ddffd6f3b21d3484b20508d9e6a45526ea1f331f7fe47693318dfabbf6c8f819cc4351cdc7c4a00a6b6da55ea2
+        m_AxesArray: []
+    m_AvatarSkeletonPose:
+      data:
+        m_X:
+        - t: {x: 0, y: 0, z: 0}
+          q: {x: 0, y: 0, z: 0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.35, z: 0.000000016751489}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.0000000031691596, y: 0.18620606, z: -3.359086e-10}
+          q: {x: -0.031646594, y: -0.094998576, z: 0.002290533, w: 0.99497163}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.5810953, y: -0.05804303, z: 0.0036523645}
+          q: {x: -0.0072045173, y: -0.0031241958, z: 0.006296952, w: 0.99994934}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -1.1732218e-10, y: -0.33620605, z: -7.8798267e-11}
+          q: {x: -0.048180647, y: -0.0055320817, z: -0.041901927, w: 0.99794406}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.0004134534, y: -0.3002518, z: 0.0016030177}
+          q: {x: 0.14504915, y: 0.014654647, z: 0.039713588, w: 0.9885185}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 3.3609757e-10, y: -0.29999998, z: -1.3610109e-11}
+          q: {x: 0.016914848, y: 0.010960143, z: -0.053808723, w: 0.9983478}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -6.6971223e-10, y: -0.29999998, z: -4.8967974e-10}
+          q: {x: -0.11832385, y: -0.024808766, z: -0.039029468, w: 0.9918975}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.3057463, y: -0.041168477, z: 0.5301769}
+          q: {x: -0.0083003, y: 0.86643094, z: -0.009941182, w: 0.49912903}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -8.880832e-11, y: -0.33620605, z: -2.0690905e-10}
+          q: {x: 0.07858046, y: -0.0009769726, z: -0.021341579, w: 0.9966789}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.0009879261, y: -0.3001017, z: -0.00038206598}
+          q: {x: -0.035617866, y: 0.012842334, z: 0.088680685, w: 0.9953403}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 4.0186877e-12, y: -0.29999998, z: -2.0069961e-10}
+          q: {x: -0.07735691, y: 0.0025315383, z: 0.031060848, w: 0.9965163}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -4.9143023e-10, y: -0.29999998, z: -4.6220958e-10}
+          q: {x: -0.116976954, y: -0.01060496, z: 0.03542066, w: 0.9924461}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.2883735, y: -0.0000000016340099, z: -0.4994776}
+          q: {x: -0.004163165, y: -0.86371, z: 0.058880705, w: 0.50052047}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 2.1703307e-10, y: -0.33620605, z: -7.987534e-11}
+          q: {x: 0.04858277, y: 0.004882214, z: 0.03302192, w: 0.9982612}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.0012442194, y: -0.30020398, z: -0.00082561513}
+          q: {x: -0.0755671, y: -0.006432649, z: -0.11229191, w: 0.9907769}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 7.2604533e-11, y: -0.29999998, z: -2.8356694e-12}
+          q: {x: -0.009009853, y: 0.0018597604, z: -0.03424256, w: 0.99937123}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 6.996182e-10, y: -0.29999998, z: -1.3725678e-10}
+          q: {x: 0.061503217, y: 0.017725974, z: 0.0523055, w: 0.9965778}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.28837353, y: 1.2348735e-10, z: -0.4994776}
+          q: {x: -0.034184914, y: -0.5002511, z: 0.05165076, w: 0.8636622}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -1.1904695e-10, y: -0.33620605, z: -2.124377e-11}
+          q: {x: 0.025172617, y: -0.0006518449, z: -0.115444876, w: 0.99299467}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.00021222839, y: -0.30000454, z: 0.000075445074}
+          q: {x: 0.0066815917, y: -0.0050016497, z: -0.019097641, w: 0.9997828}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.0000000010193957, y: -0.29999998, z: -6.5261484e-11}
+          q: {x: -0.03574388, y: -0.025890267, z: 0.13418706, w: 0.9899727}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 8.44215e-11, y: -0.29999998, z: -2.9211435e-11}
+          q: {x: 0.029187646, y: 0.004470548, z: -0.06642885, w: 0.9973542}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.25054407, y: -0.07368357, z: 0.4415874}
+          q: {x: -0.0075200996, y: 0.50364554, z: 0.045482967, w: 0.86267954}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -2.6498603e-10, y: -0.33620605, z: -8.109663e-10}
+          q: {x: 0.15551163, y: -0.004683409, z: -0.021117423, w: 0.9875972}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.0008403152, y: -0.30006754, z: -0.00020353982}
+          q: {x: -0.018698247, y: -0.0047810194, z: -0.07560918, w: 0.99695075}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -3.8148748e-10, y: -0.29999998, z: -5.8135263e-10}
+          q: {x: -0.13059273, y: -0.017256973, z: -0.0436725, w: 0.9903234}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 1.1040143e-10, y: -0.29999998, z: -2.5456703e-10}
+          q: {x: -0.08694384, y: -0.0062536364, z: -0.10912342, w: 0.99019885}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.57674706, y: 0.0000000010205883, z: -0.00000003347051}
+          q: {x: -0.03821976, y: 0.99878436, z: 0.030697571, w: -0.00517251}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -1.623551e-10, y: -0.33620605, z: -1.4186943e-10}
+          q: {x: -0.065049894, y: 0.0017441192, z: 0.101114064, w: 0.9927444}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.00041682544, y: -0.30003852, z: 0.00050366396}
+          q: {x: 0.04487988, y: -0.011426974, z: -0.03801593, w: 0.9982034}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 3.5018935e-10, y: -0.29999998, z: -6.8672157e-10}
+          q: {x: 0.14197612, y: 0.018442247, z: -0.054740418, w: 0.98818326}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 7.0888184e-10, y: -0.29999998, z: -1.7392972e-10}
+          q: {x: 0.067892015, y: 0.024127671, z: -0.04248444, w: 0.99649566}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.000038932183, y: 0.3000005, z: 1.4210854e-16}
+          q: {x: 0, y: 0, z: 0.012883324, w: 0.99991703}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 2.220446e-18, y: 0.19999999, z: 7.105427e-17}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -6.661338e-18, y: 0.19999999, z: -6.352747e-24}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.19999999, z: 3.5527136e-17}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.35, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+    m_DefaultPose:
+      data:
+        m_X:
+        - t: {x: 0, y: 0, z: 0}
+          q: {x: 0, y: 0, z: 0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.35, z: 0.000000016751489}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.0000000031691596, y: 0.18620606, z: -3.359086e-10}
+          q: {x: -0.031646594, y: -0.094998576, z: 0.002290533, w: 0.99497163}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.5810953, y: -0.05804303, z: 0.0036523645}
+          q: {x: -0.0072045173, y: -0.0031241958, z: 0.006296952, w: 0.99994934}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -1.1732218e-10, y: -0.33620605, z: -7.8798267e-11}
+          q: {x: -0.048180647, y: -0.0055320817, z: -0.041901927, w: 0.99794406}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.0004134534, y: -0.3002518, z: 0.0016030177}
+          q: {x: 0.14504915, y: 0.014654647, z: 0.039713588, w: 0.9885185}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 3.3609757e-10, y: -0.29999998, z: -1.3610109e-11}
+          q: {x: 0.016914848, y: 0.010960143, z: -0.053808723, w: 0.9983478}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -6.6971223e-10, y: -0.29999998, z: -4.8967974e-10}
+          q: {x: -0.11832385, y: -0.024808766, z: -0.039029468, w: 0.9918975}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.3057463, y: -0.041168477, z: 0.5301769}
+          q: {x: -0.0083003, y: 0.86643094, z: -0.009941182, w: 0.49912903}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -8.880832e-11, y: -0.33620605, z: -2.0690905e-10}
+          q: {x: 0.07858046, y: -0.0009769726, z: -0.021341579, w: 0.9966789}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.0009879261, y: -0.3001017, z: -0.00038206598}
+          q: {x: -0.035617866, y: 0.012842334, z: 0.088680685, w: 0.9953403}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 4.0186877e-12, y: -0.29999998, z: -2.0069961e-10}
+          q: {x: -0.07735691, y: 0.0025315383, z: 0.031060848, w: 0.9965163}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -4.9143023e-10, y: -0.29999998, z: -4.6220958e-10}
+          q: {x: -0.116976954, y: -0.01060496, z: 0.03542066, w: 0.9924461}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.2883735, y: -0.0000000016340099, z: -0.4994776}
+          q: {x: -0.004163165, y: -0.86371, z: 0.058880705, w: 0.50052047}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 2.1703307e-10, y: -0.33620605, z: -7.987534e-11}
+          q: {x: 0.04858277, y: 0.004882214, z: 0.03302192, w: 0.9982612}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.0012442194, y: -0.30020398, z: -0.00082561513}
+          q: {x: -0.0755671, y: -0.006432649, z: -0.11229191, w: 0.9907769}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 7.2604533e-11, y: -0.29999998, z: -2.8356694e-12}
+          q: {x: -0.009009853, y: 0.0018597604, z: -0.03424256, w: 0.99937123}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 6.996182e-10, y: -0.29999998, z: -1.3725678e-10}
+          q: {x: 0.061503217, y: 0.017725974, z: 0.0523055, w: 0.9965778}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.28837353, y: 1.2348735e-10, z: -0.4994776}
+          q: {x: -0.034184914, y: -0.5002511, z: 0.05165076, w: 0.8636622}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -1.1904695e-10, y: -0.33620605, z: -2.124377e-11}
+          q: {x: 0.025172617, y: -0.0006518449, z: -0.115444876, w: 0.99299467}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.00021222839, y: -0.30000454, z: 0.000075445074}
+          q: {x: 0.0066815917, y: -0.0050016497, z: -0.019097641, w: 0.9997828}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.0000000010193957, y: -0.29999998, z: -6.5261484e-11}
+          q: {x: -0.03574388, y: -0.025890267, z: 0.13418706, w: 0.9899727}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 8.44215e-11, y: -0.29999998, z: -2.9211435e-11}
+          q: {x: 0.029187646, y: 0.004470548, z: -0.06642885, w: 0.9973542}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.25054407, y: -0.07368357, z: 0.4415874}
+          q: {x: -0.0075200996, y: 0.50364554, z: 0.045482967, w: 0.86267954}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -2.6498603e-10, y: -0.33620605, z: -8.109663e-10}
+          q: {x: 0.15551163, y: -0.004683409, z: -0.021117423, w: 0.9875972}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.0008403152, y: -0.30006754, z: -0.00020353982}
+          q: {x: -0.018698247, y: -0.0047810194, z: -0.07560918, w: 0.99695075}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -3.8148748e-10, y: -0.29999998, z: -5.8135263e-10}
+          q: {x: -0.13059273, y: -0.017256973, z: -0.0436725, w: 0.9903234}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 1.1040143e-10, y: -0.29999998, z: -2.5456703e-10}
+          q: {x: -0.08694384, y: -0.0062536364, z: -0.10912342, w: 0.99019885}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.57674706, y: 0.0000000010205883, z: -0.00000003347051}
+          q: {x: -0.03821976, y: 0.99878436, z: 0.030697571, w: -0.00517251}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -1.623551e-10, y: -0.33620605, z: -1.4186943e-10}
+          q: {x: -0.065049894, y: 0.0017441192, z: 0.101114064, w: 0.9927444}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.00041682544, y: -0.30003852, z: 0.00050366396}
+          q: {x: 0.04487988, y: -0.011426974, z: -0.03801593, w: 0.9982034}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 3.5018935e-10, y: -0.29999998, z: -6.8672157e-10}
+          q: {x: 0.14197612, y: 0.018442247, z: -0.054740418, w: 0.98818326}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 7.0888184e-10, y: -0.29999998, z: -1.7392972e-10}
+          q: {x: 0.067892015, y: 0.024127671, z: -0.04248444, w: 0.99649566}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.25, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.000038932183, y: 0.3000005, z: 1.4210854e-16}
+          q: {x: 0, y: 0, z: 0.012883324, w: 0.99991703}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 2.220446e-18, y: 0.19999999, z: 7.105427e-17}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -6.661338e-18, y: 0.19999999, z: -6.352747e-24}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.19999999, z: 3.5527136e-17}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.35, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+    m_SkeletonNameIDArray: 00000000bc27a113bc27a1130676a88a9046affd8982c2fa33d3cb63a5e3cc141fb2c58df8969fbe6ea698c96798ec9bddc9e5024bf9e275e86c86eb7e5c819cc40d8805cd33fc57ddc9e5024bf9e275e86c86eb7e5c819cc40d88057762f5ceddc9e5024bf9e275e86c86eb7e5c819cc40d8805e152f2b9ddc9e5024bf9e275e86c86eb7e5c819cc40d8805704f4d29ddc9e5024bf9e275e86c86eb7e5c819cc40d8805e67f4a5eddc9e5024bf9e275e86c86eb7e5c819cc40d8805c32030e25510379542c79627d4f791506da55ea2
+    m_Human:
+      data:
+        serializedVersion: 2
+        m_RootX:
+          t: {x: 0, y: 0, z: 0}
+          q: {x: 0, y: 0, z: 0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        m_Skeleton:
+          data:
+            m_Node: []
+            m_ID: 
+            m_AxesArray: []
+        m_SkeletonPose:
+          data:
+            m_X: []
+        m_LeftHand:
+          data:
+            m_HandBoneIndex: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+        m_RightHand:
+          data:
+            m_HandBoneIndex: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+        m_HumanBoneIndex: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+        m_HumanBoneMass:
+        - 0.14545456
+        - 0.12121213
+        - 0.12121213
+        - 0.048484854
+        - 0.048484854
+        - 0.009696971
+        - 0.009696971
+        - 0.030303033
+        - 0.14545456
+        - 0.14545456
+        - 0.012121214
+        - 0.048484854
+        - 0.006060607
+        - 0.006060607
+        - 0.024242427
+        - 0.024242427
+        - 0.01818182
+        - 0.01818182
+        - 0.006060607
+        - 0.006060607
+        - 0.0024242427
+        - 0.0024242427
+        - 0
+        - 0
+        - 0
+        m_Scale: 1
+        m_ArmTwist: 0.5
+        m_ForeArmTwist: 0.5
+        m_UpperLegTwist: 0.5
+        m_LegTwist: 0.5
+        m_ArmStretch: 0.05
+        m_LegStretch: 0.05
+        m_FeetSpacing: 0
+        m_HasLeftHand: 0
+        m_HasRightHand: 0
+        m_HasTDoF: 0
+    m_HumanSkeletonIndexArray: 
+    m_HumanSkeletonReverseIndexArray: 
+    m_RootMotionBoneIndex: -1
+    m_RootMotionBoneX:
+      t: {x: 0, y: 0, z: 0}
+      q: {x: 0, y: 0, z: 0, w: 1}
+      s: {x: 1, y: 1, z: 1}
+    m_RootMotionSkeleton:
+      data:
+        m_Node: []
+        m_ID: 
+        m_AxesArray: []
+    m_RootMotionSkeletonPose:
+      data:
+        m_X: []
+    m_RootMotionSkeletonIndexArray: 
+  m_TOS:
+    3524037619: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint17/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3
+    2473996857: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint16/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4
+    1102555046: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint1
+    3058950550: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint1/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5/MoonJellyfish_01:joint6
+    3714157100: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint18/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5/MoonJellyfish_01:joint6
+    3141901012: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint15
+    1347670122: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint15/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4
+    3915643437: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint1/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3
+    1285347640: MoonJellyfish_01:MoonJellyfish_01/MoonJellyfish_01:MoonJellyfish_03
+    1431043064: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint17
+    4146686499: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint16/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5
+    3539487899: MoonJellyfish_01:MoonJellyfish_01/MoonJellyfish_01:MoonJellyfish_04
+    329328572: MoonJellyfish_01:MoonJellyfish_01
+    575458158: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint16
+    3928380836: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint19/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4
+    1000073646: MoonJellyfish_01:MoonJellyfish_01/MoonJellyfish_01:MoonJellyfish_02
+    1777829136: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint15/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5
+    3872983045: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint19/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3
+    1689939511: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint17/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4
+    178951694: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint18/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5
+    1022766519: MoonJellyfish_01:MoonJellyfish_01/MoonJellyfish_01:MoonJellyfish_06
+    3352121667: MoonJellyfish_01:joint13/MoonJellyfish_01:joint8/MoonJellyfish_01:joint9/MoonJellyfish_01:joint10
+    1491616035: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12
+    2995008541: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint19/MoonJellyfish_01:joint2
+    3535422590: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint1/MoonJellyfish_01:joint2
+    4139514509: MoonJellyfish_01:joint13/MoonJellyfish_01:joint8
+    3321161321: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint18
+    2468420846: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint1/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4
+    386901011: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint18/MoonJellyfish_01:joint2
+    1770071830: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint18/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3
+    2191314738: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint17/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5
+    1014860243: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint17/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5/MoonJellyfish_01:joint6
+    1697836369: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint15/MoonJellyfish_01:joint2
+    3424254152: MoonJellyfish_01:joint13/MoonJellyfish_01:joint8/MoonJellyfish_01:joint9
+    1356815106: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint16/MoonJellyfish_01:joint2
+    3198129912: MoonJellyfish_01:joint13
+    3002324735: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint19
+    399365012: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint15/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3
+    1565828320: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint16/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3
+    0: 
+    4115974924: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint17/MoonJellyfish_01:joint2
+    1274092833: MoonJellyfish_01:MoonJellyfish_01/MoonJellyfish_01:MoonJellyfish_07
+    2784984077: MoonJellyfish_01:MoonJellyfish_01/MoonJellyfish_01:MoonJellyfish_05
+    1003046836: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint1/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5
+    2724111725: MoonJellyfish_01:nurbsCircle1
+    1055487490: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint15/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5/MoonJellyfish_01:joint6
+    831747812: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint19/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5/MoonJellyfish_01:joint6
+    501877162: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint18/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4
+    3499062555: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint16/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5/MoonJellyfish_01:joint6
+    2132751135: MoonJellyfish_01:joint13/MoonJellyfish_01:joint12/MoonJellyfish_01:joint19/MoonJellyfish_01:joint2/MoonJellyfish_01:joint3/MoonJellyfish_01:joint4/MoonJellyfish_01:joint5
+    2727524372: MoonJellyfish_01:MoonJellyfish_01/MoonJellyfish_01:MoonJellyfish_01
+    1795858628: MoonJellyfish_01:joint13/MoonJellyfish_01:joint8/MoonJellyfish_01:joint9/MoonJellyfish_01:joint10/MoonJellyfish_01:joint11
+  m_HumanDescription:
+    serializedVersion: 3
+    m_Human: []
+    m_Skeleton: []
+    m_ArmTwist: 0.5
+    m_ForeArmTwist: 0.5
+    m_UpperLegTwist: 0.5
+    m_LegTwist: 0.5
+    m_ArmStretch: 0.05
+    m_LegStretch: 0.05
+    m_FeetSpacing: 0
+    m_GlobalScale: 1
+    m_RootMotionBoneName: 
+    m_HasTranslationDoF: 0
+    m_HasExtraRoot: 0
+    m_SkeletonHasParents: 1

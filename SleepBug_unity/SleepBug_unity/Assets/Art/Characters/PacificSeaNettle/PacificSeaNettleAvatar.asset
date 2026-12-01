@@ -1,0 +1,584 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!90 &9000000
+Avatar:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: PacificSeaNettle_IdleAvatar
+  m_AvatarSize: 6208
+  m_Avatar:
+    serializedVersion: 3
+    m_AvatarSkeleton:
+      data:
+        m_Node:
+        - m_ParentId: -1
+          m_AxesId: -1
+        - m_ParentId: 0
+          m_AxesId: -1
+        - m_ParentId: 1
+          m_AxesId: -1
+        - m_ParentId: 2
+          m_AxesId: -1
+        - m_ParentId: 3
+          m_AxesId: -1
+        - m_ParentId: 4
+          m_AxesId: -1
+        - m_ParentId: 2
+          m_AxesId: -1
+        - m_ParentId: 6
+          m_AxesId: -1
+        - m_ParentId: 7
+          m_AxesId: -1
+        - m_ParentId: 2
+          m_AxesId: -1
+        - m_ParentId: 9
+          m_AxesId: -1
+        - m_ParentId: 10
+          m_AxesId: -1
+        - m_ParentId: 2
+          m_AxesId: -1
+        - m_ParentId: 12
+          m_AxesId: -1
+        - m_ParentId: 13
+          m_AxesId: -1
+        - m_ParentId: 2
+          m_AxesId: -1
+        - m_ParentId: 15
+          m_AxesId: -1
+        - m_ParentId: 16
+          m_AxesId: -1
+        - m_ParentId: 17
+          m_AxesId: -1
+        - m_ParentId: 18
+          m_AxesId: -1
+        - m_ParentId: 15
+          m_AxesId: -1
+        - m_ParentId: 20
+          m_AxesId: -1
+        - m_ParentId: 21
+          m_AxesId: -1
+        - m_ParentId: 22
+          m_AxesId: -1
+        - m_ParentId: 15
+          m_AxesId: -1
+        - m_ParentId: 24
+          m_AxesId: -1
+        - m_ParentId: 25
+          m_AxesId: -1
+        - m_ParentId: 26
+          m_AxesId: -1
+        - m_ParentId: 15
+          m_AxesId: -1
+        - m_ParentId: 28
+          m_AxesId: -1
+        - m_ParentId: 29
+          m_AxesId: -1
+        - m_ParentId: 30
+          m_AxesId: -1
+        - m_ParentId: 15
+          m_AxesId: -1
+        - m_ParentId: 32
+          m_AxesId: -1
+        - m_ParentId: 33
+          m_AxesId: -1
+        - m_ParentId: 34
+          m_AxesId: -1
+        - m_ParentId: 15
+          m_AxesId: -1
+        - m_ParentId: 36
+          m_AxesId: -1
+        - m_ParentId: 37
+          m_AxesId: -1
+        - m_ParentId: 38
+          m_AxesId: -1
+        - m_ParentId: 0
+          m_AxesId: -1
+        - m_ParentId: 40
+          m_AxesId: -1
+        - m_ParentId: 40
+          m_AxesId: -1
+        - m_ParentId: 40
+          m_AxesId: -1
+        - m_ParentId: 40
+          m_AxesId: -1
+        - m_ParentId: 40
+          m_AxesId: -1
+        - m_ParentId: 40
+          m_AxesId: -1
+        - m_ParentId: 40
+          m_AxesId: -1
+        - m_ParentId: 40
+          m_AxesId: -1
+        - m_ParentId: 40
+          m_AxesId: -1
+        - m_ParentId: 40
+          m_AxesId: -1
+        - m_ParentId: 40
+          m_AxesId: -1
+        m_ID: 000000004eb718609d7c51d1b02869b4415f5aec8baca302f279a24c0b1b62b6b8b7c7cc6449a53b058be913ab989f4303a2546944653e68f4f6023a858d0a5d68c7ebf791b51f2e6cf46a3d70ee6a6cb4ee7a1ca9d371e60a38d3474eff2033177b1e82012f21285f79a66d5ea32bab814b19f50fbfaa8dae6097e9c36475573b1a106c5c0947b8fc4cb5be252ae788ad2a171b5299cc1d0d55843ab8edb9744a371f5aa9edd1d7858cdf392619bba7b029bcd00a78b5499c48b23efc11c0e05b605019e131598077015ef7d4943a69
+        m_AxesArray: []
+    m_AvatarSkeletonPose:
+      data:
+        m_X:
+        - t: {x: 0, y: 0, z: 0}
+          q: {x: 0, y: 0, z: 0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.29999998, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.55, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.104330175, z: 0.29971913}
+          q: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.7324914, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.8200754, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.29971913, y: -0.104330175, z: -3.6705008e-17}
+          q: {x: 6.123234e-17, y: 1, z: -6.123234e-17, w: -6.123234e-17}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.7324914, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.8200754, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.29971913, y: -0.104330175, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.7324914, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.8200754, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.104330175, z: -0.29971913}
+          q: {x: -0, y: -0.7071068, z: 0, w: 0.7071068}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.7324914, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.8200754, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.4337849, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.37108427, y: -0.62411904, z: -0.6427368}
+          q: {x: 0, y: -0.5, z: -0, w: 0.8660254}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.74216855, y: -0.62411904, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.37108427, y: -0.62411904, z: 0.6427368}
+          q: {x: 0, y: 0.5, z: -0, w: 0.8660254}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.37108427, y: -0.62411904, z: 0.6427368}
+          q: {x: 8.3644934e-17, y: 0.8660254, z: -8.3644934e-17, w: 0.5}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.74216855, y: -0.62411904, z: -7.5006753e-16}
+          q: {x: 6.123234e-17, y: 1, z: -6.123234e-17, w: -6.123234e-17}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.37108427, y: -0.62411904, z: -0.6427368}
+          q: {x: -2.2412593e-17, y: -0.8660254, z: 2.2412593e-17, w: 0.5}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+    m_DefaultPose:
+      data:
+        m_X:
+        - t: {x: 0, y: 0, z: 0}
+          q: {x: 0, y: 0, z: 0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.29999998, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.55, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.104330175, z: 0.29971913}
+          q: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.7324914, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.8200754, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.29971913, y: -0.104330175, z: -3.6705008e-17}
+          q: {x: 6.123234e-17, y: 1, z: -6.123234e-17, w: -6.123234e-17}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.7324914, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.8200754, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.29971913, y: -0.104330175, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.7324914, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.8200754, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.104330175, z: -0.29971913}
+          q: {x: -0, y: -0.7071068, z: 0, w: 0.7071068}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.7324914, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -1.8200754, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0.4337849, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.37108427, y: -0.62411904, z: -0.6427368}
+          q: {x: 0, y: -0.5, z: -0, w: 0.8660254}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.74216855, y: -0.62411904, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0.37108427, y: -0.62411904, z: 0.6427368}
+          q: {x: 0, y: 0.5, z: -0, w: 0.8660254}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.37108427, y: -0.62411904, z: 0.6427368}
+          q: {x: 8.3644934e-17, y: 0.8660254, z: -8.3644934e-17, w: 0.5}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.74216855, y: -0.62411904, z: -7.5006753e-16}
+          q: {x: 6.123234e-17, y: 1, z: -6.123234e-17, w: -6.123234e-17}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: 0.37108427, y: -0.62411904, z: -0.6427368}
+          q: {x: -2.2412593e-17, y: -0.8660254, z: 2.2412593e-17, w: 0.5}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.5920985, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.9337494, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: -0.93679607, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        - t: {x: -0, y: 0, z: 0}
+          q: {x: 0, y: -0, z: -0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+    m_SkeletonNameIDArray: 000000004eb718602dcad18bc1437210ed227cfe7b127b893323046bed227cfe7b127b89a513031ced227cfe7b127b89c2f8f24eed227cfe7b127b89f4e611f962d6168e7c3fc36e01abdf65979bd812bbfad6fc7c3fc36e01abdf65979bd812186fb2627c3fc36e01abdf65979bd8128e5fb5157c3fc36e01abdf65979bd812340ebc8c7c3fc36e01abdf65979bd812a23ebbfb7c3fc36e01abdf65979bd8124a371f5a9c9ade59b0fbd0b7136eb429855eb35e3f0fbac7a93fbdb0ba0a2267e56668865f37611fc90766686a9202f6
+    m_Human:
+      data:
+        serializedVersion: 2
+        m_RootX:
+          t: {x: 0, y: 0, z: 0}
+          q: {x: 0, y: 0, z: 0, w: 1}
+          s: {x: 1, y: 1, z: 1}
+        m_Skeleton:
+          data:
+            m_Node: []
+            m_ID: 
+            m_AxesArray: []
+        m_SkeletonPose:
+          data:
+            m_X: []
+        m_LeftHand:
+          data:
+            m_HandBoneIndex: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+        m_RightHand:
+          data:
+            m_HandBoneIndex: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+        m_HumanBoneIndex: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+        m_HumanBoneMass:
+        - 0.14545456
+        - 0.12121213
+        - 0.12121213
+        - 0.048484854
+        - 0.048484854
+        - 0.009696971
+        - 0.009696971
+        - 0.030303033
+        - 0.14545456
+        - 0.14545456
+        - 0.012121214
+        - 0.048484854
+        - 0.006060607
+        - 0.006060607
+        - 0.024242427
+        - 0.024242427
+        - 0.01818182
+        - 0.01818182
+        - 0.006060607
+        - 0.006060607
+        - 0.0024242427
+        - 0.0024242427
+        - 0
+        - 0
+        - 0
+        m_Scale: 1
+        m_ArmTwist: 0.5
+        m_ForeArmTwist: 0.5
+        m_UpperLegTwist: 0.5
+        m_LegTwist: 0.5
+        m_ArmStretch: 0.05
+        m_LegStretch: 0.05
+        m_FeetSpacing: 0
+        m_HasLeftHand: 0
+        m_HasRightHand: 0
+        m_HasTDoF: 0
+    m_HumanSkeletonIndexArray: 
+    m_HumanSkeletonReverseIndexArray: 
+    m_RootMotionBoneIndex: -1
+    m_RootMotionBoneX:
+      t: {x: 0, y: 0, z: 0}
+      q: {x: 0, y: 0, z: 0, w: 1}
+      s: {x: 1, y: 1, z: 1}
+    m_RootMotionSkeleton:
+      data:
+        m_Node: []
+        m_ID: 
+        m_AxesArray: []
+    m_RootMotionSkeletonPose:
+      data:
+        m_X: []
+    m_RootMotionSkeletonIndexArray: 
+  m_TOS:
+    1560972677: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2
+    1767154179: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint20
+    3965345601: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint4/PacificSeaNettle:joint6
+    973272820: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint20/PacificSeaNettle:joint6/PacificSeaNettle:joint7
+    1958342072: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint17/PacificSeaNettle:joint9/PacificSeaNettle:joint10/PacificSeaNettle:joint11
+    4159424360: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint3
+    454503085: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint17
+    1839626591: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint14/PacificSeaNettle:joint9/PacificSeaNettle:joint10
+    3199552764: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint16/PacificSeaNettle:joint9/PacificSeaNettle:joint10
+    1467311299: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint15/PacificSeaNettle:joint9/PacificSeaNettle:joint10/PacificSeaNettle:joint11
+    3770683900: PacificSeaNettle:group12/PacificSeaNettle:moon4
+    981751053: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint17/PacificSeaNettle:joint9/PacificSeaNettle:joint10
+    970951813: PacificSeaNettle:group12/PacificSeaNettle:pCylinder3
+    3866219433: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint13/PacificSeaNettle:joint9
+    3091663196: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint16/PacificSeaNettle:joint9
+    499947858: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint17/PacificSeaNettle:joint9
+    3435640760: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint18/PacificSeaNettle:joint6/PacificSeaNettle:joint7
+    424697947: PacificSeaNettle:group12/PacificSeaNettle:pCube1
+    4112075649: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint15
+    2183035671: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint14
+    1205024778: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint13/PacificSeaNettle:joint9/PacificSeaNettle:joint10
+    3919012014: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint15/PacificSeaNettle:joint9/PacificSeaNettle:joint10
+    1812994619: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint16
+    2153329121: PacificSeaNettle:group12/PacificSeaNettle:pCube2
+    1000687972: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint19
+    1285716466: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint18
+    44280971: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint4/PacificSeaNettle:joint6/PacificSeaNettle:joint7
+    1051871388: PacificSeaNettle:group12/PacificSeaNettle:pCylinder7
+    4150133111: PacificSeaNettle:group12/PacificSeaNettle:pCube3
+    2871763806: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint14/PacificSeaNettle:joint9/PacificSeaNettle:joint10/PacificSeaNettle:joint11
+    857800526: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint13/PacificSeaNettle:joint9/PacificSeaNettle:joint10/PacificSeaNettle:joint11
+    2814056742: PacificSeaNettle:group12/PacificSeaNettle:pCylinder4
+    2296850981: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint16/PacificSeaNettle:joint9/PacificSeaNettle:joint10/PacificSeaNettle:joint11
+    1765446868: PacificSeaNettle:group12/PacificSeaNettle:pCube4
+    334072581: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint19/PacificSeaNettle:joint6
+    3026790576: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint4
+    3501992368: PacificSeaNettle:group12/PacificSeaNettle:pCylinder5
+    1511995210: PacificSeaNettle:group12
+    1030419564: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint3/PacificSeaNettle:joint9/PacificSeaNettle:joint10
+    1612232526: PacificSeaNettle:joint1
+    3511778461: PacificSeaNettle:joint1/PacificSeaNettle:joint12
+    1748919620: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint20/PacificSeaNettle:joint6
+    673263361: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint14/PacificSeaNettle:joint9
+    0: 
+    3620859305: PacificSeaNettle:group12/PacificSeaNettle:pCylinder1
+    477818548: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint13
+    2376777487: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint15/PacificSeaNettle:joint9
+    1236629514: PacificSeaNettle:group12/PacificSeaNettle:pCylinder6
+    1134532779: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint19/PacificSeaNettle:joint6/PacificSeaNettle:joint7
+    1818947184: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint3/PacificSeaNettle:joint9/PacificSeaNettle:joint10/PacificSeaNettle:joint11
+    3059882763: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint18/PacificSeaNettle:joint6
+    773830033: PacificSeaNettle:joint1/PacificSeaNettle:joint12/PacificSeaNettle:joint2/PacificSeaNettle:joint3/PacificSeaNettle:joint9
+  m_HumanDescription:
+    serializedVersion: 3
+    m_Human: []
+    m_Skeleton: []
+    m_ArmTwist: 0.5
+    m_ForeArmTwist: 0.5
+    m_UpperLegTwist: 0.5
+    m_LegTwist: 0.5
+    m_ArmStretch: 0.05
+    m_LegStretch: 0.05
+    m_FeetSpacing: 0
+    m_GlobalScale: 1
+    m_RootMotionBoneName: 
+    m_HasTranslationDoF: 0
+    m_HasExtraRoot: 0
+    m_SkeletonHasParents: 1

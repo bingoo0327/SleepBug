@@ -1,0 +1,107 @@
+{
+ "ab_heart": {
+  "t0_px": 86,
+  "t0_norm": 0.1683,
+  "err": 6e-05
+ },
+ "ab_nodule": {
+  "t0_px": 60,
+  "t0_norm": 0.1174,
+  "err": 8e-05
+ },
+ "ab_pillar": {
+  "t0_px": 18,
+  "t0_norm": 0.0352,
+  "err": 7e-05
+ },
+ "dn_buoy": {
+  "t0_px": 40,
+  "t0_norm": 0.0783,
+  "err": 0.00016
+ },
+ "dn_irongang": {
+  "t0_px": 98,
+  "t0_norm": 0.1918,
+  "err": 5e-05
+ },
+ "dn_whalefall": {
+  "t0_px": 202,
+  "t0_norm": 0.3953,
+  "err": 3e-05
+ },
+ "mn_beacon": {
+  "t0_px": 0,
+  "t0_norm": 0.0,
+  "err": 5e-05
+ },
+ "mn_monolith": {
+  "t0_px": 0,
+  "t0_norm": 0.0,
+  "err": 0.00032
+ },
+ "mn_saltsnow": {
+  "t0_px": 60,
+  "t0_norm": 0.1174,
+  "err": 0.00021
+ },
+ "sf_daybreak": {
+  "t0_px": 10,
+  "t0_norm": 0.0196,
+  "err": 0.00126
+ },
+ "sf_reefedge": {
+  "t0_px": 22,
+  "t0_norm": 0.0431,
+  "err": 0.00011
+ },
+ "sf_spray": {
+  "t0_px": 22,
+  "t0_norm": 0.0431,
+  "err": 0.0002
+ },
+ "sl_coral": {
+  "t0_px": 22,
+  "t0_norm": 0.0431,
+  "err": 0.00011
+ },
+ "sl_kelp": {
+  "t0_px": 100,
+  "t0_norm": 0.1957,
+  "err": 2e-05
+ },
+ "sl_reefflat": {
+  "t0_px": 44,
+  "t0_norm": 0.0861,
+  "err": 0.0
+ },
+ "tw_flydutch": {
+  "t0_px": 0,
+  "t0_norm": 0.0,
+  "err": 9e-05
+ },
+ "tw_freighter": {
+  "t0_px": 24,
+  "t0_norm": 0.047,
+  "err": 9e-05
+ },
+ "tw_pirate": {
+  "t0_px": 0,
+  "t0_norm": 0.0,
+  "err": 9e-05
+ },
+ "ut_blacksmoker": {
+  "t0_px": 0,
+  "t0_norm": 0.0,
+  "err": 0.00088
+ },
+ "ut_ridge": {
+  "t0_px": 40,
+  "t0_norm": 0.0783,
+  "err": 0.00013
+ },
+ "ut_volcano": {
+  "t0_px": 126,
+  "t0_norm": 0.2466,
+  "err": 0.00011
+ }
+}

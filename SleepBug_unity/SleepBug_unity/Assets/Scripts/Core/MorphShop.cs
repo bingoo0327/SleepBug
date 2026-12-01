@@ -1,0 +1,324 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// Morph shop. Forms: ShuiMu / Zhangyu / Pangxie / CannonJelly / CrownJelly.
+/// Spot / FriedEgg / Golden Ids stay reserved for later; old saves that equipped them fall back to ShuiMu.
+/// </summary>
+public static class MorphShop
+{
+    public struct Form
+    {
+        public string Id;
+        public string Name;
+        public string Desc;
+        public int Cost;
+        public string Prefab;
+        public string Controller;
+        public string UpClip;
+        public string ChargeClip;
+        /// <summary>相对 VisualScale 的额外倍率；0 或未填视为 1。</summary>
+        public float ScaleMul;
+        /// <summary>true=半透明凝胶 JellyGel；false=普通不透明 Lit（如小章鱼）。</summary>
+        public bool UseGel;
+        /// <summary>需先遇见的奇观 Id（深度奇观 L5 解锁前置）；空串=无前置。</summary>
+        public string RequiresWonder;
+    }
+
+    const string PrefEquip = "sb_morph_equip";
+    const string PrefOwned = "sb_morph_owned";
+
+    /// <summary>本版商城上架形态（顺序即列表顺序）。</summary>
+    public static readonly Form[] Forms =
+    {
+        new Form
+        {
+            Id = "ShuiMu",
+            Name = "\u666e\u901a\u6c34\u6bcd",
+            Desc = "\u9ed8\u8ba4\u4e3a\u4f34\u7684\u4f1e\u76d6",
+            Cost = 0,
+            Prefab = "Characters/ShuiMu/ShuiMu",
+            Controller = "Characters/ShuiMu/ShuiMu",
+            UpClip = "ShuiMu_Up",
+            ChargeClip = "ShuiMu_Charge",
+            ScaleMul = 1.53f, // 1.8×0.85；最终 VisualScale×1.53≈0.765
+            UseGel = true,
+        },
+        new Form
+        {
+            Id = "Zhangyu",
+            Name = "\u5c0f\u7ae0\u9c7c",
+            Desc = "\u516b\u722a\u8f7b\u6446\uff0c\u6df1\u6d77\u91cc\u7684\u5c0f\u673a\u7075",
+            Cost = 600,
+            Prefab = "Characters/Zhangyu/Zhangyu",
+            Controller = "Characters/Zhangyu/Zhangyu",
+            UpClip = "Zhangyu_Up",
+            ChargeClip = "Zhangyu_Charge",
+            ScaleMul = 1f,
+            UseGel = false,
+            RequiresWonder = "wonder_ab_heart",
+        },
+        new Form
+        {
+            Id = "Pangxie",
+            Name = "\u8783\u87f9",
+            Desc = "\u6a2a\u884c\u6df1\u6d77\uff0c\u4e00\u5939\u4e00\u62db\u7684\u5c0f\u58ee\u58eb",
+            Cost = 3600,
+            Prefab = "Characters/Pangxie/Pangxie",
+            Controller = "Characters/Pangxie/Pangxie",
+            UpClip = "Pangxie_Up",
+            ChargeClip = "Pangxie_Charge",
+            ScaleMul = 1f,
+            UseGel = false,
+            RequiresWonder = "wonder_mn_beacon",
+        },
+        new Form
+        {
+            Id = "CannonJelly",
+            Name = "\u70ae\u53e3\u6c34\u6bcd",
+            Desc = "\u6d51\u5706\u77ed\u89e6\u624b\uff0c\u50cf\u4e00\u5ea7\u5c0f\u70ae\u53e3",
+            Cost = 18000,
+            Prefab = "Characters/Cannonball/Cannonball",
+            Controller = "Characters/Cannonball/Cannonball",
+            UpClip = "Cannonball_Up",
+            ChargeClip = "Cannonball_Charge",
+            ScaleMul = 1f,
+            UseGel = true,
+            RequiresWonder = "wonder_ut_volcano",
+        },
+        new Form
+        {
+            Id = "CrownJelly",
+            Name = "\u7687\u51a0\u6c34\u6bcd",
+            Desc = "\u4f1e\u7f18\u7ffb\u5377\u5982\u51a0",
+            Cost = 44000,
+            Prefab = "Characters/Crown/Crown",
+            Controller = "Characters/Crown/Crown",
+            UpClip = "Crown_Up",
+            ChargeClip = "Crown_Charge",
+            ScaleMul = 0.7f, // 相对基准再缩小 30%
+            UseGel = true,
+            RequiresWonder = "wonder_sl_coral",
+        },
+    };
+
+    static string _equipped;
+    static HashSet<string> _owned;
+    static HashSet<string> _unlocked;
+    static bool _loaded;
+
+    const string PrefUnlocked = "sb_morph_unlocked";
+
+    public static string EquippedId
+    {
+        get
+        {
+            EnsureLoaded();
+            return _equipped;
+        }
+    }
+
+    public static Form Active
+    {
+        get
+        {
+            EnsureLoaded();
+            return Find(_equipped);
+        }
+    }
+
+    public static void EnsureLoaded()
+    {
+        if (_loaded) return;
+        _loaded = true;
+        _owned = new HashSet<string>();
+        var raw = PlayerPrefs.GetString(PrefOwned, "ShuiMu");
+        var parts = raw.Split(',');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var p = parts[i].Trim();
+            if (p.Length > 0) _owned.Add(p);
+        }
+        if (!_owned.Contains("ShuiMu"))
+            _owned.Add("ShuiMu");
+        // 旧档兼容：占位 Id 映射（本版不上架，仅保留 owned 标记）
+        if (_owned.Contains("Chrysaora")) _owned.Add("FriedEggJelly");
+        if (_owned.Contains("PacificSeaNettle")) _owned.Add("SpotJelly");
+        // 原海月位 → 小章鱼 Zhangyu
+        if (_owned.Contains("MoonJelly"))
+        {
+            _owned.Add("Zhangyu");
+            _owned.Remove("MoonJelly");
+        }
+
+        _equipped = PlayerPrefs.GetString(PrefEquip, "ShuiMu");
+        if (_equipped == "Chrysaora") _equipped = "FriedEggJelly";
+        if (_equipped == "PacificSeaNettle") _equipped = "SpotJelly";
+        if (_equipped == "MoonJelly") _equipped = "Zhangyu";
+        // 本版未上架形态：强制回到默认
+        if (!IsReleased(_equipped) || !IsOwned(_equipped))
+            _equipped = "ShuiMu";
+        PlayerPrefs.SetString(PrefEquip, _equipped);
+        SaveOwned();
+
+        // 解锁态：已拥有的形态视为已解锁；再合并已存档的解锁记录（深度奇观 L5 写入）
+        _unlocked = new HashSet<string>(_owned);
+        var rawU = PlayerPrefs.GetString(PrefUnlocked, "");
+        if (!string.IsNullOrEmpty(rawU))
+        {
+            var partsU = rawU.Split(',');
+            for (int i = 0; i < partsU.Length; i++)
+            {
+                var pu = partsU[i].Trim();
+                if (pu.Length > 0) _unlocked.Add(pu);
+            }
+        }
+    }
+
+    /// <summary>本版是否在商城上架。</summary>
+    public static bool IsReleased(string id)
+    {
+        return FindIndex(id) >= 0;
+    }
+
+    public static Form Find(string id)
+    {
+        int i = FindIndex(id);
+        return i >= 0 ? Forms[i] : Forms[0];
+    }
+
+    public static int FindIndex(string id)
+    {
+        for (int i = 0; i < Forms.Length; i++)
+            if (Forms[i].Id == id) return i;
+        return -1;
+    }
+
+    public static bool IsOwned(string id)
+    {
+        EnsureLoaded();
+        return _owned.Contains(id);
+    }
+
+    /// <summary>是否已解锁（形态 Id，由遇见对应 L5 奇观写入）。加载时已拥有也会并入。</summary>
+    public static bool IsUnlocked(string id)
+    {
+        EnsureLoaded();
+        return _unlocked != null && _unlocked.Contains(id);
+    }
+
+    /// <summary>由深度奇观系统调用：标记某形态 Id 已解锁（UnlocksForm）。重复调用安全。</summary>
+    public static void Unlock(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return;
+        EnsureLoaded();
+        if (_unlocked.Contains(id)) return;
+        _unlocked.Add(id);
+        SaveUnlocked();
+        Debug.Log("[MorphShop] 解锁形态前置：" + id);
+    }
+
+    static void SaveUnlocked()
+    {
+        if (_unlocked == null) return;
+        PlayerPrefs.SetString(PrefUnlocked, string.Join(",", new List<string>(_unlocked).ToArray()));
+        PlayerPrefs.Save();
+    }
+
+    public static bool IsEquipped(string id)
+    {
+        EnsureLoaded();
+        return _equipped == id;
+    }
+
+    public static bool TryBuy(string id, TrashSpawner trash, out string err)
+    {
+        err = null;
+        EnsureLoaded();
+        int idx = FindIndex(id);
+        if (idx < 0) { err = "\u672a\u77e5\u5f62\u6001"; return false; }
+        var form = Forms[idx];
+        // 深度奇观解锁前置：Unlock() 写入的是形态 Id（见 SurfaceWonder → UnlockFormId）
+        if (!string.IsNullOrEmpty(form.RequiresWonder) && !IsUnlocked(form.Id))
+        { err = "\u9700\u5148\u9047\u89c1\u5bf9\u5e94\u5947\u89c2"; return false; }
+        if (IsOwned(id)) { err = "\u5df2\u62e5\u6709"; return false; }
+        if (form.Cost < 0) { err = "\u9700\u7a81\u7834\u6c34\u9762\u89e3\u9501"; return false; }
+        if (trash == null) { err = "\u8d27\u5e01\u672a\u5c31\u7eea"; return false; }
+        if (!trash.TrySpend(form.Cost))
+        {
+            err = "\u6c34\u6ef4\u4e0d\u8db3\uff08\u9700\u8981 " + form.Cost + "\uff09";
+            return false;
+        }
+        _owned.Add(id);
+        SaveOwned();
+        return true;
+    }
+
+    public static bool Equip(string id, out string err)
+    {
+        err = null;
+        EnsureLoaded();
+        if (!IsReleased(id)) { err = "\u672c\u7248\u672a\u4e0a\u67b6"; return false; }
+        if (!IsOwned(id)) { err = "\u5c1a\u672a\u89e3\u9501"; return false; }
+        _equipped = id;
+        PlayerPrefs.SetString(PrefEquip, _equipped);
+        PlayerPrefs.Save();
+        return true;
+    }
+
+    /// <summary>黄金形态本版不上架；通关仍走图鉴揭晓，不解锁可装备形态。</summary>
+    public static void UnlockGolden()
+    {
+        // deferred: GoldenJelly not in this ship
+    }
+
+    static void SaveOwned()
+    {
+        var list = new List<string>(_owned);
+        PlayerPrefs.SetString(PrefOwned, string.Join(",", list.ToArray()));
+        PlayerPrefs.Save();
+    }
+
+    /// <summary>重置形态拥有/装备/解锁：仅保留默认水母。</summary>
+    public static void ResetProgress()
+    {
+        EnsureLoaded();
+        _owned.Clear();
+        _owned.Add("ShuiMu");
+        _equipped = "ShuiMu";
+        if (_unlocked == null) _unlocked = new HashSet<string>();
+        else _unlocked.Clear();
+        _unlocked.Add("ShuiMu");
+        PlayerPrefs.SetString(PrefEquip, "ShuiMu");
+        PlayerPrefs.SetString(PrefOwned, "ShuiMu");
+        PlayerPrefs.SetString(PrefUnlocked, "ShuiMu");
+        PlayerPrefs.Save();
+    }
+
+    /// <summary>调试：解锁并拥有本版全部上架形态（跳过水滴/奇观前置）。</summary>
+    public static int DebugUnlockAll()
+    {
+        EnsureLoaded();
+        if (_unlocked == null) _unlocked = new HashSet<string>();
+        int n = 0;
+        for (int i = 0; i < Forms.Length; i++)
+        {
+            var id = Forms[i].Id;
+            if (string.IsNullOrEmpty(id)) continue;
+            if (!_unlocked.Contains(id))
+            {
+                _unlocked.Add(id);
+                n++;
+            }
+            if (!_owned.Contains(id))
+            {
+                _owned.Add(id);
+                n++;
+            }
+        }
+        SaveOwned();
+        SaveUnlocked();
+        Debug.Log("[MorphShop] 调试解锁全部形态 ×" + Forms.Length);
+        return Forms.Length;
+    }
+}

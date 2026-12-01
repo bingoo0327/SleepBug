@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920">
+<defs>
+ <linearGradient id="ocean" x2="0" y2="1"><stop stop-color="#0a3048"/><stop offset=".48" stop-color="#082139"/><stop offset="1" stop-color="#03111d"/></linearGradient>
+ <radialGradient id="light"><stop stop-color="#8ed4e4" stop-opacity=".36"/><stop offset="1" stop-color="#5aa7c0" stop-opacity="0"/></radialGradient>
+ <linearGradient id="beam" x2="0" y2="1"><stop stop-color="#a7e5ee" stop-opacity=".24"/><stop offset="1" stop-color="#79bbca" stop-opacity="0"/></linearGradient>
+ <filter id="soft"><feGaussianBlur stdDeviation="16"/></filter>
+ <filter id="jglow"><feGaussianBlur stdDeviation="12" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <pattern id="grain" width="140" height="170" patternUnits="userSpaceOnUse"><circle cx="20" cy="40" r="1.5" fill="#c6e3e5" opacity=".28"/><circle cx="110" cy="124" r="1" fill="#c6e3e5" opacity=".22"/></pattern>
+</defs>
+<rect width="1080" height="1920" fill="url(#ocean)"/>
+<rect width="1080" height="1920" fill="url(#grain)" opacity=".38"/>
+<!-- underwater beams -->
+<path d="M180 0L390 0L690 1240L440 1240Z M610 0L830 0L650 1240L420 1240Z" fill="url(#beam)" opacity=".34"/>
+<ellipse cx="540" cy="170" rx="440" ry="260" fill="url(#light)" filter="url(#soft)"/>
+<!-- side ruins -->
+<g fill="#03101c" opacity=".88"><path d="M0 630l110-120 50 58 40-115 80 170v590H0z"/><path d="M1080 580L980 500l-65 90-35 120-90 100v540h290z"/></g>
+<g fill="none" stroke="#0f4a64" stroke-width="7" opacity=".55"><path d="M90 1180V760l110-130v440M885 1260V800l120-120v430"/><path d="M80 830h140M880 870h160"/></g>
+<!-- distant fish -->
+<g fill="#a3c6d0" opacity=".22"><path d="M220 650q25-20 50 0-25 20-50 0l-18 12 5-12-5-12z"/><path d="M770 530q30-24 60 0-30 24-60 0l-22 14 6-14-6-14z"/><path d="M830 610q20-16 42 0-22 16-42 0l-15 9 4-9-4-9z"/><path d="M300 720q26-21 52 0-26 21-52 0l-18 12 5-12-5-12z"/></g>
+<!-- sea floor -->
+<path d="M0 1410Q160 1320 310 1450T600 1460q190-120 320-40t160 0v500H0z" fill="#03101a"/>
+<path d="M0 1490q170-88 330 30t280-12q160-110 300-30t170-10" fill="none" stroke="#0b4a62" stroke-width="8" opacity=".7"/>
+<g fill="#a8d7cf" opacity=".72"><circle cx="120" cy="1460" r="10"/><circle cx="151" cy="1420" r="8"/><circle cx="188" cy="1390" r="9"/><circle cx="940" cy="1438" r="9"/><circle cx="973" cy="1388" r="7"/></g>
+<g stroke="#d9c995" stroke-width="4" opacity=".75"><path d="M120 1480q0-90 20-140M150 1480q10-100 50-155M180 1480q15-85 65-125M930 1480q0-80 25-125M965 1480q14-95 47-145"/></g>
+<!-- top ornaments -->
+<g fill="none" stroke="#eadfbd" stroke-width="3" opacity=".8"><circle cx="92" cy="165" r="58"/><circle cx="988" cy="165" r="58"/><path d="M92 0v108M988 0v108"/><path d="M92 222v70M988 222v70"/></g>
+<text x="92" y="178" text-anchor="middle" fill="#f1e6c7" font-size="42">Ⅱ</text><text x="988" y="178" text-anchor="middle" fill="#f1e6c7" font-size="38">♜</text>
+<text x="988" y="270" text-anchor="middle" fill="#e4d9bd" font-family="Georgia,serif" font-size="20">排行榜</text>
+<!-- score -->
+<text x="540" y="204" text-anchor="middle" fill="#f4e9cb" font-family="Georgia,serif" font-size="54" letter-spacing="8">89198.25M</text>
+<g stroke="#e4d9bd" fill="#e4d9bd" opacity=".9"><path d="M330 245H490M590 245H750" stroke-width="2"/><path d="M520 245l20-22 20 22-20 22z"/><circle cx="500" cy="245" r="5"/><circle cx="580" cy="245" r="5"/></g>
+<!-- crowned jellyfish -->
+<g filter="url(#jglow)" stroke="#f8e9c8" fill="none"><path d="M422 850q0-126 118-126t118 126q0 30-26 44H448q-26-14-26-44z" fill="#c9b6ff" fill-opacity=".23" stroke-width="4"/><path d="M462 892q-4 100 28 165t-8 260M520 892q-12 120 8 198t-3 282M578 892q12 120-8 198t3 282M636 892q4 100-28 165t8 260" stroke-width="6"/><path d="M450 760l28-75 52 46 52-46 28 75z" fill="#f4e2b7" stroke-width="3"/><circle cx="478" cy="685" r="10" fill="#f4e2b7"/><circle cx="540" cy="731" r="10" fill="#f4e2b7"/><circle cx="602" cy="685" r="10" fill="#f4e2b7"/><circle cx="540" cy="815" r="20" fill="#f6d8ff" stroke="none"/></g>
+<g fill="#f4e2b7"><circle cx="390" cy="900" r="4"/><circle cx="690" cy="920" r="4"/><circle cx="420" cy="1040" r="3"/><circle cx="660" cy="1080" r="3"/></g>
+<!-- progress -->
+<g stroke="#f0dfb9" fill="none"><path d="M940 310v1160" stroke-width="3"/><path d="M940 1190v280" stroke="#9ed7dd" stroke-width="5"/><path d="M925 305q15-25 30 0l-15 25z" fill="#f0dfb9"/><path d="M930 1470h20" stroke-width="5"/></g>
+<text x="910" y="1180" text-anchor="end" fill="#f0dfb9" font-family="Georgia,serif" font-size="24">0.89%</text>
+<!-- bottom buttons -->
+<g fill="none" stroke="#f0dfb9" stroke-width="2"><circle cx="215" cy="1640" r="75"/><circle cx="540" cy="1640" r="75"/><circle cx="865" cy="1640" r="75"/></g>
+<g fill="#f2dfb8"><path d="M215 1607c-30-44-75 5 0 31-75 26-30 75 0 31 30 44 75-5 0-31 75-26 30-75 0-31z"/><path d="M540 1585q-55 72-55 95a55 55 0 0 0 110 0q0-23-55-95z"/><path d="M540 1667a21 21 0 0 0 21-21" fill="none" stroke="#0b2940" stroke-width="5"/><circle cx="865" cy="1640" r="28" fill="none" stroke="#f2dfb8" stroke-width="10"/><circle cx="865" cy="1640" r="9" fill="#f2dfb8"/><path d="M865 1590v-18M865 1708v-18M815 1640h-18M933 1640h-18" stroke="#f2dfb8" stroke-width="8"/></g>
+<g fill="#f2dfb8" text-anchor="middle" font-family="Georgia,serif"><text x="215" y="1760" font-size="28">3 / 5</text><text x="540" y="1760" font-size="28">730</text></g>
+<path d="M0 1830q150-55 300 0t300 0 300 0 180 0" fill="none" stroke="#d8c99d" stroke-width="2" opacity=".7"/><path d="M510 1830l30-34 30 34-30 34z" fill="#f2dfb8"/><text x="540" y="1885" text-anchor="middle" fill="#eadfbd" opacity=".5" font-family="Georgia,serif" font-size="18" letter-spacing="8">DEEP SEA · STILLNESS</text>
+</svg>

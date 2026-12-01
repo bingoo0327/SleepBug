@@ -1,0 +1,154 @@
+{
+  "file": "I:/NewWork2026/SleepBug/_tools/cc0_rocks/sea-stack.glb",
+  "file_bytes": 1076892,
+  "blender": "5.3.0",
+  "objects": [
+    {
+      "name": "sea-stack",
+      "type": "EMPTY",
+      "parent": null,
+      "location": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "sea-stack_body",
+      "type": "MESH",
+      "parent": "sea-stack",
+      "location": [
+        0.0104,
+        0.0125,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mesh": "sea-stack_body",
+      "verts": 13797,
+      "tris": 19522,
+      "materials": [
+        "sea-stack_body_pbr"
+      ],
+      "uv_layers": [
+        "UVMap"
+      ],
+      "color_attrs": [],
+      "bbox_min": [
+        -3.2775,
+        -2.907,
+        0.0
+      ],
+      "bbox_max": [
+        3.2775,
+        2.907,
+        6.3381
+      ],
+      "bbox_dim": [
+        6.555,
+        5.8141,
+        6.3381
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "sea-stack_body_pbr",
+      "use_nodes": true,
+      "node_types": [
+        "ShaderNodeBsdfPrincipled:Principled BSDF",
+        "ShaderNodeOutputMaterial:Material Output",
+        "ShaderNodeTexImage:Image Texture",
+        "ShaderNodeSeparateColor:Separate Color",
+        "ShaderNodeTexImage:Image Texture.001",
+        "ShaderNodeNormalMap:Normal Map",
+        "ShaderNodeTexImage:Image Texture.002"
+      ],
+      "images": [
+        {
+          "node": "Image Texture",
+          "image": "sea-stack_body_basecolor",
+          "size": [
+            2048,
+            2048
+          ],
+          "packed": true
+        },
+        {
+          "node": "Image Texture.001",
+          "image": "sea-stack_body_metallic-sea-stack_body_roughness",
+          "size": [
+            2048,
+            2048
+          ],
+          "packed": true
+        },
+        {
+          "node": "Image Texture.002",
+          "image": "sea-stack_body_normal",
+          "size": [
+            2048,
+            2048
+          ],
+          "packed": true
+        }
+      ]
+    }
+  ],
+  "images": [
+    {
+      "name": "sea-stack_body_basecolor",
+      "size": [
+        2048,
+        2048
+      ],
+      "packed": true,
+      "filepath": ""
+    },
+    {
+      "name": "sea-stack_body_metallic-sea-stack_body_roughness",
+      "size": [
+        2048,
+        2048
+      ],
+      "packed": true,
+      "filepath": ""
+    },
+    {
+      "name": "sea-stack_body_normal",
+      "size": [
+        2048,
+        2048
+      ],
+      "packed": true,
+      "filepath": ""
+    }
+  ],
+  "total_objects": 2,
+  "total_tris": 19522,
+  "scene_bbox": {
+    "min": [
+      -3.2775,
+      -2.907,
+      0.0
+    ],
+    "max": [
+      3.2775,
+      2.907,
+      6.3381
+    ],
+    "dim": [
+      6.555,
+      5.8141,
+      6.3381
+    ]
+  }
+}

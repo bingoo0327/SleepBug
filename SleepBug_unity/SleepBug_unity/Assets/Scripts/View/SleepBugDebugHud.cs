@@ -1,0 +1,889 @@
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+/// <summary>
+/// 运行时调试面板：改里程 / 跳深度带 / 重播里程碑 / 刷垃圾 / 解锁深度奇观。
+/// 左上角「调试」开关；点面板按钮不会误触水母（走 Button 射线）。
+/// </summary>
+public class SleepBugDebugHud : MonoBehaviour
+{
+    DriftSystem _drift;
+    DepthZoneSystem _zones;
+    DepthHUD _hud;
+    TrashSpawner _trash;
+
+    GameObject _panel;
+    Text _info;
+    Slider _roseSlider;
+    InputField _wonderIndexField;
+    Text _wonderPickLabel;
+    Text _wonderCatalogLabel;
+    bool _sliderDrag;
+    bool _built;
+
+    public void Bind(DriftSystem drift, DepthZoneSystem zones, DepthHUD hud, TrashSpawner trash = null)
+    {
+        _drift = drift;
+        _zones = zones;
+        _hud = hud;
+        _trash = trash;
+        if (!_built) Build();
+    }
+
+    public void SetTrash(TrashSpawner trash)
+    {
+        _trash = trash;
+    }
+
+    void Build()
+    {
+        _built = true;
+        if (FindObjectOfType<EventSystem>() == null)
+        {
+            var es = new GameObject("EventSystem");
+            es.AddComponent<EventSystem>();
+            es.AddComponent<StandaloneInputModule>();
+        }
+
+        var root = new GameObject("SleepBugDebugHud");
+        var canvas = root.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        // 高于 Loading(120)/Cover(100)，进游戏前后都能看到「调试」
+        canvas.sortingOrder = 130;
+        var scaler = root.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(750f, 1624f);
+        scaler.matchWidthOrHeight = 0.5f;
+        root.AddComponent<GraphicRaycaster>();
+
+        // 开关
+        var toggle = MakeButton(root.transform, "调试", new Vector2(8f, -8f), new Vector2(72f, 40f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f));
+        toggle.onClick.AddListener(() =>
+        {
+            if (_panel != null) _panel.SetActive(!_panel.activeSelf);
+        });
+
+        _panel = new GameObject("Panel");
+        _panel.transform.SetParent(root.transform, false);
+        var prt = _panel.AddComponent<RectTransform>();
+        prt.anchorMin = new Vector2(0f, 1f);
+        prt.anchorMax = new Vector2(0f, 1f);
+        prt.pivot = new Vector2(0f, 1f);
+        prt.anchoredPosition = new Vector2(8f, -52f);
+        prt.sizeDelta = new Vector2(340f, 520f);
+        var bg = _panel.AddComponent<Image>();
+        bg.color = new Color(0.02f, 0.06f, 0.1f, 0.88f);
+        bg.raycastTarget = true;
+
+        float y = -10f;
+        _info = MakeLabel(_panel.transform, "Info", 18, TextAnchor.UpperLeft,
+            new Vector2(10f, y), new Vector2(320f, 70f));
+        y -= 78f;
+
+        MakeLabel(_panel.transform, "RoseLabel", 16, TextAnchor.MiddleLeft,
+            new Vector2(10f, y), new Vector2(80f, 28f)).text = "已上浮";
+        _roseSlider = MakeSlider(_panel.transform, new Vector2(90f, y), new Vector2(230f, 28f));
+        _roseSlider.minValue = 0f;
+        _roseSlider.maxValue = DriftSystem.TotalSpan;
+        _roseSlider.wholeNumbers = true;
+        _roseSlider.onValueChanged.AddListener(OnRoseSlider);
+        var se = _roseSlider.gameObject.AddComponent<EventTrigger>();
+        AddTrigger(se, EventTriggerType.BeginDrag, () => _sliderDrag = true);
+        AddTrigger(se, EventTriggerType.EndDrag, () => _sliderDrag = false);
+        AddTrigger(se, EventTriggerType.PointerDown, () => _sliderDrag = true);
+        AddTrigger(se, EventTriggerType.PointerUp, () => _sliderDrag = false);
+        y -= 40f;
+
+        // 快捷 ±
+        y = AddRow(y, "+100m", () => Nudge(100f), "+1km", () => Nudge(1000f), "+5km", () => Nudge(5000f));
+        y = AddRow(y, "-100m", () => Nudge(-100f), "-1km", () => Nudge(-1000f), "-5km", () => Nudge(-5000f));
+        y -= 6f;
+
+        MakeLabel(_panel.transform, "ZonesTitle", 16, TextAnchor.MiddleLeft,
+            new Vector2(10f, y), new Vector2(300f, 24f)).text = "跳到深度带（并弹出里程碑）";
+        y -= 30f;
+
+        var zones = DepthZoneSystem.Zones;
+        for (int i = 0; i < zones.Length; i++)
+        {
+            int idx = i;
+            var z = zones[i];
+            var btn = MakeButton(_panel.transform, z.Name,
+                new Vector2(10f, y), new Vector2(320f, 34f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f));
+            btn.onClick.AddListener(() => JumpZone(idx));
+            y -= 38f;
+        }
+
+        y -= 4f;
+        var replay = MakeButton(_panel.transform, "重播当前里程碑",
+            new Vector2(10f, y), new Vector2(320f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f));
+        replay.onClick.AddListener(ReplayMilestone);
+        y -= 44f;
+
+        MakeLabel(_panel.transform, "TrashTitle", 16, TextAnchor.MiddleLeft,
+            new Vector2(10f, y), new Vector2(300f, 24f)).text = "海洋垃圾";
+        y -= 30f;
+        MakeButton(_panel.transform, "刷满垃圾(最多6)",
+            new Vector2(10f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugSpawnFill);
+        MakeButton(_panel.transform, "清空垃圾",
+            new Vector2(174f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugClearTrash);
+        y -= 40f;
+        y = AddRow(y,
+            "瓶+3", () => DebugSpawnKind(0),
+            "罐+5", () => DebugSpawnKind(1),
+            "袋+8", () => DebugSpawnKind(2));
+        MakeButton(_panel.transform, "漂流瓶+15",
+            new Vector2(10f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => DebugSpawnKind(3));
+        MakeButton(_panel.transform, "模拟离线+1h",
+            new Vector2(174f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugOfflinePlusHour);
+        y -= 40f;
+
+        MakeLabel(_panel.transform, "DropTitle", 16, TextAnchor.MiddleLeft,
+            new Vector2(10f, y), new Vector2(300f, 24f)).text = "水滴";
+        y -= 30f;
+        MakeButton(_panel.transform, "+50 水滴",
+            new Vector2(10f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugAddDrops50);
+        MakeButton(_panel.transform, "+500 水滴",
+            new Vector2(174f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugAddDrops500);
+        y -= 40f;
+        MakeButton(_panel.transform, "触发水面奇观",
+            new Vector2(10f, y), new Vector2(320f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugSurfaceWonder);
+        y -= 40f;
+
+        // 深度奇观：本版 30 条（21 实装 + 9 新增），编号 1..N 随 WonderCodex.Entries 动态
+        int wonderCount = WonderCount;
+        MakeLabel(_panel.transform, "WonderTitle", 16, TextAnchor.MiddleLeft,
+            new Vector2(10f, y), new Vector2(320f, 24f)).text =
+            "本版奇观 编号 1–" + wonderCount + "（共 " + wonderCount + "）";
+        y -= 26f;
+        MakeLabel(_panel.transform, "WonderIdxHint", 14, TextAnchor.MiddleLeft,
+            new Vector2(10f, y), new Vector2(40f, 32f)).text = "编号";
+        _wonderIndexField = MakeInput(_panel.transform, new Vector2(52f, y), new Vector2(72f, 32f), "1");
+        _wonderIndexField.contentType = InputField.ContentType.IntegerNumber;
+        _wonderIndexField.onValueChanged.AddListener(_ => RefreshWonderPickLabel());
+        MakeButton(_panel.transform, "−",
+            new Vector2(132f, y), new Vector2(40f, 32f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => NudgeWonderIndex(-1));
+        MakeButton(_panel.transform, "+",
+            new Vector2(180f, y), new Vector2(40f, 32f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => NudgeWonderIndex(1));
+        MakeButton(_panel.transform, "解锁+剪影",
+            new Vector2(228f, y), new Vector2(102f, 32f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugUnlockWonderSelected);
+        y -= 34f;
+        _wonderPickLabel = MakeLabel(_panel.transform, "WonderPick", 13, TextAnchor.UpperLeft,
+            new Vector2(10f, y), new Vector2(320f, 44f));
+        RefreshWonderPickLabel();
+        y -= 48f;
+        MakeButton(_panel.transform, "解锁全部奇观",
+            new Vector2(10f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugUnlockAllWonders);
+        MakeButton(_panel.transform, "刷出当前编号",
+            new Vector2(174f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugSpawnWonderSelected);
+        y -= 38f;
+        MakeButton(_panel.transform, "打印序号表到日志",
+            new Vector2(10f, y), new Vector2(320f, 30f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugLogWonderCatalog);
+        y -= 34f;
+
+        // 新增 9 条快捷触发：Entries 按深度带排序，新增条目并非 22–30，按标题解析真实编号
+        MakeLabel(_panel.transform, "WonderNewTitle", 16, TextAnchor.MiddleLeft,
+            new Vector2(10f, y), new Vector2(320f, 24f)).text = "新增 9 条（实际编号见按钮）";
+        y -= 26f;
+        string[] newWonderTitles =
+        {
+            "化石珊瑚林", "海底盐湖", "青铜神树",
+            "背向的石像", "碟形残骸", "蛇颈龙骨",
+            "偕老同穴", "甲烷冰丘", "齿轮残件"
+        };
+        for (int i = 0; i < newWonderTitles.Length; i++)
+        {
+            int num = 0;
+            var entries = WonderCodex.Entries;
+            if (entries != null)
+            {
+                for (int j = 0; j < entries.Length; j++)
+                {
+                    if (entries[j].Title == newWonderTitles[i])
+                    {
+                        num = j + 1;
+                        break;
+                    }
+                }
+            }
+            if (num <= 0) continue;
+            int wonderNo = num;
+            var btn = MakeButton(_panel.transform, wonderNo + " " + newWonderTitles[i],
+                new Vector2(10f + (i % 3) * 108f, y - (i / 3) * 34f),
+                new Vector2(100f, 30f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f));
+            btn.onClick.AddListener(() =>
+            {
+                if (wonderNo < 1 || wonderNo > WonderCount) return;
+                _wonderIndexField.text = wonderNo.ToString(CultureInfo.InvariantCulture);
+                RefreshWonderPickLabel();
+                DebugSpawnWonderSelected();
+            });
+        }
+        y -= 102f;
+
+        // 序号表：普通文本块，随外层面板一起滚动（不再嵌套 ScrollRect）
+        float catalogH = WonderCount * 18f + 8f;
+        BuildWonderCatalogBlock(_panel.transform, new Vector2(10f, y), 320f);
+        y -= catalogH + 12f;
+
+        MakeButton(_panel.transform, "打开潮涌井",
+            new Vector2(10f, y), new Vector2(156f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() =>
+            {
+                SleepBugAudio.I?.Ui();
+                TideCurtainPanel.Open();
+            });
+        MakeButton(_panel.transform, "补满体力",
+            new Vector2(174f, y), new Vector2(156f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugFillTideStamina);
+        y -= 44f;
+
+        MakeLabel(_panel.transform, "SaveTitle", 16, TextAnchor.MiddleLeft,
+            new Vector2(10f, y), new Vector2(300f, 24f)).text = "存档 / 引导";
+        y -= 30f;
+        MakeButton(_panel.transform, "重置进度",
+            new Vector2(10f, y), new Vector2(156f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugResetProgress);
+        MakeButton(_panel.transform, "再看引导",
+            new Vector2(174f, y), new Vector2(156f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugReplayGuide);
+        y -= 40f;
+        MakeButton(_panel.transform, "解锁全部角色",
+            new Vector2(10f, y), new Vector2(320f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugUnlockAllForms);
+        y -= 44f;
+
+        // —— 可滚动面板：面板内只留 Viewport → Content，原控件整体搬进 Content ——
+        var kids = new Transform[_panel.transform.childCount];
+        for (int i = 0; i < kids.Length; i++)
+            kids[i] = _panel.transform.GetChild(i);
+
+        var vpGo = new GameObject("Viewport");
+        vpGo.transform.SetParent(_panel.transform, false);
+        var vpRt = vpGo.AddComponent<RectTransform>();
+        vpRt.anchorMin = Vector2.zero;
+        vpRt.anchorMax = Vector2.one;
+        vpRt.pivot = new Vector2(0.5f, 1f);
+        vpRt.anchoredPosition = Vector2.zero;
+        vpRt.sizeDelta = Vector2.zero;
+        var vpImg = vpGo.AddComponent<Image>();
+        vpImg.color = new Color(0f, 0f, 0f, 0f);
+        vpImg.raycastTarget = true;
+        vpGo.AddComponent<RectMask2D>();
+
+        var contentGo = new GameObject("Content");
+        contentGo.transform.SetParent(vpGo.transform, false);
+        var contentRt = contentGo.AddComponent<RectTransform>();
+        contentRt.anchorMin = new Vector2(0f, 1f);
+        contentRt.anchorMax = new Vector2(1f, 1f);
+        contentRt.pivot = new Vector2(0.5f, 1f);
+        contentRt.anchoredPosition = Vector2.zero;
+
+        foreach (var kid in kids)
+            kid.SetParent(contentGo.transform, false);
+
+        var scroll = vpGo.AddComponent<ScrollRect>();
+        scroll.content = contentRt;
+        scroll.viewport = vpRt;
+        scroll.horizontal = false;
+        scroll.vertical = true;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.scrollSensitivity = 28f;
+
+        // 高度取「内容高度」与「画布可视高度 - 60」的小值；Content 高 = 内容高度
+        Canvas.ForceUpdateCanvases();
+        var rootRt = root.GetComponent<RectTransform>();
+        float canvasH = rootRt != null ? rootRt.rect.height : 1624f;
+        float contentH = Mathf.Abs(y) + 10f;
+        contentRt.sizeDelta = new Vector2(0f, contentH);
+        prt.sizeDelta = new Vector2(340f, Mathf.Min(contentH + 10f, canvasH - 60f));
+
+        // 默认折叠，点左上角「调试」或 F1 展开
+        _panel.SetActive(false);
+    }
+
+    float AddRow(float y, string a, System.Action aa, string b, System.Action bb, string c, System.Action cc)
+    {
+        float x = 10f;
+        float w = 100f;
+        MakeButton(_panel.transform, a, new Vector2(x, y), new Vector2(w, 32f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => aa());
+        MakeButton(_panel.transform, b, new Vector2(x + w + 8f, y), new Vector2(w, 32f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => bb());
+        MakeButton(_panel.transform, c, new Vector2(x + (w + 8f) * 2f, y), new Vector2(w, 32f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => cc());
+        return y - 38f;
+    }
+
+    void Update()
+    {
+        if (_drift == null || _info == null) return;
+        if (Input.GetKeyDown(KeyCode.F1) && _panel != null)
+            _panel.SetActive(!_panel.activeSelf);
+
+        string zone = _zones != null ? _zones.Current.Name : "?";
+        int live = _trash != null ? _trash.DebugLiveCount : 0;
+        int drops = _trash != null ? _trash.WaterDrops : 0;
+        int stam = SleepBugSave.I != null ? SleepBugSave.I.TideStamina : 0;
+        _info.text = "深度 " + _drift.Depth.ToString("0", CultureInfo.InvariantCulture) + " m\n" +
+                     "已上浮 " + _drift.Rose.ToString("0", CultureInfo.InvariantCulture) + " / " +
+                     DriftSystem.TotalSpan.ToString("0", CultureInfo.InvariantCulture) + "\n" +
+                     "当前带 " + zone + "  垃圾 " + live + "  水滴 " + drops +
+                     "  体力 " + stam + "/" + SleepBugSave.TideStaminaMax;
+
+        if (_roseSlider != null && !_sliderDrag)
+            _roseSlider.SetValueWithoutNotify(_drift.Rose);
+    }
+
+    void OnRoseSlider(float rose)
+    {
+        if (_drift == null || !_sliderDrag) return;
+        _drift.DebugSetRose(rose);
+    }
+
+    void Nudge(float deltaRose)
+    {
+        if (_drift == null) return;
+        _drift.DebugSetRose(_drift.Rose + deltaRose);
+    }
+
+    void JumpZone(int index)
+    {
+        if (_drift == null || _zones == null) return;
+        var z = DepthZoneSystem.Zones[index];
+        float span = z.MaxDepth - z.MinDepth;
+        float depth = z.MinDepth + Mathf.Clamp(span * 0.15f, 50f, 800f);
+        if (index == DepthZoneSystem.Zones.Length - 1)
+            depth = Mathf.Min(z.MaxDepth - 1f, z.MinDepth + 200f);
+
+        // 静默对齐索引，再手动弹里程碑（避免依赖上浮方向）
+        _zones.DebugSetZoneIndex(index);
+        _drift.DebugSetDepth(depth);
+        if (SurfaceWonder.I != null)
+            SurfaceWonder.I.PlayZone(z);
+        else
+            _hud?.ShowMilestone(z.Name, z.Desc);
+    }
+
+    void ReplayMilestone()
+    {
+        if (_zones == null) return;
+        var z = _zones.Current;
+        if (SurfaceWonder.I != null)
+            SurfaceWonder.I.PlayZone(z);
+        else
+            _hud?.ShowMilestone(z.Name, z.Desc);
+    }
+
+    void DebugSpawnFill()
+    {
+        EnsureTrash();
+        if (_trash == null) return;
+        int n = _trash.DebugSpawnFill();
+        SleepBugAudio.I?.Ui();
+        Debug.Log("调试刷垃圾 +" + n + "，场上 " + _trash.DebugLiveCount);
+    }
+
+    void DebugSpawnKind(int kind)
+    {
+        EnsureTrash();
+        if (_trash == null) return;
+        _trash.DebugSpawnKind(kind);
+        SleepBugAudio.I?.Ui();
+    }
+
+    void DebugClearTrash()
+    {
+        EnsureTrash();
+        if (_trash == null) return;
+        _trash.DebugClearAll();
+        SleepBugAudio.I?.Ui();
+    }
+
+    /// <summary>当场按离线规则补 1 件（等同离开满 1 小时归来），最多补到上限。</summary>
+    void DebugOfflinePlusHour()
+    {
+        EnsureTrash();
+        if (_trash == null) return;
+        int room = Mathf.Max(0, _trash.LiveCap - _trash.LiveCount);
+        int n = _trash.SpawnBatch(Mathf.Min(1, room));
+        if (n > 0)
+            _hud?.ShowMilestone("离线归来", "海里多了 " + n + " 件漂浮物，点一点收集水滴");
+        SleepBugAudio.I?.Ui();
+        Debug.Log("调试模拟离线+1h → 刷垃圾 " + n + "，场上 " + _trash.LiveCount + "/" + _trash.LiveCap);
+    }
+
+    void DebugAddDrops50() => DebugAddDrops(50);
+
+    void DebugAddDrops500() => DebugAddDrops(500);
+
+    void DebugAddDrops(int n)
+    {
+        EnsureTrash();
+        if (_trash == null) return;
+        _trash.AddDrops(n);
+        SleepBugAudio.I?.Ui();
+        Debug.Log("调试水滴 +" + n + "，当前 " + _trash.WaterDrops);
+    }
+
+    void DebugSurfaceWonder()
+    {
+        if (_drift == null) return;
+        SleepBugAudio.I?.Ui();
+        _drift.DebugForceSurface();
+    }
+
+    void DebugFillTideStamina()
+    {
+        SleepBugSave.Ensure()?.DebugFillTideStamina();
+        SleepBugAudio.I?.Ui();
+        Debug.Log("调试补满潮涌体力 " + (SleepBugSave.I != null ? SleepBugSave.I.TideStamina : 0) + "/" + SleepBugSave.TideStaminaMax);
+    }
+
+    /// <summary>调试：清空进度并立刻重播新手引导（正式设置无此入口）。</summary>
+    void DebugResetProgress()
+    {
+        SleepBugAudio.I?.Ui();
+        var save = SleepBugSave.Ensure();
+        if (save != null)
+            save.ResetProgress();
+
+        var jelly = FindObjectOfType<JellyViewController>();
+        if (jelly != null)
+            jelly.RespawnEquipped();
+
+        if (MorphShopPanel.IsOpen)
+            MorphShopPanel.Close();
+        if (SettingsPanel.IsOpen)
+            SettingsPanel.Close();
+
+        if (_hud != null)
+            _hud.Refresh(_drift, _zones, _trash);
+
+        NewbieGuide.Ensure().Replay();
+        Debug.Log("调试重置进度完成 → 已重播引导；guideDone=" +
+                  (SleepBugSave.I != null && SleepBugSave.I.IsGuideDone ? 1 : 0));
+    }
+
+    void DebugReplayGuide()
+    {
+        SleepBugAudio.I?.Ui();
+        if (SettingsPanel.IsOpen)
+            SettingsPanel.Close();
+        NewbieGuide.Ensure().Replay();
+        Debug.Log("调试：再看引导");
+    }
+
+    void DebugUnlockAllForms()
+    {
+        SleepBugAudio.I?.Ui();
+        int n = MorphShop.DebugUnlockAll();
+        if (MorphShopPanel.IsOpen)
+            MorphShopPanel.Close();
+        Debug.Log("调试解锁全部角色 ×" + n + "（可在形态商城切换）");
+    }
+
+    int WonderCount => WonderCodex.Entries != null ? WonderCodex.Entries.Length : 0;
+
+    /// <summary>读取输入框编号（1-based），非法则夹到合法范围；失败返回 0。</summary>
+    int ReadWonderOneBased()
+    {
+        int n = WonderCount;
+        if (n <= 0) return 0;
+        int v = 1;
+        if (_wonderIndexField != null)
+            int.TryParse(_wonderIndexField.text, out v);
+        return Mathf.Clamp(v, 1, n);
+    }
+
+    void NudgeWonderIndex(int delta)
+    {
+        int n = WonderCount;
+        if (n <= 0 || _wonderIndexField == null) return;
+        int v = ReadWonderOneBased() + delta;
+        _wonderIndexField.text = Mathf.Clamp(v, 1, n).ToString(CultureInfo.InvariantCulture);
+        RefreshWonderPickLabel();
+    }
+
+    void RefreshWonderPickLabel()
+    {
+        if (_wonderPickLabel == null) return;
+        int one = ReadWonderOneBased();
+        if (one <= 0)
+        {
+            _wonderPickLabel.text = "（无奇观表）";
+            return;
+        }
+        var e = WonderCodex.Entries[one - 1];
+        string zone = ZoneNameOf(e.ZoneIndex);
+        string form = string.IsNullOrEmpty(e.UnlocksForm) ? "无解锁" : ("解锁 " + e.UnlocksForm);
+        bool seen = WonderCodexProgress.IsDiscovered(e.Id);
+        int count = WonderCodexProgress.CountOf(e.Id);
+        _wonderPickLabel.text =
+            "#" + one.ToString("00") + "  L" + e.Level + "  " + e.Title + "\n" +
+            zone + " · " + form + (seen ? (" · 遇见×" + count) : " · 未见");
+
+        HighlightCatalogLine(one);
+    }
+
+    void HighlightCatalogLine(int oneBased)
+    {
+        if (_wonderCatalogLabel == null) return;
+        _wonderCatalogLabel.text = BuildWonderCatalogText(oneBased);
+    }
+
+    void DebugLogWonderCatalog()
+    {
+        SleepBugAudio.I?.Ui();
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("[调试] 本版奇观序号表（共 " + WonderCount + "）");
+        sb.Append(BuildWonderCatalogText(ReadWonderOneBased()));
+        Debug.Log(sb.ToString());
+    }
+
+    static string ZoneNameOf(int zoneIndex)
+    {
+        var zones = DepthZoneSystem.Zones;
+        if (zoneIndex < 0 || zoneIndex >= zones.Length) return "带" + zoneIndex;
+        return zones[zoneIndex].Name ?? ("带" + zoneIndex);
+    }
+
+    static string BuildWonderCatalogText(int highlightOne)
+    {
+        var entries = WonderCodex.Entries;
+        if (entries == null || entries.Length == 0) return "（空）";
+        var sb = new System.Text.StringBuilder(entries.Length * 40);
+        for (int i = 0; i < entries.Length; i++)
+        {
+            var e = entries[i];
+            int one = i + 1;
+            string mark = one == highlightOne ? "►" : " ";
+            string unlock = string.IsNullOrEmpty(e.UnlocksForm) ? "" : (" →" + e.UnlocksForm);
+            sb.Append(mark)
+              .Append(one.ToString("00"))
+              .Append(" L").Append(e.Level)
+              .Append(' ')
+              .Append(ZoneNameOf(e.ZoneIndex))
+              .Append(' ')
+              .Append(e.Title)
+              .Append(unlock);
+            if (i < entries.Length - 1) sb.Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>序号表普通文本块：高度按行数固定，随外层 ScrollRect 一起滚动。</summary>
+    void BuildWonderCatalogBlock(Transform parent, Vector2 anchoredPos, float width)
+    {
+        float h = WonderCount * 18f + 8f;
+        _wonderCatalogLabel = MakeLabel(parent, "WonderCatalogText", 12, TextAnchor.UpperLeft,
+            anchoredPos, new Vector2(width, h));
+        _wonderCatalogLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+        _wonderCatalogLabel.verticalOverflow = VerticalWrapMode.Overflow;
+        _wonderCatalogLabel.color = new Color(0.75f, 0.88f, 0.95f, 0.95f);
+        _wonderCatalogLabel.text = BuildWonderCatalogText(1);
+    }
+
+    void DebugUnlockWonderSelected()
+    {
+        int one = ReadWonderOneBased();
+        if (one <= 0) return;
+        if (_wonderIndexField != null)
+            _wonderIndexField.text = one.ToString(CultureInfo.InvariantCulture);
+        DebugUnlockWonderAt(one - 1, playToast: true);
+        DebugShowWonderSilhouette(one - 1);
+        RefreshWonderPickLabel();
+    }
+
+    void DebugUnlockAllWonders()
+    {
+        int n = WonderCount;
+        if (n <= 0) return;
+        SleepBugAudio.I?.Ui();
+        for (int i = 0; i < n; i++)
+            DebugUnlockWonderAt(i, playToast: false);
+        // 只播最后一条 toast，并刷出末条剪影预览
+        var last = WonderCodex.Entries[n - 1];
+        if (SurfaceWonder.I != null)
+            SurfaceWonder.I.PlayEntry(SurfaceWonderCatalog.ForWonder("全部解锁", "已标记 " + n + " 个深度奇观"));
+        DebugShowWonderSilhouette(n - 1);
+        RefreshWonderPickLabel();
+        Debug.Log("调试解锁全部奇观 ×" + n + "，末条 " + last.Id);
+    }
+
+    /// <summary>标记遇见；L5 解锁形态；可选播 toast（对齐 WonderDirector.GrantAndToast）。</summary>
+    void DebugUnlockWonderAt(int index0, bool playToast)
+    {
+        var entries = WonderCodex.Entries;
+        if (entries == null || index0 < 0 || index0 >= entries.Length) return;
+        var e = entries[index0];
+        float depth = _drift != null ? _drift.Depth : 0f;
+        WonderCodexProgress.MarkSeen(e.Id, depth);
+
+        if (playToast && SurfaceWonder.I != null)
+        {
+            var narrative = SurfaceWonderCatalog.ForWonder(e.Title, e.Desc);
+            if (!string.IsNullOrEmpty(e.UnlocksForm) && !MorphShop.IsUnlocked(e.UnlocksForm))
+            {
+                narrative.UnlockFormId = e.UnlocksForm;
+                var form = MorphShop.Find(e.UnlocksForm);
+                var hint = SurfaceWonderCatalog.ForWonderUnlock(e.Title, form.Name);
+                SurfaceWonder.I.PlayEntry(narrative);
+                SurfaceWonder.I.PlayEntry(hint);
+            }
+            else
+            {
+                // 已解锁形态时仍写图鉴，并补一次 Unlock（幂等）
+                if (!string.IsNullOrEmpty(e.UnlocksForm))
+                    MorphShop.Unlock(e.UnlocksForm);
+                SurfaceWonder.I.PlayEntry(narrative);
+            }
+        }
+        else if (!string.IsNullOrEmpty(e.UnlocksForm))
+        {
+            MorphShop.Unlock(e.UnlocksForm);
+        }
+
+        SleepBugSave.I?.Flush("debug-wonder");
+        if (playToast)
+        {
+            SleepBugAudio.I?.Ui();
+            Debug.Log("调试解锁奇观 #" + (index0 + 1) + " " + e.Id + " " + e.Title);
+        }
+    }
+
+    /// <summary>角色下方立刻渐现剪影预览（不走弹窗）。</summary>
+    void DebugShowWonderSilhouette(int index0)
+    {
+        var entries = WonderCodex.Entries;
+        if (entries == null || index0 < 0 || index0 >= entries.Length) return;
+        Transform follow = null;
+        var jelly = FindObjectOfType<JellyViewController>();
+        if (jelly != null && jelly.Jelly != null) follow = jelly.Jelly;
+        if (follow == null && _drift != null) follow = _drift.transform;
+        if (follow == null) return;
+        WonderSilhouetteField.CreatePreview(follow, entries[index0]);
+    }
+
+    /// <summary>正式流程：先弹窗，再在角色下方渐现剪影。</summary>
+    void DebugSpawnWonderSelected()
+    {
+        int one = ReadWonderOneBased();
+        if (one <= 0) return;
+        var e = WonderCodex.Entries[one - 1];
+        if (WonderDirector.I != null)
+        {
+            WonderDirector.I.DebugForceEncounter(e);
+        }
+        else
+        {
+            // 无导演时降级：弹窗 + 下方预览
+            DebugUnlockWonderAt(one - 1, playToast: true);
+            DebugShowWonderSilhouette(one - 1);
+        }
+        SleepBugAudio.I?.Ui();
+        RefreshWonderPickLabel();
+        Debug.Log("调试触发奇观流程 #" + one + " " + e.Id + "（弹窗→下方渐现）");
+    }
+
+    void EnsureTrash()
+    {
+        if (_trash == null) _trash = FindObjectOfType<TrashSpawner>();
+    }
+
+    // ——— UI 小工厂 ———
+    static Text MakeLabel(Transform parent, string name, int size, TextAnchor align, Vector2 pos, Vector2 sizeDelta)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(0f, 1f);
+        rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = sizeDelta;
+        var t = go.AddComponent<Text>();
+        t.font = DebugFont();
+        t.fontSize = size;
+        t.alignment = align;
+        t.color = new Color(0.85f, 0.93f, 1f, 1f);
+        t.raycastTarget = false;
+        t.horizontalOverflow = HorizontalWrapMode.Wrap;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        return t;
+    }
+
+    static Button MakeButton(Transform parent, string label, Vector2 pos, Vector2 size,
+        Vector2 anchorMin, Vector2 anchorMax)
+    {
+        var go = new GameObject("Btn_" + label);
+        go.transform.SetParent(parent, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = anchorMin;
+        rt.anchorMax = anchorMax;
+        rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+        var img = go.AddComponent<Image>();
+        img.color = new Color(0.12f, 0.35f, 0.48f, 0.95f);
+        var btn = go.AddComponent<Button>();
+        var colors = btn.colors;
+        colors.pressedColor = new Color(0.2f, 0.55f, 0.7f, 1f);
+        btn.colors = colors;
+
+        var txGo = new GameObject("Text");
+        txGo.transform.SetParent(go.transform, false);
+        var trt = txGo.AddComponent<RectTransform>();
+        trt.anchorMin = Vector2.zero;
+        trt.anchorMax = Vector2.one;
+        trt.offsetMin = Vector2.zero;
+        trt.offsetMax = Vector2.zero;
+        var t = txGo.AddComponent<Text>();
+        t.font = DebugFont();
+        t.fontSize = 16;
+        t.alignment = TextAnchor.MiddleCenter;
+        t.color = Color.white;
+        t.text = label;
+        t.raycastTarget = false;
+        return btn;
+    }
+
+    static InputField MakeInput(Transform parent, Vector2 pos, Vector2 size, string initial)
+    {
+        var go = new GameObject("Input");
+        go.transform.SetParent(parent, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(0f, 1f);
+        rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+        var img = go.AddComponent<Image>();
+        img.color = new Color(0.06f, 0.14f, 0.2f, 1f);
+
+        var textGo = new GameObject("Text");
+        textGo.transform.SetParent(go.transform, false);
+        var trt = textGo.AddComponent<RectTransform>();
+        trt.anchorMin = Vector2.zero;
+        trt.anchorMax = Vector2.one;
+        trt.offsetMin = new Vector2(6f, 2f);
+        trt.offsetMax = new Vector2(-6f, -2f);
+        var t = textGo.AddComponent<Text>();
+        t.font = DebugFont();
+        t.fontSize = 16;
+        t.alignment = TextAnchor.MiddleCenter;
+        t.color = Color.white;
+        t.supportRichText = false;
+
+        var input = go.AddComponent<InputField>();
+        input.textComponent = t;
+        input.text = initial ?? "";
+        input.caretColor = Color.white;
+        input.selectionColor = new Color(0.3f, 0.6f, 0.8f, 0.5f);
+        return input;
+    }
+
+    static Slider MakeSlider(Transform parent, Vector2 pos, Vector2 size)
+    {
+        var go = new GameObject("RoseSlider");
+        go.transform.SetParent(parent, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(0f, 1f);
+        rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+
+        var bg = new GameObject("Background");
+        bg.transform.SetParent(go.transform, false);
+        var bgr = bg.AddComponent<RectTransform>();
+        bgr.anchorMin = new Vector2(0f, 0.25f);
+        bgr.anchorMax = new Vector2(1f, 0.75f);
+        bgr.offsetMin = Vector2.zero;
+        bgr.offsetMax = Vector2.zero;
+        var bgImg = bg.AddComponent<Image>();
+        bgImg.color = new Color(0.08f, 0.16f, 0.22f, 1f);
+
+        var fillArea = new GameObject("Fill Area");
+        fillArea.transform.SetParent(go.transform, false);
+        var far = fillArea.AddComponent<RectTransform>();
+        far.anchorMin = new Vector2(0f, 0.25f);
+        far.anchorMax = new Vector2(1f, 0.75f);
+        far.offsetMin = new Vector2(5f, 0f);
+        far.offsetMax = new Vector2(-5f, 0f);
+
+        var fill = new GameObject("Fill");
+        fill.transform.SetParent(fillArea.transform, false);
+        var fr = fill.AddComponent<RectTransform>();
+        fr.anchorMin = Vector2.zero;
+        fr.anchorMax = Vector2.one;
+        fr.offsetMin = Vector2.zero;
+        fr.offsetMax = Vector2.zero;
+        var fImg = fill.AddComponent<Image>();
+        fImg.color = new Color(0.3f, 0.75f, 0.9f, 1f);
+
+        var handleArea = new GameObject("Handle Slide Area");
+        handleArea.transform.SetParent(go.transform, false);
+        var har = handleArea.AddComponent<RectTransform>();
+        har.anchorMin = Vector2.zero;
+        har.anchorMax = Vector2.one;
+        har.offsetMin = new Vector2(10f, 0f);
+        har.offsetMax = new Vector2(-10f, 0f);
+
+        var handle = new GameObject("Handle");
+        handle.transform.SetParent(handleArea.transform, false);
+        var hr = handle.AddComponent<RectTransform>();
+        hr.sizeDelta = new Vector2(20f, 20f);
+        var hImg = handle.AddComponent<Image>();
+        hImg.color = Color.white;
+
+        var slider = go.AddComponent<Slider>();
+        slider.fillRect = fr;
+        slider.handleRect = hr;
+        slider.targetGraphic = hImg;
+        slider.direction = Slider.Direction.LeftToRight;
+        UiGlowBar.ApplyToSlider(slider);
+        return slider;
+    }
+
+    static void AddTrigger(EventTrigger et, EventTriggerType type, System.Action action)
+    {
+        var entry = new EventTrigger.Entry { eventID = type };
+        entry.callback.AddListener(_ => action());
+        et.triggers.Add(entry);
+    }
+
+    static Font _font;
+
+    /// <summary>
+    /// 调试 HUD 字体：直接复用 UI 字库（Noto Sans SC / SIL OFL 1.1）。
+    /// 原本这里引用 SimHei / Microsoft YaHei / PingFang SC，已删除 —— 动态字体会被
+    /// Unity 内嵌进包（WebGL 平台强制内嵌），等于分发方正/Apple 的版权字体。
+    /// </summary>
+    static Font DebugFont()
+    {
+        if (_font != null) return _font;
+        _font = DepthHUD.UiFont;
+        if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        return _font;
+    }
+}

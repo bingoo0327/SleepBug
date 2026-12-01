@@ -1,0 +1,172 @@
+{
+  "blend": "I:/NewWork2026/SleepBug/3D文件/CC0_Rocks/sea-stack/sea-stack_game.blend",
+  "object": "wonder_cc0_sea_stack",
+  "final_tris": 1447,
+  "views": {
+    "preview_front": {
+      "file": "I:/NewWork2026/SleepBug/3D文件/CC0_Rocks/sea-stack\\preview_front.png",
+      "bytes": 181490,
+      "render_seconds": 1.08,
+      "frame": {
+        "resolution": [
+          512,
+          512
+        ],
+        "ortho_scale": 3.9,
+        "sensor_fit": "AUTO",
+        "model_top_edge_from_bottom_pct": 91.03,
+        "model_top_margin_from_top_pct": 8.97,
+        "model_bottom_margin_from_bottom_pct": 8.97,
+        "model_left_pct": 25.19,
+        "model_right_pct": 74.81,
+        "left_margin_pct": 25.19,
+        "right_margin_pct": 25.19,
+        "left_margin_m": 0.9824,
+        "right_margin_m": 0.9824,
+        "top_margin_m": 0.35,
+        "bottom_margin_m": 0.35
+      },
+      "background_pixel": {
+        "bottom_left_rgb": [
+          12,
+          19,
+          24
+        ],
+        "top_right_rgb": [
+          13,
+          21,
+          27
+        ],
+        "expected_rgb": [
+          10,
+          20,
+          28
+        ]
+      }
+    },
+    "preview_threequarter": {
+      "file": "I:/NewWork2026/SleepBug/3D文件/CC0_Rocks/sea-stack\\preview_threequarter.png",
+      "bytes": 177126,
+      "render_seconds": 1.23,
+      "frame": {
+        "resolution": [
+          512,
+          512
+        ],
+        "ortho_scale": 3.9,
+        "sensor_fit": "AUTO",
+        "model_top_edge_from_bottom_pct": 91.03,
+        "model_top_margin_from_top_pct": 8.97,
+        "model_bottom_margin_from_bottom_pct": 8.97,
+        "model_left_pct": 27.65,
+        "model_right_pct": 63.43,
+        "left_margin_pct": 27.65,
+        "right_margin_pct": 36.57,
+        "left_margin_m": 1.0783,
+        "right_margin_m": 1.4263,
+        "top_margin_m": 0.35,
+        "bottom_margin_m": 0.35
+      },
+      "background_pixel": {
+        "bottom_left_rgb": [
+          12,
+          19,
+          24
+        ],
+        "top_right_rgb": [
+          13,
+          21,
+          27
+        ],
+        "expected_rgb": [
+          10,
+          20,
+          28
+        ]
+      }
+    },
+    "preview_portrait": {
+      "file": "I:/NewWork2026/SleepBug/3D文件/CC0_Rocks/sea-stack\\preview_portrait.png",
+      "bytes": 1297403,
+      "render_seconds": 8.04,
+      "frame": {
+        "resolution": [
+          1080,
+          1920
+        ],
+        "ortho_scale": 5.33,
+        "sensor_fit": "VERTICAL",
+        "model_top_edge_from_bottom_pct": 62.76,
+        "model_top_margin_from_top_pct": 37.24,
+        "model_bottom_margin_from_bottom_pct": 2.72,
+        "model_left_pct": 17.73,
+        "model_right_pct": 82.27,
+        "left_margin_pct": 17.73,
+        "right_margin_pct": 17.73,
+        "left_margin_m": 0.5315,
+        "right_margin_m": 0.5315,
+        "top_margin_m": 1.985,
+        "bottom_margin_m": 0.145
+      },
+      "background_pixel": {
+        "bottom_left_rgb": [
+          12,
+          19,
+          24
+        ],
+        "top_right_rgb": [
+          10,
+          19,
+          26
+        ],
+        "expected_rgb": [
+          10,
+          20,
+          28
+        ]
+      }
+    },
+    "silhouette_portrait": {
+      "file": "I:/NewWork2026/SleepBug/3D文件/CC0_Rocks/sea-stack\\silhouette_portrait.png",
+      "bytes": 1025949,
+      "render_seconds": 5.54,
+      "frame": {
+        "resolution": [
+          1080,
+          1920
+        ],
+        "ortho_scale": 5.33,
+        "sensor_fit": "VERTICAL",
+        "model_top_edge_from_bottom_pct": 62.76,
+        "model_top_margin_from_top_pct": 37.24,
+        "model_bottom_margin_from_bottom_pct": 2.72,
+        "model_left_pct": 17.73,
+        "model_right_pct": 82.27,
+        "left_margin_pct": 17.73,
+        "right_margin_pct": 17.73,
+        "left_margin_m": 0.5315,
+        "right_margin_m": 0.5315,
+        "top_margin_m": 1.985,
+        "bottom_margin_m": 0.145
+      },
+      "background_pixel": {
+        "bottom_left_rgb": [
+          12,
+          19,
+          24
+        ],
+        "top_right_rgb": [
+          9,
+          19,
+          25
+        ],
+        "expected_rgb": [
+          10,
+          20,
+          28
+        ]
+      }
+    }
+  },
+  "total_seconds": 15.95
+}
