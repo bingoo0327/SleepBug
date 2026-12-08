@@ -9,6 +9,11 @@ public class TidePlayHudView : MonoBehaviour
 {
     public const string PrefabResource = "UI/Prefabs/TidePlayHud";
 
+    // 倒计时底边距（参考单位）：2026-12-07 由 60 下移约 60。
+    // Canvas 根已由 UiSafeArea 收进安全区，这里再留 8 作最小底边距，
+    // 避免贴住 Home 指示条；同时与球数（底边 72）之间保持 12 的清晰间隙。
+    const float ClockBottomY = 8f;
+
     public Button backButton;
     public Button aimVideoButton;
     public Text aimVideoLabel;
@@ -52,8 +57,8 @@ public class TidePlayHudView : MonoBehaviour
         var backRt = backHit.AddComponent<RectTransform>();
         backRt.anchorMin = backRt.anchorMax = new Vector2(1f, 0f);
         backRt.pivot = new Vector2(1f, 0f);
-        backRt.anchoredPosition = new Vector2(-28f, 72f);
-        backRt.sizeDelta = new Vector2(360f, 120f);
+        backRt.anchoredPosition = new Vector2(-14f, 36f);
+        backRt.sizeDelta = new Vector2(280f, 120f);
         var backImg = backHit.AddComponent<Image>();
         backImg.sprite = UiSlices.White();
         backImg.color = new Color(1f, 1f, 1f, 0f);
@@ -78,7 +83,7 @@ public class TidePlayHudView : MonoBehaviour
         var bbrt = ballsBar.AddComponent<RectTransform>();
         bbrt.anchorMin = bbrt.anchorMax = new Vector2(0.5f, 0f);
         bbrt.pivot = new Vector2(0.5f, 0f);
-        bbrt.anchoredPosition = new Vector2(0f, 150f);
+        bbrt.anchoredPosition = new Vector2(0f, 72f);   // 2026-12-07 与倒计时整体下移 60
         bbrt.sizeDelta = new Vector2(280f, 80f);
 
         var ballsLabel = MakeLabel(ballsBar.transform, "BallsNum", "5/5", 56, FontStyle.Bold);
@@ -94,7 +99,7 @@ public class TidePlayHudView : MonoBehaviour
         side.transform.SetParent(rt, false);
         var sideRt = side.AddComponent<RectTransform>();
         sideRt.anchorMin = sideRt.anchorMax = sideRt.pivot = new Vector2(0.5f, 1f);
-        sideRt.anchoredPosition = new Vector2(0f, -132f);
+        sideRt.anchoredPosition = new Vector2(0f, -20f);   // 2026-12-07 上移 60，靠近顶边（Canvas 已裁在安全区内）
         sideRt.sizeDelta = new Vector2(420f, 210f);
 
         var dropRow = new GameObject("DropRow");
@@ -120,7 +125,7 @@ public class TidePlayHudView : MonoBehaviour
         var dropAnim = dropIconGo.AddComponent<DropIconAnim>();
         dropAnim.Init();
 
-        var score = MakeLabel(dropRow.transform, "Num", "0", 72, FontStyle.Bold);
+        var score = MakeLabel(dropRow.transform, "Num", "0", 60, FontStyle.Bold);   // 2026-12-07 水滴数字缩两号 72→60
         score.alignment = TextAnchor.MiddleCenter;
         var srt = score.rectTransform;
         srt.anchorMin = new Vector2(0f, 0f);
@@ -171,10 +176,10 @@ public class TidePlayHudView : MonoBehaviour
             existing = go.AddComponent<RectTransform>();
             existing.anchorMin = existing.anchorMax = new Vector2(0.5f, 0f);
             existing.pivot = new Vector2(0.5f, 0f);
-            existing.anchoredPosition = new Vector2(0f, 84f);
+            existing.anchoredPosition = new Vector2(0f, ClockBottomY);
             existing.sizeDelta = new Vector2(240f, 52f);
 
-            var label = MakeLabel(existing, "T", "(2:00)", 34, FontStyle.Bold);
+            var label = MakeLabel(existing, "T", "(1:00)", 34, FontStyle.Bold);
             label.alignment = TextAnchor.MiddleCenter;
             label.color = new Color(0.72f, 0.90f, 0.95f, 1f);
             var lrt = label.rectTransform;
@@ -187,7 +192,7 @@ public class TidePlayHudView : MonoBehaviour
         {
             existing.anchorMin = existing.anchorMax = new Vector2(0.5f, 0f);
             existing.pivot = new Vector2(0.5f, 0f);
-            existing.anchoredPosition = new Vector2(0f, 84f);
+            existing.anchoredPosition = new Vector2(0f, ClockBottomY);
             existing.sizeDelta = new Vector2(240f, 52f);
         }
 
@@ -196,7 +201,7 @@ public class TidePlayHudView : MonoBehaviour
         if (tTf == null)
         {
             // 旧 Prefab 有 RunClock 但缺 T：补建文字节点，避免倒计时不显示
-            var label = MakeLabel(existing, "T", "(2:00)", 34, FontStyle.Bold);
+            var label = MakeLabel(existing, "T", "(1:00)", 34, FontStyle.Bold);
             tTf = label.transform;
         }
         clockLabel = tTf.GetComponent<Text>();

@@ -13,6 +13,7 @@ public class SleepBugDebugHud : MonoBehaviour
     DepthZoneSystem _zones;
     DepthHUD _hud;
     TrashSpawner _trash;
+    XiaSwimmerField _xia;
 
     GameObject _panel;
     Text _info;
@@ -54,9 +55,14 @@ public class SleepBugDebugHud : MonoBehaviour
         canvas.sortingOrder = 130;
         var scaler = root.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(750f, 1624f);
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.referenceResolution = UiSlices.RefRes;
+        scaler.matchWidthOrHeight = 1f;   // 高度优先：纵向按屏高缩放，iPad 竖屏不裁上下
         root.AddComponent<GraphicRaycaster>();
+        root.AddComponent<UiSafeArea>();
+
+        // 根归一化为整屏（根 Canvas 无父矩形，走单点锚 + 尺寸/中心写法）。
+        var canvasRt = root.GetComponent<RectTransform>() ?? root.AddComponent<RectTransform>();
+        UiSafeArea.StretchFull(canvasRt);
 
         // 开关
         var toggle = MakeButton(root.transform, "调试", new Vector2(8f, -8f), new Vector2(72f, 40f),
@@ -161,8 +167,16 @@ public class SleepBugDebugHud : MonoBehaviour
             new Vector2(10f, y), new Vector2(320f, 36f),
             new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugSurfaceWonder);
         y -= 40f;
+        MakeButton(_panel.transform, "触发鱼群（50 条）",
+            new Vector2(10f, y), new Vector2(320f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => FishSilhouetteField.DebugForceSchool());
+        y -= 40f;
+        MakeButton(_panel.transform, "刷出七彩稀有虾",
+            new Vector2(10f, y), new Vector2(320f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugSpawnRareXia);
+        y -= 40f;
 
-        // 深度奇观：本版 30 条（21 实装 + 9 新增），编号 1..N 随 WonderCodex.Entries 动态
+        // 深度奇观：全量 79 条（编号随 WonderCodex.Entries 动态）
         int wonderCount = WonderCount;
         MakeLabel(_panel.transform, "WonderTitle", 16, TextAnchor.MiddleLeft,
             new Vector2(10f, y), new Vector2(320f, 24f)).text =
@@ -205,7 +219,7 @@ public class SleepBugDebugHud : MonoBehaviour
         y -= 26f;
         string[] newWonderTitles =
         {
-            "化石珊瑚林", "海底盐湖", "青铜神树",
+            "化石珊瑚林", "盐晶峰", "青铜神树",
             "背向的石像", "碟形残骸", "蛇颈龙骨",
             "偕老同穴", "甲烷冰丘", "齿轮残件"
         };
@@ -271,6 +285,38 @@ public class SleepBugDebugHud : MonoBehaviour
             new Vector2(10f, y), new Vector2(320f, 36f),
             new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugUnlockAllForms);
         y -= 44f;
+
+        // —— 反应表情池陈列：仅预览 Resources/UI 下的占位图，不接头顶反应逻辑 ——
+        var alertPool = SleepBugAssets.AlertSpritePool;
+        int alertCount = alertPool != null ? alertPool.Length : 0;
+        int alertHit = 0;
+        for (int i = 0; i < alertCount; i++)
+        {
+            if (Resources.Load<Sprite>(alertPool[i]) != null) alertHit++;
+        }
+
+        MakeLabel(_panel.transform, "AlertPoolTitle", 16, TextAnchor.MiddleLeft,
+            new Vector2(10f, y), new Vector2(200f, 24f)).text =
+            "反应表情池（" + alertCount + "）";
+        MakeLabel(_panel.transform, "AlertPoolMeta", 12, TextAnchor.MiddleRight,
+            new Vector2(210f, y), new Vector2(120f, 24f)).text =
+            "命中 " + alertHit + " / 缺失 " + (alertCount - alertHit);
+        y -= 30f;
+
+        const float cellW = 60f;
+        const float cellH = 68f;
+        const float cellGap = 5f;
+        var cellSize = new Vector2(cellW, cellH);
+        for (int i = 0; i < alertCount; i++)
+        {
+            int col = i % 5;
+            int row = i / 5;
+            MakeAlertThumb(_panel.transform, alertPool[i], i,
+                new Vector2(10f + col * (cellW + cellGap), y - row * (cellH + cellGap)),
+                cellSize);
+        }
+        int alertRows = (alertCount + 4) / 5;
+        y -= alertRows * (cellH + cellGap) + 4f;
 
         // —— 可滚动面板：面板内只留 Viewport → Content，原控件整体搬进 Content ——
         var kids = new Transform[_panel.transform.childCount];
@@ -443,6 +489,20 @@ public class SleepBugDebugHud : MonoBehaviour
         _trash.AddDrops(n);
         SleepBugAudio.I?.Ui();
         Debug.Log("调试水滴 +" + n + "，当前 " + _trash.WaterDrops);
+    }
+
+    /// <summary>调试：立刻强制刷出一只七彩稀有虾（小虾场进游戏后才挂载，故按需查找）。</summary>
+    void DebugSpawnRareXia()
+    {
+        EnsureXia();
+        if (_xia == null)
+        {
+            Debug.LogWarning("[调试] 场景中没有 XiaSwimmerField，无法触发七彩虾");
+            return;
+        }
+        _xia.DebugSpawnRare();
+        SleepBugAudio.I?.Ui();
+        Debug.Log("[调试] 触发七彩稀有虾");
     }
 
     void DebugSurfaceWonder()
@@ -710,6 +770,11 @@ public class SleepBugDebugHud : MonoBehaviour
         if (_trash == null) _trash = FindObjectOfType<TrashSpawner>();
     }
 
+    void EnsureXia()
+    {
+        if (_xia == null) _xia = FindObjectOfType<XiaSwimmerField>();
+    }
+
     // ——— UI 小工厂 ———
     static Text MakeLabel(Transform parent, string name, int size, TextAnchor align, Vector2 pos, Vector2 sizeDelta)
     {
@@ -765,6 +830,59 @@ public class SleepBugDebugHud : MonoBehaviour
         t.text = label;
         t.raycastTarget = false;
         return btn;
+    }
+
+    /// <summary>
+    /// 表情池预览格：浅灰白底 + 48×48 图标（保纵横比）+ 12 号编号。
+    /// 与 JellyViewController.PickAlertSprite 同口径用 Resources.Load&lt;Sprite&gt;；
+    /// 缺图时底色转灰、文字标「缺失」，不抛异常。返回是否命中。
+    /// </summary>
+    static bool MakeAlertThumb(Transform parent, string path, int index, Vector2 pos, Vector2 cell)
+    {
+        var go = new GameObject("AlertThumb_" + index.ToString("00", CultureInfo.InvariantCulture));
+        go.transform.SetParent(parent, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(0f, 1f);
+        rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = cell;
+        var bg = go.AddComponent<Image>();
+        bg.type = Image.Type.Simple;
+        bg.raycastTarget = false;
+
+        var iconGo = new GameObject("Icon");
+        iconGo.transform.SetParent(go.transform, false);
+        var irt = iconGo.AddComponent<RectTransform>();
+        irt.anchorMin = new Vector2(0.5f, 1f);
+        irt.anchorMax = new Vector2(0.5f, 1f);
+        irt.pivot = new Vector2(0.5f, 1f);
+        irt.anchoredPosition = new Vector2(0f, -2f);
+        irt.sizeDelta = new Vector2(48f, 48f);
+        var icon = iconGo.AddComponent<Image>();
+        icon.type = Image.Type.Simple;
+        icon.preserveAspect = true;
+        icon.raycastTarget = false;
+
+        var cap = MakeLabel(go.transform, "No", 12, TextAnchor.MiddleCenter,
+            new Vector2(0f, -52f), new Vector2(cell.x, 14f));
+        cap.raycastTarget = false;
+
+        var sprite = Resources.Load<Sprite>(path);
+        if (sprite != null)
+        {
+            icon.sprite = sprite;
+            bg.color = new Color(0.88f, 0.90f, 0.92f, 1f);
+            cap.text = index.ToString("00", CultureInfo.InvariantCulture);
+            cap.color = new Color(0.15f, 0.2f, 0.25f, 1f);
+            return true;
+        }
+
+        bg.color = new Color(0.5f, 0.5f, 0.5f, 1f);
+        cap.text = "缺失";
+        cap.color = Color.white;
+        Debug.LogWarning("反应表情池缺图：" + path);
+        return false;
     }
 
     static InputField MakeInput(Transform parent, Vector2 pos, Vector2 size, string initial)

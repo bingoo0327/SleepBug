@@ -1,9 +1,10 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 /// <summary>
 /// 深度奇观单片剪影：弹窗之后在角色下方渐现；固定世界坐标（身后 + 略偏左右）；
 /// 角色继续上浮、剪影落到镜头底外后销毁。
-/// 贴图规范：正方 256×256；方片 UV 0–1。
+/// 贴图规范：正方 512×512；方片 UV 0–1。
 /// </summary>
 public class WonderSilhouetteField : MonoBehaviour
 {
@@ -17,6 +18,9 @@ public class WonderSilhouetteField : MonoBehaviour
     /// <summary>奇观统一走 Resources/Wonders/Prefab/&lt;Id&gt; 三层 Prefab；默认开启，缺 Prefab 时回退原路径。</summary>
     public static bool UsePrefabForWonders = true;
 
+    /// <summary>剪影片相对角色的 Z 深度间隔：与角色同 Z 会穿插，统一后移 5 单位。</summary>
+    const float ZBehindJelly = 5f;
+
     Transform _follow;
     WonderCodex.Entry _entry;
     Material _mat;
@@ -24,6 +28,10 @@ public class WonderSilhouetteField : MonoBehaviour
     float _fadeT;
     bool _fading;
     bool _isModel; // 3D 模型实例：不做 alpha 渐隐（URP Unlit 为 opaque）
+
+    // Prefab 分支的逐 renderer 独立材质与各自原始透明度
+    Material[] _fadeMats;
+    float[] _fadeTargetOpacity;
 
     /// <summary>正式流程：角色下方渐现（奖励/弹窗已由 WonderDirector 处理）。</summary>
     public static WonderSilhouetteField CreateBelow(Transform follow, WonderCodex.Entry entry)
@@ -69,21 +77,19 @@ public class WonderSilhouetteField : MonoBehaviour
         var mat = MakeWonderMat(tex, new Color(tint.r, tint.g, tint.b, 0f));
         if (mat == null) return null;
 
-        float size = 3.6f - (entry.Level - 1) * 0.5f; // L1 大 ~3.6，L5 小 ~1.6（相对上轮再缩 50%）
+        float size = 5.0f; // 所有等级统一尺寸，与 Prefab 内层 5 一致
         if (previewNear) size = Mathf.Max(size, 2.8f);
 
-        // 单片：角色下方身后（不在头顶），可左右偏一点；相对旧版整体上移
+        // 单片：X/Z 相对角色恒为 0，仅角色下方；底边锚定，与 Prefab 分支统一
         Vector3 jelly = follow != null ? follow.position : Vector3.zero;
-        float yBelow = previewNear ? Random.Range(1.0f, 2.0f) : Random.Range(1.8f, 4.0f);
-        float zBehind = previewNear ? Random.Range(4.5f, 6.0f) : Random.Range(5.5f, 9.5f);
-        float flip = Random.value < 0.5f ? 1f : -1f;
-        float xOff = flip * Random.Range(0.35f, 1.1f);
+        float yBelow = previewNear ? Random.Range(1.0f, 2.0f) : Random.Range(2.2f, 3.6f);
 
         var go = SleepBugPrims.Quad("Wonder_" + entry.Id, mat);
+        // Quad 为中心锚点：pos.y = 底边 + 半高
         go.transform.position = new Vector3(
-            jelly.x + xOff,
-            jelly.y - yBelow,
-            jelly.z + zBehind);
+            jelly.x,
+            jelly.y - yBelow + size * 0.5f,
+            jelly.z + ZBehindJelly);
         go.transform.localScale = Vector3.one * size;
         go.transform.rotation = Quaternion.identity;
         mat.renderQueue = 2450;
@@ -99,9 +105,9 @@ public class WonderSilhouetteField : MonoBehaviour
     }
 
     /// <summary>
-    /// Prefab 骨架版剪影：Resources/Wonders/Prefab/&lt;Id&gt;，根节点原点为贴图底边中心。
-    /// x 偏移 / 身后 z 复用现有 2D 剪影；y 取现有 2D 剪影底边（原中心 y − 原半高），不缩放、不额外旋转。
-    /// 不做 alpha 逐帧渐隐（交给美术）；销毁仍由 LateUpdate 的 DespawnBelowY 统一处理。
+    /// Prefab 骨架版剪影：Resources/Wonders/Prefab/&lt;Id&gt;，layer_body 轴心为中心。
+    /// X/Z 相对角色恒为 0、根缩放固定 1；仅按包围盒做 Y 轴底边对齐到角色 y − yBelow。
+    /// 逐 renderer 复制独立材质做 alpha 渐入（与文字卡 1.4s 同步）；销毁仍由 LateUpdate 的 DespawnBelowY 统一处理。
     /// </summary>
     static WonderSilhouetteField BuildPrefabInternal(Transform follow, WonderCodex.Entry entry, bool previewNear)
     {
@@ -111,29 +117,66 @@ public class WonderSilhouetteField : MonoBehaviour
         var go = Object.Instantiate(prefab);
         go.name = "WonderPrefab_" + entry.Id;
 
-        // x 偏移 / 角色下方中心 y / 身后 z 沿用现有 2D 剪影。
+        // X/Z 相对角色恒为 0；根缩放固定 1（实际高度由 Prefab 内层 5×5 决定）。
         Vector3 jelly = follow != null ? follow.position : Vector3.zero;
-        float yBelow = previewNear ? Random.Range(1.0f, 2.0f) : Random.Range(1.8f, 4.0f);
-        float zBehind = previewNear ? Random.Range(4.5f, 6.0f) : Random.Range(5.5f, 9.5f);
-        float flip = Random.value < 0.5f ? 1f : -1f;
-        float xOff = flip * Random.Range(0.35f, 1.1f);
+        float yBelow = previewNear ? Random.Range(1.0f, 2.0f) : Random.Range(2.2f, 3.6f);
 
-        // 现有 2D 剪影是中心锚点 + 整体缩放 size；其底边 = 中心 y − size/2。
-        float size = 3.6f - (entry.Level - 1) * 0.5f;
-        if (previewNear) size = Mathf.Max(size, 2.8f);
-        float bottomY = (jelly.y - yBelow) - size * 0.5f;
-
-        go.transform.position = new Vector3(
-            jelly.x + xOff,
-            bottomY,
-            jelly.z + zBehind);
+        // 归零旋转/缩放，读一次包围盒确认高度有效
         go.transform.rotation = Quaternion.identity;
         go.transform.localScale = Vector3.one;
+
+        var rends = go.GetComponentsInChildren<Renderer>(true);
+        bool boundsOk = false;
+        Bounds b = default(Bounds);
+        if (rends != null && rends.Length > 0)
+        {
+            b = rends[0].bounds;
+            for (int i = 1; i < rends.Length; i++) b.Encapsulate(rends[i].bounds);
+            boundsOk = b.size.y > 1e-4f;
+        }
+        if (!boundsOk)
+            Debug.LogWarning("[Wonder] 包围盒高度异常，跳过底边对齐：" + entry.Id);
+
+        go.transform.position = new Vector3(
+            jelly.x,
+            jelly.y - yBelow,
+            jelly.z + ZBehindJelly);
+
+        // 重读世界包围盒，仅做 Y 轴平移把底边对齐到 jelly.y - yBelow（layer_body 轴心为中心）
+        if (boundsOk)
+        {
+            Bounds bn = rends[0].bounds;
+            for (int i = 1; i < rends.Length; i++) bn.Encapsulate(rends[i].bounds);
+            go.transform.position += Vector3.up * ((jelly.y - yBelow) - bn.min.y);
+        }
+
+        // 渐入：每个 renderer 槽位复制独立材质，记录各自原透明度
+        var fadeMats = new List<Material>();
+        var fadeTargets = new List<float>();
+        for (int i = 0; i < rends.Length; i++)
+        {
+            var slots = rends[i].sharedMaterials;
+            var copies = new Material[slots.Length];
+            for (int j = 0; j < slots.Length; j++)
+            {
+                var src = slots[j];
+                if (src == null) { copies[j] = null; continue; }
+                var m = new Material(src);
+                fadeMats.Add(m);
+                fadeTargets.Add(ReadOpacity(m));
+                WriteOpacity(m, 0f);
+                copies[j] = m;
+            }
+            rends[i].sharedMaterials = copies;
+        }
 
         var wf = go.AddComponent<WonderSilhouetteField>();
         wf._follow = follow;
         wf._entry = entry;
-        wf._fading = false; // Prefab 分支不做 alpha 渐隐
+        wf._fadeMats = fadeMats.ToArray();
+        wf._fadeTargetOpacity = fadeTargets.ToArray();
+        wf._fading = true;
+        wf._fadeT = 0f;
         return wf;
     }
 
@@ -274,17 +317,62 @@ public class WonderSilhouetteField : MonoBehaviour
         mat.color = tint;
     }
 
+    /// <summary>读取材质原始透明度：优先 _Opacity，其次 _BaseColor.a，再次 _Color.a。</summary>
+    static float ReadOpacity(Material m)
+    {
+        if (m.HasProperty("_Opacity")) return m.GetFloat("_Opacity");
+        if (m.HasProperty("_BaseColor")) return m.GetColor("_BaseColor").a;
+        if (m.HasProperty("_Color")) return m.GetColor("_Color").a;
+        return 1f;
+    }
+
+    /// <summary>写入材质透明度，路径与 ReadOpacity 一致。</summary>
+    static void WriteOpacity(Material m, float a)
+    {
+        if (m.HasProperty("_Opacity"))
+        {
+            m.SetFloat("_Opacity", a);
+        }
+        else if (m.HasProperty("_BaseColor"))
+        {
+            var c = m.GetColor("_BaseColor");
+            c.a = a;
+            m.SetColor("_BaseColor", c);
+        }
+        else if (m.HasProperty("_Color"))
+        {
+            var c = m.GetColor("_Color");
+            c.a = a;
+            m.SetColor("_Color", c);
+        }
+    }
+
     void LateUpdate()
     {
-        if (!_isModel && _fading && _mat != null)
+        if (_fading)
         {
             _fadeT += Time.deltaTime;
             float u = Mathf.Clamp01(_fadeT / Mathf.Max(0.05f, FadeInDur));
             // smoothstep
             u = u * u * (3f - 2f * u);
-            var c = _tintTarget;
-            c.a = _tintTarget.a * u;
-            ApplyTint(_mat, c);
+
+            if (_fadeMats != null && _fadeMats.Length > 0)
+            {
+                // Prefab 分支：逐 renderer 独立材质，按原透明度比例渐入
+                for (int i = 0; i < _fadeMats.Length; i++)
+                {
+                    if (_fadeMats[i] == null) continue;
+                    WriteOpacity(_fadeMats[i], _fadeTargetOpacity[i] * u);
+                }
+            }
+            else if (!_isModel && _mat != null)
+            {
+                // 2D 分支：沿用整体 tint 渐入
+                var c = _tintTarget;
+                c.a = _tintTarget.a * u;
+                ApplyTint(_mat, c);
+            }
+
             if (u >= 1f) _fading = false;
         }
 
@@ -300,6 +388,14 @@ public class WonderSilhouetteField : MonoBehaviour
     {
         if (_mat != null) Destroy(_mat);
         _mat = null;
+
+        if (_fadeMats != null)
+        {
+            for (int i = 0; i < _fadeMats.Length; i++)
+                if (_fadeMats[i] != null) Destroy(_fadeMats[i]);
+            _fadeMats = null;
+            _fadeTargetOpacity = null;
+        }
     }
 
     static float LevelAlpha(int level)

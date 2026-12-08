@@ -50,19 +50,6 @@ public static class DepthHudPrefabTool
             return;
         }
 
-        // 烘焙右侧进度条渐变进 Prefab
-        if (view.riseBarStyle != null)
-            view.riseBarStyle.Apply();
-        else if (view.barFill != null && view.barFill.transform.parent != null)
-        {
-            var style = view.barFill.transform.parent.GetComponent<UiGlowBarStyle>();
-            if (style != null)
-            {
-                style.Apply();
-                view.riseBarStyle = style;
-            }
-        }
-
         var prefab = PrefabUtility.SaveAsPrefabAsset(go, PrefabPath);
         Object.DestroyImmediate(go);
         AssetDatabase.SaveAssets();

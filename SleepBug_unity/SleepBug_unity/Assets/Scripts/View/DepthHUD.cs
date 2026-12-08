@@ -8,7 +8,7 @@ using UnityEngine.UI;
 ///
 /// 布局（2026-09-22）：
 ///   · 顶中：深度数字 + 花纹分割线
-///   · 右侧竖轨：奖杯（排行）→ 细线进度 + 圆点 + 百分比
+///   · 右侧竖轨：细线进度 + 圆点 + 百分比
 ///   · 底栏：潮涌井（四瓣） / 水滴（形态商城） / 设置齿轮
 ///
 /// 设计基准 390×844，Unity 参考分辨率 750×1624，换算系数 UiSlices.K。
@@ -18,9 +18,10 @@ using UnityEngine.UI;
 public class DepthHUD : MonoBehaviour
 {
     // —— 设计稿坐标（390×844 · 主玩法.psd）——
-    const float DepthCenterY = 71.9f;
+    const float DesignH      = 844f;
+    const float DepthCenterY = 42.0f;
     const float DepthSize    = 28f;   // 对照 PSD「90000.00M」字高 ~26
-    const float OrnCenterY   = 97.9f;
+    const float OrnCenterY   = 68.0f;
     const float OrnW         = 176f, OrnH = 20f;
 
     const float BarInsetR    = 45f;   // 竖轨中心距右
@@ -29,9 +30,6 @@ public class DepthHUD : MonoBehaviour
     const float BarBottom    = 687f;
     const float KnobSize     = 12f;
     const float PctW         = 48f, PctGap = 8f, PctSize = 11f;
-
-    const float TrophyCenterY = 156.3f;
-    const float TrophySize    = 52f;
 
     // 底栏：对照 主玩法.psd + 右侧打钩稿（图标更大，底边齐、字一排）
     const float BottomCenterY = 738.8f; // 侧栏图标中心距顶
@@ -48,26 +46,28 @@ public class DepthHUD : MonoBehaviour
     const float HitSize = 68f;
 
     const float MsTop         = 452f;
+    /// <summary>全局 UI 字体：思源宋体 SC Heavy（单字重）；加载失败兜底 LegacyRuntime。</summary>
     public static Font UiFont
     {
         get
         {
             if (_uiFont == null)
             {
-                _uiFont = Resources.Load<Font>("Font/NotoSansSC-Regular");
-                if (_uiFont == null) _uiFont = Resources.Load<Font>("Font/NotoSansSC-Medium");
+                _uiFont = Resources.Load<Font>("Font/SourceHanSerifSC-Heavy");
+                if (_uiFont == null) _uiFont = FallbackFont();
             }
             return _uiFont;
         }
         set { _uiFont = value; }
     }
 
-    /// <summary>加粗字重（Medium）。设计稿的 SemiBold 用这一档，避免 Unity 伪粗。</summary>
+    /// <summary>全局 UI 字体：思源宋体 SC Heavy（单字重，粗体与常规同一款，不叠加 Unity 伪粗）。</summary>
     public static Font UiFontBold
     {
         get
         {
-            if (_uiFontBold == null) _uiFontBold = Resources.Load<Font>("Font/NotoSansSC-Medium");
+            if (_uiFontBold == null) _uiFontBold = Resources.Load<Font>("Font/SourceHanSerifSC-Heavy");
+            if (_uiFontBold == null) _uiFontBold = FallbackFont();
             return _uiFontBold;
         }
         set { _uiFontBold = value; }
@@ -81,17 +81,15 @@ public class DepthHUD : MonoBehaviour
     CanvasGroup _rootGroup;
     Text _depth;
     Text _drops;
-    Text _pct;
-    Image _barFill;
-    RectTransform _barMarker;
     RectTransform _msRoot;
     Text _msZone;
     Text _msDesc;
     CanvasGroup _msGroup;
     float _msT;
     DropIconAnim _dropIcon;
+    RectTransform _tideIcon, _gearIcon, _dropIconIcon;
     Text _wellStamina;
-    Button _rankBtn, _tideBtn, _dropBtn, _gearBtn;
+    Button _tideBtn, _dropBtn, _gearBtn;
 
     DriftSystem _drift;
     DepthZoneSystem _zones;
@@ -115,6 +113,7 @@ public class DepthHUD : MonoBehaviour
             var go = Object.Instantiate(prefab);
             go.name = "DepthHUD";
             view = go.GetComponent<DepthHudView>();
+            UiSafeArea.Ensure(go);
         }
 
         if (view == null)
@@ -129,9 +128,8 @@ public class DepthHUD : MonoBehaviour
             _dropIcon.Init();
         WireInteractions();
 
-        // 门控默认关：未达水滴/进度门槛前不显示潮涌井、排行
+        // 门控默认关：未达水滴门槛前不显示潮涌井
         SetTideWellVisible(false);
-        SetRankVisible(false);
         NewbieGuide.Ensure().ApplyHudGates();
 
         if (BootstrapLoading.IsVisible || BootstrapCover.IsVisible)
@@ -164,11 +162,15 @@ public class DepthHUD : MonoBehaviour
         var scaler = canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = UiSlices.RefRes;
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = 1f;   // 高度优先：纵向按屏高缩放，iPad 竖屏不裁上下
         canvasGo.AddComponent<GraphicRaycaster>();
+        canvasGo.AddComponent<UiSafeArea>();
+
+        // 根归一化为整屏（根 Canvas 无父矩形，走单点锚 + 尺寸/中心写法）。
+        var rootRt = canvasGo.GetComponent<RectTransform>() ?? canvasGo.AddComponent<RectTransform>();
+        UiSafeArea.StretchFull(rootRt);
 
         MakeDepthText(canvasGo.transform);
-        MakeRiseBar(canvasGo.transform);
         MakeDropChip(canvasGo.transform);
         MakeGearButton(canvasGo.transform);
         MakeTideWell(canvasGo.transform);
@@ -191,12 +193,6 @@ public class DepthHUD : MonoBehaviour
             var orn = _depth.transform.parent.Find("DepthOrn");
             if (orn != null) view.depthOrn = orn as RectTransform;
         }
-        view.barFill = _barFill;
-        view.barMarker = _barMarker;
-        view.pctText = _pct;
-        view.rankButton = _rankBtn;
-        if (_barFill != null && _barFill.transform.parent != null)
-            view.riseBarStyle = _barFill.transform.parent.GetComponent<UiGlowBarStyle>();
         view.tideButton = _tideBtn;
         view.wellStaminaText = _wellStamina;
         view.wellRegenText = null;
@@ -229,30 +225,6 @@ public class DepthHUD : MonoBehaviour
         _rootGroup = view.rootGroup;
         EnsureRootGroup();
         _depth = view.depthText;
-        _barFill = UiGlowBar.UpgradeVerticalFill(view.barFill);
-        view.barFill = _barFill;
-        _barMarker = view.barMarker;
-        if (_barMarker == null && _barFill != null && _barFill.transform.parent != null)
-        {
-            var m = _barFill.transform.parent.Find("Marker");
-            if (m != null) _barMarker = m as RectTransform;
-        }
-        if (_barMarker != null)
-        {
-            UiGlowBar.StyleKnob(_barMarker, KnobSize);
-            view.barMarker = _barMarker;
-        }
-        else if (_barFill != null && _barFill.transform.parent != null)
-        {
-            var knob = UiGlowBar.CreateKnob(_barFill.transform.parent, "Marker", KnobSize);
-            _barMarker = knob.rectTransform;
-            _barMarker.anchorMin = _barMarker.anchorMax = new Vector2(0.5f, 0f);
-            _barMarker.pivot = new Vector2(0.5f, 0.5f);
-            knob.raycastTarget = false;
-            view.barMarker = _barMarker;
-        }
-        _pct = view.pctText;
-        _rankBtn = view.rankButton;
         _tideBtn = view.tideButton;
         _wellStamina = view.wellStaminaText;
         // 主界面入口不显示恢复倒计时（仅潮涌井面板内保留）
@@ -277,6 +249,11 @@ public class DepthHUD : MonoBehaviour
                 view.dropIconRect = icon as RectTransform;
             }
         }
+        _tideIcon = view.tideIcon;
+        _gearIcon = view.gearIcon;
+        _dropIconIcon = view.dropIconRect;
+        if (_dropIconIcon == null && _dropBtn != null)
+            _dropIconIcon = _dropBtn.transform.Find("Icon") as RectTransform;
         _gearBtn = view.gearButton;
         _msRoot = view.milestoneRoot;
         _msGroup = view.milestoneGroup;
@@ -286,6 +263,11 @@ public class DepthHUD : MonoBehaviour
         // 到达提示已并入 SurfaceWonder Prefab，隐藏 HUD 内旧 Milestone
         if (_msRoot != null)
             _msRoot.gameObject.SetActive(false);
+
+        // prefab 烘焙的是 NotoSansSC：水滴数字 / 潮涌井体力数字统一改思源宋体
+        ApplyUiFont(_drops);
+        ApplyUiFont(_wellStamina);
+        EnsureGearLabel();
     }
 
     /// <summary>主 HUD 根 CanvasGroup（弹窗交叉淡入淡出用）。</summary>
@@ -307,10 +289,39 @@ public class DepthHUD : MonoBehaviour
 
     void WireInteractions()
     {
-        BindClick(_rankBtn, () => { SleepBugAudio.I?.Ui(); CleanupRankPanel.Open(); });
-        BindClick(_tideBtn, () => { SleepBugAudio.I?.Ui(); TideCurtainPanel.Open(); });
-        BindClick(_dropBtn, OnDropChipClicked);
-        BindClick(_gearBtn, () => { SleepBugAudio.I?.Ui(); SettingsPanel.Open(); });
+        BindClick(_tideBtn, () => OnHudTap(_tideIcon, () => TideCurtainPanel.Open()));
+        BindClick(_dropBtn, () => OnHudTap(_dropIconIcon, OnDropChipClicked));
+        BindClick(_gearBtn, () => OnHudTap(_gearIcon, () => SettingsPanel.Open()));
+    }
+
+    /// <summary>底栏按钮统一反馈：tap 音 + 图标放大回弹 + 原打开逻辑。</summary>
+    void OnHudTap(RectTransform icon, UnityEngine.Events.UnityAction action)
+    {
+        SleepBugAudio.I?.Tap();
+        if (icon != null) StartCoroutine(IconPunch(icon));
+        action?.Invoke();
+    }
+
+    /// <summary>图标放大回弹（中心 pivot，unscaled 时间）；每次点击重新计时，不叠加叠加态。</summary>
+    System.Collections.IEnumerator IconPunch(RectTransform icon)
+    {
+        const float Peak = 1.18f;      // 放大峰值
+        const float Up = 0.07f;        // 快速放大时长
+        const float Down = 0.18f;      // 回弹时长
+        Vector3 from = icon.localScale;
+        // 放大段
+        for (float t = 0f; t < Up; t += Time.unscaledDeltaTime)
+        {
+            icon.localScale = Vector3.LerpUnclamped(from, Vector3.one * Peak, t / Up);
+            yield return null;
+        }
+        // 回弹段
+        for (float t = 0f; t < Down; t += Time.unscaledDeltaTime)
+        {
+            icon.localScale = Vector3.LerpUnclamped(Vector3.one * Peak, Vector3.one, t / Down);
+            yield return null;
+        }
+        icon.localScale = Vector3.one;
     }
 
     static void BindClick(Button btn, UnityEngine.Events.UnityAction action)
@@ -375,14 +386,8 @@ public class DepthHUD : MonoBehaviour
     public bool IsTideWellVisible =>
         _tideBtn != null && _tideBtn.gameObject.activeSelf;
 
-    public bool IsRankVisible =>
-        _rankBtn != null && _rankBtn.gameObject.activeSelf;
-
     /// <summary>潮涌井底栏按钮（新手高亮用）。</summary>
     public Button TideWellButton => _tideBtn;
-
-    /// <summary>排行奖杯按钮（新手高亮用）。</summary>
-    public Button RankButton => _rankBtn;
 
     /// <summary>潮涌井底栏入口：未达水滴门槛前隐藏。</summary>
     public void SetTideWellVisible(bool visible)
@@ -415,13 +420,6 @@ public class DepthHUD : MonoBehaviour
         if (t != null) t.gameObject.SetActive(false);
     }
 
-    /// <summary>排行奖杯：未达上浮进度门槛前隐藏。</summary>
-    public void SetRankVisible(bool visible)
-    {
-        if (_rankBtn != null)
-            _rankBtn.gameObject.SetActive(visible);
-    }
-
     // ——————————————————— 深度数字 + 花纹分割线 ———————————————————
     void MakeDepthText(Transform parent)
     {
@@ -446,71 +444,6 @@ public class DepthHUD : MonoBehaviour
         }
     }
 
-    // ——————————————————— 右侧竖轨：奖杯 + 光感细线进度 + 圆点 + 百分比 ———————————————————
-    void MakeRiseBar(Transform parent)
-    {
-        var track = UiGlowBar.BuildTrack(parent, "RiseBar",
-            new Color(0.45f, 0.52f, 0.62f, 0.4f));
-        var rt = track.rectTransform;
-        rt.anchorMin = new Vector2(1f, 0f);
-        rt.anchorMax = new Vector2(1f, 1f);
-        rt.pivot = new Vector2(1f, 0.5f);
-        rt.offsetMin = new Vector2(-UiSlices.D(BarInsetR + BarW * 0.5f), UiSlices.D(844f - BarBottom));
-        rt.offsetMax = new Vector2(-UiSlices.D(BarInsetR - BarW * 0.5f), -UiSlices.D(BarTop));
-
-        _barFill = UiGlowBar.BuildVerticalFill(rt, "Fill");
-        var frt = _barFill.rectTransform;
-        frt.anchorMin = Vector2.zero;
-        frt.anchorMax = new Vector2(1f, 0f);
-        frt.pivot = new Vector2(0.5f, 0f);
-        frt.offsetMin = Vector2.zero;
-        frt.offsetMax = new Vector2(0f, 0f);
-
-        var knob = UiGlowBar.CreateKnob(rt, "Marker", KnobSize);
-        _barMarker = knob.rectTransform;
-        _barMarker.anchorMin = new Vector2(0.5f, 0f);
-        _barMarker.anchorMax = new Vector2(0.5f, 0f);
-        _barMarker.pivot = new Vector2(0.5f, 0.5f);
-        _barMarker.anchoredPosition = Vector2.zero;
-        knob.raycastTarget = false;
-
-        UiGlowBar.BindVertical(track.gameObject, track, _barFill, knob);
-
-        _pct = NewText(rt, "Pct", Mathf.RoundToInt(UiSlices.D(PctSize)),
-            FontStyle.Bold, TextAnchor.MiddleRight);
-        var prt = _pct.rectTransform;
-        prt.anchorMin = new Vector2(0f, 0f);
-        prt.anchorMax = new Vector2(0f, 0f);
-        prt.pivot = new Vector2(1f, 0.5f);
-        prt.sizeDelta = UiSlices.Ds(PctW, PctSize + 8f);
-        prt.anchoredPosition = new Vector2(-UiSlices.D(PctGap + KnobSize * 0.5f), 0f);
-        _pct.color = new Color(0.91f, 0.957f, 1f, 0.95f);
-
-        MakeRankButton(parent);
-    }
-
-    // ——————————————————— 右轨顶奖杯 → 排行榜 ———————————————————
-    void MakeRankButton(Transform parent)
-    {
-        var hit = MakeClearHit(parent, "RankBtn");
-        PlaceCenter(hit.rectTransform, BarInsetR, TrophyCenterY, HitSize, HitSize, fromRight: true);
-
-        if (UiSlices.Has(UiSlices.IconTrophy))
-        {
-            var icon = UiSlices.NewImage(hit.rectTransform, "Icon", UiSlices.IconTrophy, false);
-            icon.color = Color.white;
-            icon.preserveAspect = true;
-            StretchCenter(icon.rectTransform, TrophySize, TrophySize);
-        }
-
-        var btn = hit.gameObject.AddComponent<Button>();
-        btn.transition = Selectable.Transition.None;
-        btn.targetGraphic = hit;
-        _rankBtn = btn;
-        // 默认隐藏，等上浮约 5% 再揭开
-        hit.gameObject.SetActive(false);
-    }
-
     // ——————————————————— 底栏中 · 水滴 → 形态商城 ———————————————————
     void MakeDropChip(Transform parent)
     {
@@ -533,28 +466,80 @@ public class DepthHUD : MonoBehaviour
     /// <summary>水滴芯片点击 → 角色（形态 / 图鉴）。</summary>
     void OnDropChipClicked()
     {
-        SleepBugAudio.I?.Ui();
         MorphShopPanel.Open();
     }
 
     // ——————————————————— 底栏右 · 设置齿轮 ———————————————————
     void MakeGearButton(Transform parent)
     {
-        var hit = MakeClearHit(parent, "GearBtn");
-        PlaceCenter(hit.rectTransform, 390f - GearCenterX, BottomCenterY, HitSize, HitSize, fromRight: true);
+        // 与水滴 / 潮涌井同构：底边锚 hit + 图标 slot，避免两套锚定体系。
+        var hit = MakeBottomEntry(parent, "GearBtn", 390f - GearCenterX, true,
+            SideIconSize, SideIconSize, out var iconSlot);
 
         if (UiSlices.Has(UiSlices.IconGear))
         {
-            var icon = UiSlices.NewImage(hit.rectTransform, "Icon", UiSlices.IconGear, false);
+            var icon = iconSlot.gameObject.AddComponent<Image>();
+            icon.sprite = UiSlices.Get(UiSlices.IconGear);
+            icon.type = Image.Type.Simple;
             icon.color = Color.white;
             icon.preserveAspect = true;
-            StretchCenter(icon.rectTransform, SideIconSize, SideIconSize);
+            icon.raycastTarget = false;
         }
+
+        // 代码兜底路径（无 prefab / 编辑器烘焙）不经 ApplyView 时也要有文字；
+        // ApplyView 的 EnsureGearLabel 会按名字找到它并统一字体，不会重复创建。
+        MakeBottomLabel(hit.rectTransform, "GearLabel", "设置", SideIconSize);
 
         var btn = hit.gameObject.AddComponent<Button>();
         btn.transition = Selectable.Transition.None;
         btn.targetGraphic = hit;
         _gearBtn = btn;
+    }
+
+    /// <summary>设置齿轮下方「设置」标签：与底栏另两处标签同一行；prefab / 代码两条路径都由 ApplyView 调到。</summary>
+    void EnsureGearLabel()
+    {
+        // 正常路径：标签挂在 GearBtn hit 内、底边锚，与 DropCount / Stamina 完全同构。
+        // 旧实现挂在根 Canvas 且用顶部锚，安全区上移根底后两套坐标系 Y 解析不同 → 「设置」偏移。
+        if (_gearBtn != null)
+        {
+            var hit = _gearBtn.transform;
+            var existing = hit.Find("GearLabel");
+            if (existing != null)
+            {
+                var old = existing.GetComponent<Text>();
+                if (old != null)
+                {
+                    ApplyUiFont(old);
+                    old.text = "设置";
+                }
+                return;
+            }
+
+            MakeBottomLabel(hit, "GearLabel", "设置", SideIconSize);
+            return;
+        }
+
+        // 临时兜底：仅当 GearBtn 尚未绑定（异常路径）时保留旧的挂根写法，避免空引用。
+        if (_canvas == null) return;
+        var fallback = _canvas.transform.Find("GearLabel");
+        if (fallback != null)
+        {
+            var old = fallback.GetComponent<Text>();
+            if (old != null)
+            {
+                ApplyUiFont(old);
+                old.text = "设置";
+            }
+            return;
+        }
+
+        var t = NewText(_canvas.transform, "GearLabel",
+            Mathf.RoundToInt(UiSlices.D(BottomLabelSize)), FontStyle.Bold, TextAnchor.MiddleCenter);
+        PlaceCenter(t.rectTransform, 390f - GearCenterX, BottomLabelY, 96f, 22f, fromRight: true);
+        t.color = new Color(0.91f, 0.957f, 1f, 0.95f);
+        t.raycastTarget = false;
+        t.text = "设置";
     }
 
     // ——————————————————— 底栏左 · 潮涌井（四瓣 + 5/5） ———————————————————
@@ -594,25 +579,28 @@ public class DepthHUD : MonoBehaviour
         float iconForBlock = Mathf.Max(iconH, SideIconSize);
         float blockH = BottomLabelY - BottomCenterY + iconForBlock;
         float midY = (BottomCenterY + BottomLabelY) * 0.5f;
+        // 底边锚定：安全区把根底上移后整组底栏随根底留在安全区内
+        // （原顶部定位在 iPhone 安全区下会掉进 Home Indicator 区）。
+        float centerFromBottom = DesignH - midY;
         if (fromRight)
         {
             UiSlices.Anchor(hit.rectTransform,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(-UiSlices.D(designCenterX), -UiSlices.D(midY)),
+                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0.5f),
+                new Vector2(-UiSlices.D(designCenterX), UiSlices.D(centerFromBottom)),
                 UiSlices.Ds(HitSize, blockH));
         }
         else if (Mathf.Approximately(designCenterX, 195f))
         {
             UiSlices.Anchor(hit.rectTransform,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, -UiSlices.D(midY)),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, UiSlices.D(centerFromBottom)),
                 UiSlices.Ds(HitSize + 20f, blockH));
         }
         else
         {
             UiSlices.Anchor(hit.rectTransform,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0.5f, 0.5f),
-                new Vector2(UiSlices.D(designCenterX), -UiSlices.D(midY)),
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0.5f, 0.5f),
+                new Vector2(UiSlices.D(designCenterX), UiSlices.D(centerFromBottom)),
                 UiSlices.Ds(HitSize, blockH));
         }
 
@@ -760,31 +748,6 @@ public class DepthHUD : MonoBehaviour
         // 对照设计稿「90000.00M」：显示绝对深度（米）+ 两位小数 + M
         _depth.text = Mathf.Abs(drift.Depth).ToString("0.00", CultureInfo.InvariantCulture) + "M";
 
-        float p = Mathf.Clamp01(drift.Rose / DriftSystem.TotalSpan);
-        NewbieGuide.I?.OnRiseProgress(p);
-        if (_barFill != null)
-        {
-            var frt = _barFill.rectTransform;
-            float h = frt.parent.GetComponent<RectTransform>().rect.height;
-            frt.offsetMax = new Vector2(0f, h * p);
-            _barFill.enabled = p > 0.0005f;
-
-            if (_barMarker != null)
-            {
-                _barMarker.anchorMin = new Vector2(0.5f, p);
-                _barMarker.anchorMax = new Vector2(0.5f, p);
-                _barMarker.anchoredPosition = Vector2.zero;
-            }
-            if (_pct != null)
-            {
-                _pct.rectTransform.anchorMin = new Vector2(0f, p);
-                _pct.rectTransform.anchorMax = new Vector2(0f, p);
-                _pct.rectTransform.anchoredPosition =
-                    new Vector2(-UiSlices.D(PctGap + KnobSize * 0.5f), 0f);
-                _pct.text = (p * 100f).ToString("0.00", CultureInfo.InvariantCulture) + "%";
-            }
-        }
-
         if (_drops != null)
         {
             string drop = FormatDropCount(trash != null ? trash.WaterDrops : 0);
@@ -828,13 +791,27 @@ public class DepthHUD : MonoBehaviour
     }
 
     // ——————————————————— 工具 ———————————————————
+    /// <summary>把已存在的 Text 统一到思源宋体（单字重，不叠伪粗）。
+    /// 用途：prefab 里烘焙了 NotoSansSC 的文本，运行时改字体不改字号/颜色/对齐。
+    /// 字重口径与 <see cref="NewText"/> 一致：原 Bold → UiFontBold 且 fontStyle 归 Normal（不叠 Unity 伪粗）；
+    /// 其余保留原 fontStyle（通常 Normal），只换字体。</summary>
+    public static void ApplyUiFont(Text t)
+    {
+        if (t == null) return;
+        bool wantBold = t.fontStyle == FontStyle.Bold;
+        Font f = wantBold ? UiFontBold : UiFont;
+        if (f == null) f = wantBold ? UiFont : UiFontBold;
+        if (f != null) t.font = f;
+        if (wantBold) t.fontStyle = FontStyle.Normal;
+    }
+
     static Text NewText(Transform parent, string goName, int size, FontStyle style, TextAnchor align)
     {
         var go = new GameObject(goName);
         go.transform.SetParent(parent, false);
         go.AddComponent<RectTransform>();
         var t = go.AddComponent<Text>();
-        // 真字重优先：Bold → Medium 字重本体，不让 Unity 做伪粗（伪粗在 44px 大数字上很难看）
+        // 全局 UI 字体为思源宋体 SC Heavy（单字重）：粗体与常规共用同一款，不让 Unity 做伪粗
         bool wantBold = style == FontStyle.Bold;
         Font bf = UiFontBold;
         if (wantBold && bf != null)
@@ -868,7 +845,7 @@ public class DepthHUD : MonoBehaviour
     ///    更会忽略该设置、强制把字体数据内嵌进包 —— 等于分发雅黑，属侵权。
     ///
     ///    LegacyRuntime 只有拉丁字形（中文会缺），但它是 Unity 官方允许随 build 分发的。
-    ///    正常流程不会走到这里：UiFont 会优先加载打进包的 Noto Sans SC 子集。
+    ///    正常流程不会走到这里：UiFont 会优先加载打进包的思源宋体 SC Heavy（TTF，OFL 1.1）。
     /// </summary>
     static Font FallbackFont()
     {

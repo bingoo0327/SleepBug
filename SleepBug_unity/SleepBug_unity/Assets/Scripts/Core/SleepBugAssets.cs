@@ -25,7 +25,8 @@ public static class SleepBugAssets
     /// <summary>潮涌井小玩法 BGM。</summary>
     public const string AmbTide = "Audio/Amb/amb_tide";
     public const string AmbWater = "Audio/Amb/amb_water";
-    public const string AmbWind = "Audio/Amb/amb_wind";
+    /// <summary>待机呼吸循环氛围（主角色 Idle 时轻叠）。</summary>
+    public const string AmbIdleBreath = "Audio/Amb/amb_idle";
 
     // ── 音效（Resources/Audio/Sfx/）───────────────────────────────────────
     // 说明：sb_* 开头的这批素材是本工程原创 DSP 合成的（_tools/sfx_gen），
@@ -36,6 +37,8 @@ public static class SleepBugAssets
     public const string SfxDrop = "Audio/Sfx/sb_water_drop";
     /// <summary>拾取软物（垃圾 / 水滴收集）。</summary>
     public const string SfxPick = "Audio/Sfx/sb_pick_soft";
+    /// <summary>垃圾点中瞬间反馈（水晶叮）；缺失回退水滴音。</summary>
+    public const string SfxTrashChime = "Audio/Sfx/sb_trash_chime";
     /// <summary>潮涌弹球撞柱 / 分裂球生成。</summary>
     public const string SfxPeg = "Audio/Sfx/sb_peg_bubble";
     /// <summary>技能生成 / 贴柱。</summary>
@@ -51,7 +54,6 @@ public static class SleepBugAssets
     /// <summary>结算完成。</summary>
     public const string SfxComplete = "Audio/Sfx/sb_complete_soft";
 
-    public const string SfxCollect = "Audio/Sfx/sfx_collect";
     /// <summary>旧场景点击库：sfx_click_01 …（点击光圈已改用 sfx_drop）。</summary>
     public const string SfxClickPrefix = "Audio/Sfx/sfx_click_";
     public const int SfxClickCount = 5;
@@ -59,6 +61,25 @@ public static class SleepBugAssets
     public const string SfxCharge = "Audio/Sfx/sfx_charge";
     /// <summary>Up 态音效；没有专用文件时 SleepBugAudio 回退 sfx_pulse。</summary>
     public const string SfxUp = "Audio/Sfx/sfx_up";
+    /// <summary>水母反应态（Idle2/Idle3）一次性音。</summary>
+    public const string SfxReactShuimu = "Audio/Sfx/sb_react_shuimu";
+    /// <summary>小章鱼反应态一次性音。</summary>
+    public const string SfxReactZhangyu = "Audio/Sfx/sb_react_zhangyu";
+    /// <summary>螃蟹反应态一次性音。</summary>
+    public const string SfxReactPangxie = "Audio/Sfx/sb_react_pangxie";
+    /// <summary>炮弹水母反应态一次性音。</summary>
+    public const string SfxReactCannon = "Audio/Sfx/sb_react_cannon";
+    /// <summary>皇冠水母反应态一次性音。</summary>
+    public const string SfxReactCrown = "Audio/Sfx/sb_react_crown";
+    /// <summary>反应感叹号提示音（全局统一，不按角色分化）。</summary>
+    public const string SfxUiAlert = "Audio/Sfx/sb_ui_alert";
+    /// <summary>反应头顶表情随机池（Resources/UI，运行时随机抽一张）。</summary>
+    public static readonly string[] AlertSpritePool = {
+        "UI/T_AlertMark_00", "UI/T_AlertMark_01", "UI/T_AlertMark_02",
+        "UI/T_AlertMark_03", "UI/T_AlertMark_04", "UI/T_AlertMark_05",
+        "UI/T_AlertMark_06", "UI/T_AlertMark_07", "UI/T_AlertMark_08",
+        "UI/T_AlertMark_09"
+    };
 
     /// <summary>垃圾 Prefab：Resources/Environment/Trash/{PlasticBottle|Can|Bag|DriftBottle}</summary>
     public static string TrashPrefab(string kindId)
@@ -76,9 +97,9 @@ public static class SleepBugAssets
 
     /// <summary>
     /// 深度奇观剪影 PNG 目录：Resources/UI/Wonders/。
-    /// 规范：每张正方 <b>256×256</b>（透明底），贴到单位方片上不变形。
+    /// 规范：每张正方 <b>512×512</b>（透明底），贴到单位方片上不变形。
     /// </summary>
     public const string WonderSilhouetteDir = "UI/Wonders/";
-    /// <summary>深度奇观剪影资源路径（Resources.Load）。文件名 = wonderId，尺寸 256×256。</summary>
+    /// <summary>深度奇观剪影资源路径（Resources.Load）。文件名 = wonderId，尺寸 512×512。</summary>
     public static string WonderSilhouette(string wonderId) => WonderSilhouetteDir + wonderId;
 }

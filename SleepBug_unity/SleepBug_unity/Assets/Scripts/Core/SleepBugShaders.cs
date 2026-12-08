@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -74,6 +75,34 @@ public static class SleepBugShaders
     public static Material Unlit()
     {
         return Make("Materials/M_ColorUnlit", "SleepBug/ColorUnlit");
+    }
+
+    // 图鉴列表每次重建都会逐行取材质；按 key 缓存，同一 formId 只克隆一次，避免材质实例越积越多。
+    static readonly Dictionary<string, Material> CodexHoloCache = new Dictionary<string, Material>();
+
+    /// <summary>图鉴幻彩闪卡材质：按生物 Id 取 Resources/Materials/M_CodexHolo_*，同一 formId 复用同一份克隆。</summary>
+    public static Material CodexHolo(string formId)
+    {
+        string key = CodexHoloKey(formId);
+        if (CodexHoloCache.TryGetValue(key, out var cached) && cached != null)
+            return cached;
+
+        var mat = Make("Materials/M_CodexHolo_" + key, "SleepBug/CodexHoloCard");
+        if (mat != null) CodexHoloCache[key] = mat;
+        return mat;
+    }
+
+    public static string CodexHoloKey(string formId)
+    {
+        switch (formId)
+        {
+            case "CannonJelly": return "Cannonball";
+            case "CrownJelly":  return "Crown";
+            case "ShuiMu":      return "ShuiMu";
+            case "Zhangyu":     return "Zhangyu";
+            case "Pangxie":     return "Pangxie";
+            default:            return "Locked";
+        }
     }
 
     static Material Make(string resourceMat, string shaderName)

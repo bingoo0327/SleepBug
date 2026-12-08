@@ -68,7 +68,7 @@ public static class WonderSilhouetteImporter
             Debug.Log("[Wonder] 全部 " + ok + " 张源图均为 " + MaxSize + "×" + MaxSize + "。");
         else
             Debug.LogWarning("[Wonder] 非正方 " + MaxSize + "：" + string.Join(", ", bad.ToArray()) +
-                             "\n请运行 Tools/normalize_wonder_to_256.py 或按 512 画布重导。");
+                             "\n请运行 Tools/normalize_wonder_to_512.py 或按 512 画布重导。");
     }
 
     static bool ApplyOne(string assetPath)

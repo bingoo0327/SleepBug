@@ -46,7 +46,6 @@ public class DeepSeaBootstrap : MonoBehaviour
         _loading.SetProgress(0.15f, "游戏加载中…");
         SleepBugAudio.CreateAndInit();
         var save = SleepBugSave.Ensure();
-        CleanupRankBridge.Ensure();
         yield return null;
 
         _loading.SetProgress(0.3f, "游戏加载中…");
@@ -67,7 +66,9 @@ public class DeepSeaBootstrap : MonoBehaviour
 
         _loading.SetProgress(0.55f, "游戏加载中…");
         bool failed = false;
+#if SLEEPBUG_DEV
         SleepBugDebugHud debugHud = null;
+#endif
         SafeStep(ref failed, () =>
         {
             // 启动两屏强制普通水母 + Idle 随机相位
@@ -79,9 +80,11 @@ public class DeepSeaBootstrap : MonoBehaviour
             bubbles.Bind(scroll.WorldRoot, _drift, _zones);
             _hud.Build();
             _zones.ZoneChanged += OnZoneChanged;
-            // 真机预览需要高度调试面板；不依赖 SLEEPBUG_DEV（微信包宏常未生效 + High strip 会裁掉）
+#if SLEEPBUG_DEV
+            // 仅在定义 SLEEPBUG_DEV 开发宏时挂载调试面板；正式导出不注入该宏
             debugHud = gameObject.AddComponent<SleepBugDebugHud>();
             debugHud.Bind(_drift, _zones, _hud, null);
+#endif
         });
         yield return null;
         if (failed) { EnterCoverAnyway(); yield break; }
@@ -97,7 +100,9 @@ public class DeepSeaBootstrap : MonoBehaviour
             _pendingOfflineSec = save.PeekOfflineSeconds();
 
             save.Flush("boot");
+#if SLEEPBUG_DEV
             debugHud?.SetTrash(_trash);
+#endif
             input.Bind(_drift, _jelly, _trash);
         });
         yield return null;
@@ -168,9 +173,13 @@ public class DeepSeaBootstrap : MonoBehaviour
         if (_gameplayLive) yield break;
         _gameplayLive = true;
 
-        // 换回玩家装备形态（若不是普通水母）
+        // 常驻试用到期监测（场景内只挂一个）
+        if (GetComponent<MorphTrialWatcher>() == null)
+            gameObject.AddComponent<MorphTrialWatcher>();
+
+        // 换回玩家生效形态（临时试用中也按试用形态重生；否则为永久装备）
         MorphShop.EnsureLoaded();
-        if (MorphShop.Active.Id != "ShuiMu")
+        if (MorphShop.EffectiveId != "ShuiMu")
             _jelly?.RespawnEquipped();
         else
             _jelly?.PlayAmbientIdle(randomPhase: false);
@@ -180,7 +189,7 @@ public class DeepSeaBootstrap : MonoBehaviour
         if (_trash != null)
         {
             _trash.SpawningEnabled = true;
-            int want = _pendingOfflineTrash > 0 ? _pendingOfflineTrash : 2;
+            int want = _pendingOfflineTrash > 0 ? _pendingOfflineTrash : 1;
             int spawned = _trash.SpawnBatch(want);
             if (_pendingOfflineTrash > 0)
             {

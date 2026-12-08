@@ -21,6 +21,7 @@ public class TideWellPreview : MonoBehaviour
     const float BallR = 0.229f; // 0.176×1.3，球放大 30%
     const float CylR = 0.065f;
     const float CylLen = 0.28f;
+    const float WallHeightMul = 1.2f;   // 侧墙高度在基高基础上上下对称延长 20%
     const float BoardH = 7.6f;
     const float ScoreWallY = 9.2f;
     const float ScoreWallHalfH = 0.1f;
@@ -56,7 +57,7 @@ public class TideWellPreview : MonoBehaviour
     const int BallsMax = 8;
     const int VideoBonusMax = 3;
     const int MaxFlyers = 16; // 场上气泡软顶，防微信掉帧
-    const float RunLimitSeconds = 120f;
+    const float RunLimitSeconds = 60f;   // 对局限时 1 分钟 / 60 秒
     const float ClockWarnAt = 30f;
     const float ClockDangerAt = 10f;
 
@@ -209,7 +210,6 @@ public class TideWellPreview : MonoBehaviour
     float _aimDeg;
     float _riseAccel;
     int _round;
-    int _cargo;
     int _cargoBanked;
     int _score;
     int _ballsLeft;
@@ -225,7 +225,6 @@ public class TideWellPreview : MonoBehaviour
     GameObject _settleRoot;
     TideSettleHudView _settleHud;
     Text _settleScore;
-    Text _settleHint;
     GameObject _aimVideoBtn;
     GameObject _settleVideoBtn;
     Button _settleDoubleBtn;
@@ -350,7 +349,6 @@ public class TideWellPreview : MonoBehaviour
         _settleRoot = null;
         _settleHud = null;
         _settleScore = null;
-        _settleHint = null;
         _aimVideoBtn = null;
         _settleVideoBtn = null;
         _settleDoubleBtn = null;
@@ -492,33 +490,6 @@ public class TideWellPreview : MonoBehaviour
         }
     }
 
-    void EnsureFlyerCargoLabel(Flyer f)
-    {
-        // Point2：不再为飞行球创建数字标签。
-        return;
-        // if (f == null || _canvasRt == null) return;
-        if (f.CargoLabel != null)
-        {
-            f.CargoLabel.gameObject.SetActive(true);
-            return;
-        }
-        if (f.IsPrimary && _cargoLabel != null)
-        {
-            f.CargoLabel = _cargoLabel;
-            _cargoLabel.gameObject.SetActive(true);
-            return;
-        }
-        var t = MakeHudText(_canvasRt, "CargoSplit", "0", 28);
-        t.alignment = TextAnchor.MiddleCenter;
-        t.fontStyle = FontStyle.Bold;
-        t.color = new Color(1f, 1f, 1f, 0.98f);
-        t.raycastTarget = false;
-        var rt = t.rectTransform;
-        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(48f, 48f);
-        f.CargoLabel = t;
-    }
-
     void UpdatePegLabels()
     {
         if (_pegs == null || Camera.main == null || _canvasRt == null) return;
@@ -573,8 +544,8 @@ public class TideWellPreview : MonoBehaviour
             TintJellyBallMat(_gel, new Color(0.55f, 0.85f, 1f, 1f), new Color(0.35f, 0.75f, 1f, 1f));
 
         _goldMat = null; // 下次 GoldMat() 按 Gel 重建金色实例
-        _wallMat = MakeColorMat(new Color(0.75f, 0.88f, 0.95f, 1f));
         _cylMat = MakeColorMat(new Color(0.92f, 0.97f, 1f, 1f));
+        _wallMat = _cylMat;   // 侧墙与普通白点同色，后续改白钉色墙自动跟随
         _cylMatSplit = MakeColorMat(new Color(0.35f, 0.92f, 0.78f, 1f));   // 青绿=分裂
         _cylMatDrop = MakeColorMat(new Color(1f, 0.78f, 0.28f, 1f));       // 琥珀=水滴
         _cylMatExplosion = MakeColorMat(new Color(0.72f, 0.45f, 0.95f, 1f));    // 紫=爆炸
@@ -882,6 +853,11 @@ public class TideWellPreview : MonoBehaviour
         var markers = inst.GetComponentsInChildren<TidePegMarker>(true);
         if (markers == null || markers.Length == 0) { DestroyImmediate(inst); return false; }
 
+        // 侧墙：对齐普通白点材质，并按新墙高上下对称延长（x/z 保持 Prefab 原值）
+        float wallH = (ScoreWallY + 0.5f) * WallHeightMul;
+        ApplyPrefabWall(inst.transform.Find("WallL"), wallH);
+        ApplyPrefabWall(inst.transform.Find("WallR"), wallH);
+
         var list = new List<Peg>();
         for (int k = 0; k < markers.Length; k++)
         {
@@ -922,6 +898,17 @@ public class TideWellPreview : MonoBehaviour
         return true;
     }
 
+    // Prefab 路径的侧墙：覆盖为白钉同材质，并按新墙高上下对称延长（x/z 保持 Prefab 原值）
+    void ApplyPrefabWall(Transform wall, float wallH)
+    {
+        if (wall == null) return;
+        var mr = wall.GetComponent<MeshRenderer>();
+        if (mr != null) mr.sharedMaterial = _cylMat;
+        var p = wall.localPosition;
+        wall.localPosition = new Vector3(p.x, wallH * 0.5f, 0f);
+        wall.localScale = new Vector3(0.22f, wallH, 0.55f);
+    }
+
     // 回退：程序化生成半透明背板 + 围墙（与旧 BuildWorld 内联逻辑一致）
     void BuildBackdropAndWalls()
     {
@@ -931,7 +918,7 @@ public class TideWellPreview : MonoBehaviour
         board.transform.localPosition = new Vector3(0f, BoardH * 0.5f, 0.55f);
         board.transform.localScale = new Vector3(_boardW + 0.6f, ScoreWallY + 0.8f, 1f);
 
-        float wallH = ScoreWallY + 0.5f;
+        float wallH = (ScoreWallY + 0.5f) * WallHeightMul;   // 9.7 × 1.2 = 11.64
         float wallX = _boardW * 0.5f + 0.1f;
         MakeWall("WallL", new Vector3(-wallX, wallH * 0.5f, 0f), new Vector3(0.22f, wallH, 0.55f), visible: true);
         MakeWall("WallR", new Vector3(wallX, wallH * 0.5f, 0f), new Vector3(0.22f, wallH, 0.55f), visible: true);
@@ -1692,10 +1679,13 @@ public class TideWellPreview : MonoBehaviour
         canvas.sortingOrder = 20;
         var scaler = canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1080f, 1920f);
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.referenceResolution = UiSlices.RefRes;
+        scaler.matchWidthOrHeight = 1f;   // 高度优先：纵向按屏高缩放，iPad 竖屏不裁上下
         canvasGo.AddComponent<GraphicRaycaster>();
+        canvasGo.AddComponent<UiSafeArea>();
         _canvasRt = canvasGo.GetComponent<RectTransform>();
+        // 根归一化为整屏（根 Canvas 无父矩形，走单点锚 + 尺寸/中心写法）。
+        UiSafeArea.StretchFull(_canvasRt);
 
         _dropSprite = UiSlices.Get(UiSlices.DropDot);
         _bubbleSprite = UiSlices.Get(UiSlices.BubbleDot);
@@ -1778,8 +1768,8 @@ public class TideWellPreview : MonoBehaviour
         {
             back.anchorMin = back.anchorMax = new Vector2(1f, 0f);
             back.pivot = new Vector2(1f, 0f);
-            back.anchoredPosition = new Vector2(-28f, 72f);
-            back.sizeDelta = new Vector2(360f, 120f);
+            back.anchoredPosition = new Vector2(-14f, 36f);   // 2026-12-07 更贴右下角安全区
+            back.sizeDelta = new Vector2(280f, 120f);
 
             // 去掉箭头图标（旧 Prefab 里可能残留 Icon 子节点，运行时隐藏）
             var backIcon = back.Find("Icon");
@@ -1823,7 +1813,7 @@ public class TideWellPreview : MonoBehaviour
         if (scoreRow != null)
         {
             scoreRow.anchorMin = scoreRow.anchorMax = scoreRow.pivot = new Vector2(0.5f, 1f);
-            scoreRow.anchoredPosition = new Vector2(0f, -132f);   // 中上
+            scoreRow.anchoredPosition = new Vector2(0f, -20f);   // 中上（2026-12-07 再上移 60，贴近顶边；Canvas 已裁在安全区内）
             scoreRow.sizeDelta = new Vector2(420f, 210f);
 
             var dropRow = scoreRow.Find("DropRow") as RectTransform;
@@ -1863,7 +1853,7 @@ public class TideWellPreview : MonoBehaviour
         if (ballsBar != null)
         {
             ballsBar.anchorMin = ballsBar.anchorMax = ballsBar.pivot = new Vector2(0.5f, 0f);
-            ballsBar.anchoredPosition = new Vector2(0f, 150f);    // 中间靠下，气泡下方
+            ballsBar.anchoredPosition = new Vector2(0f, 72f);     // 中间靠下（2026-12-07 与倒计时一起再下移 60）
             var bIcon = ballsBar.Find("Icon");
             if (bIcon != null) bIcon.gameObject.SetActive(false);
             var bn = ballsBar.Find("BallsNum") as RectTransform;
@@ -1964,6 +1954,7 @@ public class TideWellPreview : MonoBehaviour
         _placing = false;
         _pendingSkill = PegSkill.None;
         SetAimDashesVisible(false);
+        SetPlayHudVisible(false);   // 三选一期间整棵局内 HUD 让位（退出/球数/倒计时/水滴）
         if (_aimVideoBtn != null) _aimVideoBtn.SetActive(false);
         RefreshPickDescs();
         _pickRoot.SetActive(true);
@@ -1974,6 +1965,10 @@ public class TideWellPreview : MonoBehaviour
     {
         if (_pickRoot != null) _pickRoot.SetActive(false);
         _picking = false;
+        // 恢复局内 HUD：退出确认/结算仍打开时保持隐藏，避免把它们的显隐逻辑顶掉。
+        bool settleOpen = _settleRoot != null && _settleRoot.activeSelf;
+        if (!_exitPaused && !settleOpen)
+            SetPlayHudVisible(true);
     }
 
     void OnPickSkill(PegSkill skill)
@@ -2151,7 +2146,6 @@ public class TideWellPreview : MonoBehaviour
         _settleRoot = null;
         _settleVideoBtn = null;
         _settleDoubleBtn = null;
-        _settleHint = null;
 
         var prefab = Resources.Load<GameObject>(TideSettleHudView.PrefabResource);
         if (prefab != null)
@@ -2232,27 +2226,28 @@ public class TideWellPreview : MonoBehaviour
         var dT = root.Find("Double/T")?.GetComponent<Text>();
         if (dT != null) dT.fontSize = 52;
 
-        // 两道下划线同口径：宽度 = 各自文字 preferredWidth，高度 D(22) / 偏移 D(3) 一致
+        // 两道下划线等宽：统一取双倍文字 preferredWidth，高度 D(22) / 偏移 D(3) 一致
         Canvas.ForceUpdateCanvases();
         var confirmText = hud.confirmLabel != null ? hud.confirmLabel : cT;
+        var doubleText = hud.doubleLabel != null ? hud.doubleLabel : dT;
+        float sharedW = doubleText != null ? doubleText.preferredWidth : 0f;
         if (confirmText != null)
         {
             var line = confirmText.transform.Find("Underline") as RectTransform;
             if (line != null)
             {
-                if (confirmText.preferredWidth > 1f)
-                    line.sizeDelta = new Vector2(confirmText.preferredWidth, UiSlices.D(22f));
+                if (sharedW > 1f)
+                    line.sizeDelta = new Vector2(sharedW, UiSlices.D(22f));
                 line.anchoredPosition = new Vector2(0f, -UiSlices.D(3f));
             }
         }
-        var doubleText = hud.doubleLabel != null ? hud.doubleLabel : dT;
         if (doubleText != null)
         {
             var line = doubleText.transform.Find("Underline") as RectTransform;
             if (line != null)
             {
-                if (doubleText.preferredWidth > 1f)
-                    line.sizeDelta = new Vector2(doubleText.preferredWidth, UiSlices.D(22f));
+                if (sharedW > 1f)
+                    line.sizeDelta = new Vector2(sharedW, UiSlices.D(22f));
                 line.anchoredPosition = new Vector2(0f, -UiSlices.D(3f));
             }
         }
@@ -2273,10 +2268,13 @@ public class TideWellPreview : MonoBehaviour
         PlaceSettleTitleOrn(root.Find("OrnR") as RectTransform, 170f, true);
     }
 
-    /// <summary>运行时补结算 Double 按钮的广告图标（旧 Prefab 没有该节点也能用）。</summary>
+    /// <summary>运行时补结算 Double 按钮的文字对齐与下划线（旧 Prefab 也能用）。</summary>
     void EnsureSettleAdIcon(TideSettleHudView hud)
     {
-        if (hud == null || hud.doubleButton == null) return;
+        if (hud == null) return;
+        // 结算页不再显示广告小电视图标；字段恒为 null
+        hud.adIcon = null;
+        if (hud.doubleButton == null) return;
         var btnRt = hud.doubleButton.transform as RectTransform;
         if (btnRt == null) return;
 
@@ -2309,35 +2307,13 @@ public class TideWellPreview : MonoBehaviour
                 bottom = confirmRt.offsetMin.y;
                 top = confirmRt.offsetMax.y;
             }
-            label.rectTransform.offsetMin = new Vector2(10f, bottom);
-            label.rectTransform.offsetMax = new Vector2(-76f, top);   // 右侧只留图标 ~50 + 内边距 16 + 间隙
+            label.rectTransform.offsetMin = new Vector2(0f, bottom);
+            label.rectTransform.offsetMax = new Vector2(0f, top);
             Canvas.ForceUpdateCanvases();
             var underline = label.rectTransform.Find("Underline") as RectTransform;
             if (underline != null && label.preferredWidth > 1f)
                 underline.sizeDelta = new Vector2(label.preferredWidth, underline.sizeDelta.y);
         }
-
-        var existing = btnRt.Find("AdIcon");
-        Image icon;
-        if (existing != null)
-        {
-            icon = existing.GetComponent<Image>();
-            if (icon == null) return;
-        }
-        else
-        {
-            icon = UiSlices.NewImage(btnRt, "AdIcon", UiSlices.IconAd, false);
-            icon.color = Color.white;
-            icon.preserveAspect = true;
-            icon.raycastTarget = false;
-        }
-        var irt = icon.rectTransform;
-        irt.anchorMin = irt.anchorMax = new Vector2(1f, 0.5f);
-        irt.pivot = new Vector2(1f, 0.5f);
-        irt.anchoredPosition = new Vector2(-16f, 0f);
-        // 结算 HUD Canvas 参考 1080×1920（scale=1）；50 单位 = 与门帘图标相同的 50px 显示尺寸
-        irt.sizeDelta = new Vector2(50f, 50f);
-        hud.adIcon = icon;
     }
 
     /// <summary>
@@ -2464,6 +2440,7 @@ public class TideWellPreview : MonoBehaviour
         dimImg.sprite = UiSlices.White();
         dimImg.color = UiSlices.ModalDim;
         dimImg.raycastTarget = true;
+        UiSafeArea.StretchToScreen(drt);
         var dimBtn = dim.AddComponent<Button>();
         dimBtn.transition = Selectable.Transition.None;
         dimBtn.targetGraphic = dimImg;
@@ -2536,7 +2513,7 @@ public class TideWellPreview : MonoBehaviour
         if (_leaving || _exitPaused) return;
         // 结算/三选一期间用各自按钮离场，不弹「中途退出」
         if (_settleRoot != null && _settleRoot.activeSelf) return;
-        if (_picking || _placing) return;
+        if (_picking) return;   // 摆放模式允许点退出，选中技能后入口仍可用
         EnsureAudio()?.Ui();
         SetExitPaused(true);
     }
@@ -2937,7 +2914,6 @@ public class TideWellPreview : MonoBehaviour
             Cargo = 0,
             CargoLabel = null
         };
-        EnsureFlyerCargoLabel(flyer);
         _flyers.Clear();
         _flyers.Add(flyer);
         _flying = true;
@@ -3177,7 +3153,6 @@ public class TideWellPreview : MonoBehaviour
             Golden = _pendingSplitGolden,
             DropPerHit = _pendingSplitGolden ? DropLevel() : 0
         };
-        EnsureFlyerCargoLabel(flyer);
         if (flyer.Golden) RecolorFlyerGold(flyer);
         _flyers.Add(flyer);
         EnsureAudio()?.PlaySfx(SleepBugAssets.SfxPeg, 0.34f, 1.2f);
@@ -3386,7 +3361,6 @@ public class TideWellPreview : MonoBehaviour
         _shotsUsed = 0;
         _videoBonusUsed = 0;
         _score = 0;
-        _cargo = 0;
         _cargoBanked = 0;
         _round = 0;
         for (int i = 0; i < _trashKindCount.Length; i++) _trashKindCount[i] = 0;
@@ -3497,7 +3471,7 @@ public class TideWellPreview : MonoBehaviour
         SettleLeave();
     }
 
-    /// <summary>看广告双倍：发放后播分数翻转动画；动画结束前锁「确定」，不立刻离场。</summary>
+    /// <summary>看广告双倍：看完才发放并播翻转；未看完恢复按钮、不发放、不翻转。</summary>
     void OnSettleDouble()
     {
         if (_leaving || _settleDoubled || _adPlaying || _settleBaseScore <= 0) return;
@@ -3505,22 +3479,35 @@ public class TideWellPreview : MonoBehaviour
         EnsureAudio()?.Ui();
         if (_settleDoubleBtn != null) _settleDoubleBtn.interactable = false;
         if (_settleHud != null && _settleHud.confirmButton != null)
-            _settleHud.confirmButton.interactable = false;   // 翻转动画期间锁「确定」
+            _settleHud.confirmButton.interactable = false;   // 广告 / 翻转期间锁「确定」
 
-        // TODO: 接激励视频；当前 stub 直接发放
-        Debug.Log("[TideSettle] 播放激励视频（stub）：本局双倍");
-        GrantSettleBonus(_settleBaseScore);
-
-        _settleDoubled = true;
-        _score = _settleBaseScore * 2;
-        if (_settleHud != null && _settleHud.doubleLabel != null)
+        SleepBugAd.ShowRewarded("tide-double", ok =>
         {
-            _settleHud.doubleLabel.text = "已双倍";
-            // 这一档已用过：按钮文字转次级灰
-            _settleHud.doubleLabel.color = new Color(0.62f, 0.68f, 0.72f, 0.85f);
-        }
-        RefreshSideHud();
-        _flipCo = StartCoroutine(CoFlipSettleScore(_settleBaseScore, _score, 0.55f));
+            if (!ok)
+            {
+                _adPlaying = false;
+                if (_settleDoubleBtn != null)
+                    _settleDoubleBtn.interactable = !_settleDoubled && _settleBaseScore > 0;
+                if (_settleHud != null && _settleHud.confirmButton != null)
+                    _settleHud.confirmButton.interactable = true;
+                Debug.Log("[TideSettle] 广告未看完，取消双倍");
+                return;
+            }
+
+            if (_leaving || _settleDoubled) return;
+
+            GrantSettleBonus(_settleBaseScore);
+            _settleDoubled = true;
+            _score = _settleBaseScore * 2;
+            if (_settleHud != null && _settleHud.doubleLabel != null)
+            {
+                _settleHud.doubleLabel.text = "已双倍";
+                // 这一档已用过：按钮文字转次级灰
+                _settleHud.doubleLabel.color = new Color(0.62f, 0.68f, 0.72f, 0.85f);
+            }
+            RefreshSideHud();
+            _flipCo = StartCoroutine(CoFlipSettleScore(_settleBaseScore, _score, 0.55f));
+        });
     }
 
     System.Collections.IEnumerator CoFlipSettleScore(int from, int to, float dur)
@@ -3967,6 +3954,7 @@ public class TideWellPreview : MonoBehaviour
             return;
 
         var t = MakeHudText(parentRt, "HitFloat", "+" + gain, 72); // 原 48，放大 50%
+        t.fontStyle = FontStyle.Bold; // 覆盖 MakeHudText 的 Normal，飘字统一加粗
         t.alignment = TextAnchor.MiddleCenter;
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         t.verticalOverflow = VerticalWrapMode.Overflow;
@@ -3977,7 +3965,11 @@ public class TideWellPreview : MonoBehaviour
         rt.anchoredPosition = local;
         rt.SetAsLastSibling();
 
-        // Outline 在部分动态字体上会造出空 mesh；改用 Shadow（与 PegLabel 同属 Graphic 特效但更稳）
+        // 四周黑描边（Outline）+ 黑色投影兜底（Shadow）：深色海底背景上保证可读性
+        var ol = t.gameObject.AddComponent<Outline>();
+        ol.effectColor = new Color(0f, 0f, 0f, 0.92f);
+        ol.effectDistance = UiSlices.Ds(2f, -2f);
+
         var sh = t.gameObject.AddComponent<Shadow>();
         sh.effectColor = new Color(0f, 0f, 0f, 0.92f);
         sh.effectDistance = new Vector2(2f, -2f);
@@ -4058,35 +4050,59 @@ public class TideWellPreview : MonoBehaviour
     }
     readonly List<CornerItem> _cornerItems = new List<CornerItem>(9);
     readonly List<PosTween> _tweens = new List<PosTween>(16);
+    readonly Material[] _cornerGlowMats = new Material[3];   // 收集角光点：按垃圾种类缓存的发光果冻材质
 
     // 收集角槽位（板局部坐标）：左上 · 每种垃圾一行 · 同类横向排 TrashPerSkill 格（3×3）
     Vector3 CornerSlotLocal(TrashKind kind, int slot)
     {
         // marginX 略偏右，避免刘海/屏边裁切；同类沿 X 横排，不同类分 Y 行
-        const float marginX = 0.72f, topPad = 0.42f, rowGap = 0.48f, colGap = 0.52f;
+        // 2026-12-07：topPad 0.25→0，整组光点上移到得分墙线，仍保留球半径余量不裁切
+        const float marginX = 0.42f, topPad = 0f, rowGap = 0.45f, colGap = 0.38f;
         float x = -_boardW * 0.5f + marginX + slot * colGap;
         float y = ScoreWallY - topPad - (int)kind * rowGap;
         return new Vector3(x, y, -0.05f);
     }
 
-    /// <summary>收集时套上对应技能 Prefab 材质（与挂点 SkillDrop/Split/Bomb 同源）。</summary>
-    void ApplyCornerTrashSkillMat(Transform t, TrashKind kind)
+    /// <summary>收集角光点颜色：与 SkillTint()/技能柱颜色严格对齐。</summary>
+    static Color CornerTint(TrashKind kind)
     {
-        if (t == null) return;
-        var src = GetSkillPrefabMats(TrashKindToSkill(kind));
-        if (src == null || src.Length == 0) return;
-        var mrs = t.GetComponentsInChildren<Renderer>();
-        for (int i = 0; i < mrs.Length; i++)
+        switch (kind)
         {
-            var mats = mrs[i].sharedMaterials;
-            int n = (mats != null && mats.Length > 0) ? mats.Length : 1;
-            var filled = new Material[n];
-            for (int s = 0; s < n; s++) filled[s] = src[s % src.Length];
-            mrs[i].sharedMaterials = filled;
+            case TrashKind.Split: return new Color(0.35f, 0.92f, 0.78f, 1f);   // 青绿=分裂
+            case TrashKind.Drop:  return new Color(1f, 0.78f, 0.28f, 1f);      // 琥珀=水滴
+            default:              return new Color(0.72f, 0.45f, 0.95f, 1f);    // 紫=爆炸
         }
     }
 
-    /// <summary>收集的垃圾本体飞到左上收集角对应行槽位停留。</summary>
+    /// <summary>
+    /// 收集角光点材质：M_JellyGel 果冻着色器 + 技能色染色，并加强自发光 / 菲涅尔，呈带光效的果冻圆球。
+    /// 每种垃圾只克隆一次并缓存，形状随补间缩放自然呼吸；缺材质时回退纯色。
+    /// </summary>
+    Material CornerGlowMat(TrashKind kind)
+    {
+        int k = (int)kind;
+        if (k < 0 || k >= _cornerGlowMats.Length) return MakeColorMat(CornerTint(kind));
+        if (_cornerGlowMats[k] != null) return _cornerGlowMats[k];
+
+        var c = CornerTint(kind);
+        var m = SleepBugShaders.JellyGel();
+        if (m == null) return MakeColorMat(c);
+
+        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.Lerp(c, Color.white, 0.2f));
+        if (m.HasProperty("_MidColor")) m.SetColor("_MidColor", c);
+        if (m.HasProperty("_TopColor")) m.SetColor("_TopColor", Color.Lerp(c, Color.white, 0.55f));
+        if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", c);
+        if (m.HasProperty("_BaseIntensity")) m.SetFloat("_BaseIntensity", 2.4f);
+        if (m.HasProperty("_FresnelColor")) m.SetColor("_FresnelColor", Color.Lerp(c, Color.white, 0.35f));
+        if (m.HasProperty("_FresnelIntensity")) m.SetFloat("_FresnelIntensity", 3.2f);
+        if (m.HasProperty("_RimTint")) m.SetColor("_RimTint", Color.Lerp(c, Color.white, 0.2f));
+        if (m.HasProperty("_Alpha")) m.SetFloat("_Alpha", 0.9f);
+        m.renderQueue = 3000;
+        _cornerGlowMats[k] = m;
+        return m;
+    }
+
+    /// <summary>收集的垃圾在起始位置替换为技能色圆球光点，飞到左上收集角对应行槽位停留。</summary>
     void CollectToCorner(Transform t, TrashKind kind)
     {
         if (t == null || _root == null) { if (t != null) Destroy(t.gameObject); return; }
@@ -4095,15 +4111,22 @@ public class TideWellPreview : MonoBehaviour
         int slot = Mathf.Clamp(_trashKindCount[k], 0, TrashPerSkill - 1);
         _trashKindCount[k]++;
 
-        ApplyCornerTrashSkillMat(t, kind);
-
-        t.name = "Corner_" + kind + "_" + slot;
-        var item = new CornerItem { T = t, Kind = kind, Flying = true };
-        _cornerItems.Add(item);
+        // 原垃圾模型不入收集角：起始位置直接换成技能色圆球光点，本体立即销毁
         var from = t.localPosition;
+        var glow = SleepBugPrims.Mesh("CornerGlow_" + kind + "_" + slot,
+            SleepBugPrims.SphereMesh(), CornerGlowMat(kind));
+        glow.transform.SetParent(_root, false);
+        var s0 = Vector3.one * 0.22f;   // 光点直径（槽位间距 colGap=0.52，不重叠）
+        var s1 = Vector3.one * 0.18f;   // 停靠时略缩小一档，角上更精致
+        glow.transform.localPosition = from;
+        glow.transform.localScale = s0;
+        if (Application.isPlaying) Destroy(t.gameObject);
+        else DestroyImmediate(t.gameObject);
+
+        var item = new CornerItem { T = glow.transform, Kind = kind, Flying = true };
+        _cornerItems.Add(item);
         var to = CornerSlotLocal(kind, slot);
-        var s1 = t.localScale * 0.8f;   // 停靠时略缩小一档，角上更精致
-        Animate(t, from, to, 0.45f, 0.5f, t.localScale, s1, () =>
+        Animate(glow.transform, from, to, 0.45f, 0.5f, s0, s1, () =>
         {
             item.Flying = false;
             OnCornerTrashLanded(kind);

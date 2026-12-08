@@ -7,9 +7,8 @@ using UnityEngine.UI;
 /// ① 首次进主玩法 → 成就解锁风「点屏幕上浮」；
 /// ② 首次收集垃圾 → 事件图鉴解锁弹窗；
 /// ③ 首次点荧光小虾 → 事件图鉴解锁弹窗；
-/// ④ 生涯水滴达到 10 → 底栏出现潮涌井 + 解锁弹窗；
-/// ⑤ 上浮进度约 5% → 右侧奖杯出现 + 解锁弹窗；
-/// ⑥ 首次打开潮涌井 → 「开始游戏」高亮 + 指尖光标。
+/// ④ 生涯水滴达到 200 → 底栏出现潮涌井 + 解锁弹窗；
+/// ⑤ 首次打开潮涌井 → 「开始游戏」高亮。
 /// </summary>
 public class NewbieGuide : MonoBehaviour
 {
@@ -20,13 +19,9 @@ public class NewbieGuide : MonoBehaviour
 
     Coroutine _enter;
     Coroutine _revealTide;
-    Coroutine _revealRank;
     Coroutine _pulseTide;
-    Coroutine _pulseRank;
     Coroutine _pulsePlay;
-    GameObject _playCursor;
     bool _tidePulseThisSession;
-    bool _rankPulseThisSession;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ResetStatics()
@@ -61,7 +56,6 @@ public class NewbieGuide : MonoBehaviour
 
     void OnDestroy()
     {
-        ClearPlayCursor();
         if (I == this) I = null;
     }
 
@@ -121,7 +115,7 @@ public class NewbieGuide : MonoBehaviour
             SurfaceWonder.I.PlayEntry(SurfaceWonderCatalog.ForCodexUnlock(title, desc));
     }
 
-    /// <summary>水滴变化：达 10 滴才揭开潮涌井并弹解锁窗。</summary>
+    /// <summary>水滴变化：达 200 滴才揭开潮涌井并弹解锁窗。</summary>
     public void OnDropletsChanged(int dropsNow)
     {
         int gained = SleepBugSave.I != null ? SleepBugSave.I.CleanupTotal : 0;
@@ -134,20 +128,6 @@ public class NewbieGuide : MonoBehaviour
 
         if (_revealTide != null) StopCoroutine(_revealTide);
         _revealTide = StartCoroutine(RevealTideWellRoutine());
-    }
-
-    /// <summary>上浮进度变化：约 5% 揭开排行奖杯并弹解锁窗。</summary>
-    public void OnRiseProgress(float progress01)
-    {
-        if (progress01 < SleepBugSave.RankUnlockProgress - 0.0001f) return;
-
-        var hud = Object.FindObjectOfType<DepthHUD>();
-        if (hud == null) return;
-        if (hud.IsRankVisible && SleepBugSave.I != null && SleepBugSave.I.IsRankUnlockToastDone)
-            return;
-
-        if (_revealRank != null) StopCoroutine(_revealRank);
-        _revealRank = StartCoroutine(RevealRankRoutine());
     }
 
     public void OnTidePanelShown(TideWellContentView content)
@@ -167,7 +147,6 @@ public class NewbieGuide : MonoBehaviour
             StopCoroutine(_pulsePlay);
             _pulsePlay = null;
         }
-        ClearPlayCursor();
     }
 
     public void ApplyHudGates()
@@ -175,7 +154,7 @@ public class NewbieGuide : MonoBehaviour
         var hud = Object.FindObjectOfType<DepthHUD>();
         if (hud == null) return;
 
-        // 潮涌井：生涯获得水滴 ≥ 10 才显示（与 HUD 水滴余额可不一致；消费不收回）
+        // 潮涌井：生涯获得水滴 ≥ 200 才显示（与 HUD 水滴余额可不一致；消费不收回）
         int gained = SleepBugSave.I != null ? SleepBugSave.I.CleanupTotal : 0;
         var trash = Object.FindObjectOfType<TrashSpawner>();
         int bal = trash != null ? trash.WaterDrops
@@ -185,15 +164,6 @@ public class NewbieGuide : MonoBehaviour
                         || gained >= SleepBugSave.TideUnlockDrops
                         || bal >= SleepBugSave.TideUnlockDrops;
         hud.SetTideWellVisible(showTide);
-
-        float p = 0f;
-        var drift = DriftSystem.Instance;
-        if (drift != null) p = drift.Rose / DriftSystem.TotalSpan;
-        else if (SleepBugSave.I != null && SleepBugSave.I.Data != null)
-            p = SleepBugSave.I.Data.totalRisenM / DriftSystem.TotalSpan;
-        bool rankUnlocked = SleepBugSave.I != null && SleepBugSave.I.IsRankUnlockToastDone;
-        bool showRank = rankUnlocked || p >= SleepBugSave.RankUnlockProgress - 0.0001f;
-        hud.SetRankVisible(showRank);
     }
 
     IEnumerator EnterFloatTipRoutine(bool markDone)
@@ -261,45 +231,6 @@ public class NewbieGuide : MonoBehaviour
         Debug.Log("[NewbieGuide] 揭开潮涌井");
     }
 
-    IEnumerator RevealRankRoutine()
-    {
-        while (SurfaceWonder.IsBusy)
-            yield return null;
-
-        var hud = Object.FindObjectOfType<DepthHUD>();
-        if (hud == null)
-        {
-            _revealRank = null;
-            yield break;
-        }
-
-        bool first = SleepBugSave.I == null || !SleepBugSave.I.IsRankUnlockToastDone;
-        if (!hud.IsRankVisible)
-            hud.SetRankVisible(true);
-
-        if (first)
-        {
-            SleepBugSave.I?.MarkRankUnlockToastDone();
-            if (SurfaceWonder.I != null)
-            {
-                SurfaceWonder.I.PlayEntry(SurfaceWonderCatalog.ForCodexUnlock(
-                    "清理榜开启",
-                    "右侧奖杯亮起来了。\n点开看看好友们为海洋清理了多少。"));
-                while (SurfaceWonder.IsBusy)
-                    yield return null;
-            }
-            if (!_rankPulseThisSession)
-            {
-                _rankPulseThisSession = true;
-                if (_pulseRank != null) StopCoroutine(_pulseRank);
-                _pulseRank = StartCoroutine(PulseHudButton(hud.RankButton));
-            }
-        }
-
-        _revealRank = null;
-        Debug.Log("[NewbieGuide] 揭开排行奖杯");
-    }
-
     IEnumerator PulseHudButton(Button btn)
     {
         if (btn == null) yield break;
@@ -337,8 +268,6 @@ public class NewbieGuide : MonoBehaviour
         outline.effectDistance = new Vector2(3f, -3f);
         outline.enabled = true;
 
-        EnsurePlayCursor(rt);
-
         Vector3 baseScale = rt.localScale;
         float t = 0f;
         while (t < 12f && play != null
@@ -347,51 +276,10 @@ public class NewbieGuide : MonoBehaviour
             t += Time.unscaledDeltaTime;
             float w = 1f + 0.06f * Mathf.Sin(t * 5f);
             rt.localScale = baseScale * w;
-            if (_playCursor != null)
-            {
-                float bob = Mathf.Sin(t * 6f) * UiSlices.D(6f);
-                var crt = _playCursor.transform as RectTransform;
-                if (crt != null)
-                    crt.anchoredPosition = new Vector2(UiSlices.D(18f), -UiSlices.D(8f) + bob);
-            }
             yield return null;
         }
         if (rt != null) rt.localScale = baseScale;
         if (outline != null) outline.enabled = false;
-        ClearPlayCursor();
         _pulsePlay = null;
-    }
-
-    void EnsurePlayCursor(RectTransform playRt)
-    {
-        ClearPlayCursor();
-        if (playRt == null) return;
-
-        var go = new GameObject("GuideCursor");
-        go.transform.SetParent(playRt, false);
-        var rt = go.AddComponent<RectTransform>();
-        rt.anchorMin = new Vector2(1f, 0.5f);
-        rt.anchorMax = new Vector2(1f, 0.5f);
-        rt.pivot = new Vector2(0f, 0.5f);
-        rt.sizeDelta = UiSlices.Ds(36f, 36f);
-        rt.anchoredPosition = new Vector2(UiSlices.D(18f), -UiSlices.D(8f));
-
-        var img = go.AddComponent<Image>();
-        img.sprite = UiSlices.White();
-        img.color = new Color(0.75f, 0.95f, 1f, 0.95f);
-        img.raycastTarget = false;
-        rt.localEulerAngles = new Vector3(0f, 0f, 45f);
-        rt.localScale = new Vector3(0.55f, 0.55f, 1f);
-
-        _playCursor = go;
-    }
-
-    void ClearPlayCursor()
-    {
-        if (_playCursor != null)
-        {
-            Destroy(_playCursor);
-            _playCursor = null;
-        }
     }
 }

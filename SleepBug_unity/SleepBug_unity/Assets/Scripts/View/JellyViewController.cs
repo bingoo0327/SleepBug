@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class JellyViewController : MonoBehaviour
@@ -17,7 +18,7 @@ public class JellyViewController : MonoBehaviour
     public GameObject jellyPrefab;
     public AnimationClip swimClip;
     /// <summary>水母在视口中的纵向位置（0=底，1=顶）。略大于 0.5 则偏上。</summary>
-    public float screenY = 0.52f;
+    public float screenY = 0.55f;
     /// <summary>根节点额外起伏；Idle 动画本身已有起伏，保持很小以免叠成「跳动」。</summary>
     public float breathAmp = 0.06f;
     public float camDistance = 6f;
@@ -26,8 +27,40 @@ public class JellyViewController : MonoBehaviour
     public float camPitch = -1f;
     /// <summary>相对相机的偏航（度）。模型正脸为 90（侧轴朝向相机）。</summary>
     public float yawDegrees = 90f;
+    /// <summary>竖直跟随平滑时间（秒）。</summary>
+    public float camFollowSmooth = 0.30f;
+    /// <summary>追赶最大速度（米/秒）。</summary>
+    public float camFollowMaxSpeed = 40f;
+    /// <summary>目标突变超过这个距离直接吸附（传送/换深度/重生）。</summary>
+    public float camSnapDistance = 20f;
+    /// <summary>短按跟随平滑（秒）。</summary>
+    public float camSmoothNormal = 0.30f;
+    /// <summary>长按跟随平滑（秒），更软。</summary>
+    public float camSmoothLong = 0.50f;
+    /// <summary>长按预判提前量（秒），用于抵消滞后。</summary>
+    public float camLeadLong = 0.30f;
+    /// <summary>预判位移上限（米）。</summary>
+    public float camLeadMax = 2.5f;
+    /// <summary>长按结束后预判量衰减时长（秒）。</summary>
+    public float camLeadFade = 0.80f;
 
-    enum Phase { Idle, Charge, Up }
+    // 长按蓄力程序化形变
+    const float HoldSquashMax = 0.1f;   // 压缩量上限（scaleY 最低 0.9）
+    const float HoldSquashTau = 1.6f;   // 压缩趋近时间常数
+    const float HoldSinkStart = 0.05f;  // 压缩量到 0.05 才开始下沉（上限的一半）
+    const float HoldSinkMax = 0.5f;     // 下沉上限（世界单位）
+    const float HoldSinkTau = 1.2f;
+    const float HoldRecoverTau = 0.15f; // 松手回正
+    const float HoldRollDeg = 2.2f;     // 歪头最大角度
+    const float HoldRollHz = 0.85f;     // 歪头频率
+
+    enum Phase { Idle, Charge, Up, Reaction }
+
+    /// <summary>点戳本体的随机反应待机；Controller 里没有该态时静默跳过。</summary>
+    const string ReactionIdle2 = "Idle2";
+    const string ReactionIdle3 = "Idle3";
+    const float ReactionBlend = 0.15f;
+    static readonly string[] ReactionStates = { ReactionIdle2, ReactionIdle3 };
 
     const float IdleToChargeBlend = 0.28f; // 仅 CancelPress 急停时用；正常切换走动画机
     /// <summary>Charge 开始后这段时间内忽略再点，避免连点永远重开、上不去。</summary>
@@ -43,12 +76,26 @@ public class JellyViewController : MonoBehaviour
     /// <summary>当前实例形态（启动展示可为 ShuiMu，不必等于 MorphShop.Active）。</summary>
     MorphShop.Form _form;
     Animator _anim;
+    /// <summary>当前 Controller 的状态名；无 Controller 时保持空集合。</summary>
+    readonly HashSet<string> _stateNames = new HashSet<string>();
     Renderer[] _renderers;
     Material _gel;
     Material[] _gels;
     Vector3 _basePos;
+    float _camLookY;
+    float _camYVel;
+    float _camVy;          // 平滑后的目标竖直速度
+    float _camPrevRawY;    // 上一帧的原始目标 y
+    float _camLeadScale = 1f; // 预判强度 0–1
+    bool _camInit;
     Phase _phase = Phase.Idle;
     bool _upStarted;
+    bool _idleHandoff;
+    Vector3 _baseScale = Vector3.one; // Spawn 时记下 VisualScale*ScaleMul
+    float _holdDeformT;   // 蓄力计时
+    float _holdSquash;    // 当前压缩量 0–0.2
+    float _holdSink;      // 当前下沉 0–0.5
+    float _holdSinkT;     // 下沉计时
     bool _pendingCharge;
     bool _holding;
     bool _chargeSfxPlayed;
@@ -73,12 +120,27 @@ public class JellyViewController : MonoBehaviour
     Vector3 _riseFrom;
     Vector3 _riseTo;
 
+    // 反应表情飘标：世界空间单节点懒创建，挂在 _instance 下复用
+    const float AlertWorldSize = 0.4f;    // 各形态一致的世界尺寸
+    const float AlertHeadMargin = 0.16f;  // 图标中心距头顶包围盒上沿
+    const float AlertSpriteUnits = 1.28f; // 128 px / 100 PPU
+    const float AlertLifetime = 1.0f;     // 飘标显示时长（秒），不跟随反应动画
+    GameObject _alertRoot;
+    SpriteRenderer _alertSr;
+    Material _alertMat;
+    bool _alertLoadFailed;
+    /// <summary>本次运行内加载失败过的表情路径，随机时跳过（不反复尝试）。</summary>
+    readonly HashSet<string> _alertFailedPaths = new HashSet<string>();
+    /// <summary>飘标显示时刻；配合 AlertLifetime 独立定时隐藏。</summary>
+    float _alertShowAt = -10f;
+
     public Transform Jelly => _instance != null ? _instance.transform : null;
 
     /// <param name="formOverride">启动展示等场景强制形态（如普通水母 ShuiMu）；null 用当前装备。</param>
     /// <param name="randomIdlePhase">Idle 循环随机起点，避免每次开局同一帧。</param>
     public void Spawn(string formOverride = null, bool randomIdlePhase = true)
     {
+        ClearAlertMark();
         MorphShop.EnsureLoaded();
         var form = string.IsNullOrEmpty(formOverride) ? MorphShop.Active : MorphShop.Find(formOverride);
         if (string.IsNullOrEmpty(form.Id))
@@ -113,6 +175,11 @@ public class JellyViewController : MonoBehaviour
         float scaleMul = form.ScaleMul > 0.01f ? form.ScaleMul : 1f;
         float scale = VisualScale * scaleMul;
         _instance.transform.localScale = Vector3.one * scale;
+        _baseScale = _instance.transform.localScale;
+        _holdDeformT = 0f;
+        _holdSquash = 0f;
+        _holdSink = 0f;
+        _holdSinkT = 0f;
         Debug.Log("运行时水母：" + PrefabPath(_instance) + "  form=" + form.Id + "  scale=" + scale +
                   (scaleMul < 0.999f || scaleMul > 1.001f ? " (mul=" + scaleMul + ")" : "") +
                   "  UseGel=" + form.UseGel +
@@ -151,6 +218,7 @@ public class JellyViewController : MonoBehaviour
     {
         var keep = _basePos;
         CleanupGels();
+        SleepBugAudio.I?.SetIdleAmb(false);
         if (_instance != null)
         {
             Object.Destroy(_instance);
@@ -437,6 +505,7 @@ public class JellyViewController : MonoBehaviour
             float n = randomIdlePhase ? Random.value : 0f;
             _anim.Play("Idle", 0, n);
         }
+        CollectStateNames();
         _phase = Phase.Idle;
         _upStarted = false;
         _pendingCharge = false;
@@ -450,9 +519,196 @@ public class JellyViewController : MonoBehaviour
         _breathMix = 1f;
     }
 
+    /// <summary>
+    /// 收集 Controller 全部状态名，供 TryPlayReaction 判断形态是否带 Idle2/Idle3。
+    /// layers/stateMachine 只有 Editor API 可读；打包后集合为空，由 HasState 运行时查询兜底。
+    /// </summary>
+    void CollectStateNames()
+    {
+        _stateNames.Clear();
+        if (_anim == null || _anim.runtimeAnimatorController == null) return;
+#if UNITY_EDITOR
+        var controller = _anim.runtimeAnimatorController as UnityEditor.Animations.AnimatorController;
+        if (controller == null) return;
+        foreach (var layer in controller.layers)
+        {
+            var sm = layer.stateMachine;
+            if (sm == null) continue;
+            foreach (var child in sm.states)
+            {
+                if (child.state != null)
+                    _stateNames.Add(child.state.name);
+            }
+        }
+#endif
+    }
+
+    /// <summary>
+    /// 点戳本体：Idle 时随机播一段 Idle2/Idle3 单次反应，播完由动画机自动回 Idle。
+    /// 两条随机态都播专属反应音；仅 Idle3 额外显示头顶表情飘标并播提示叮。
+    /// 形态没有该态时静默返回 false，交回原有 Charge 流程。
+    /// </summary>
+    public bool TryPlayReaction()
+    {
+        if (_phase != Phase.Idle || !HasAnim) return false;
+        string state = ReactionStates[Random.Range(0, ReactionStates.Length)];
+        if (!HasState(state)) return false;
+        _anim.ResetTrigger(GoParam);
+        _anim.CrossFadeInFixedTime(state, ReactionBlend, 0, 0f);
+        SleepBugAudio.I?.PlayReaction(_form.Id);
+        if (state == ReactionIdle3)
+        {
+            ShowAlertMark();
+            SleepBugAudio.I?.PlayUiAlert();
+        }
+        return true;
+    }
+
+    /// <summary>反应启动成功：显示头顶表情（五形态通用，加载失败静默跳过）。</summary>
+    void ShowAlertMark()
+    {
+        if (_instance == null) return;
+        if (_alertRoot == null && !CreateAlertMark()) return;
+        if (_alertRoot == null || _alertSr == null) return;
+        var sprite = PickAlertSprite();
+        if (sprite == null) return;
+        _alertSr.sprite = sprite;
+        PlaceAlertMark();
+        _alertShowAt = Time.time;
+        _alertRoot.SetActive(true);
+    }
+
+    /// <summary>懒创建飘标节点：SpriteRenderer + IconSprite 材质，失败只记一次。</summary>
+    bool CreateAlertMark()
+    {
+        if (_alertLoadFailed) return false;
+        var mat = SleepBugShaders.IconSprite();
+        if (mat == null)
+        {
+            _alertLoadFailed = true;
+            return false;
+        }
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+        if (mat.HasProperty("_Fade")) mat.SetFloat("_Fade", 1f);
+        mat.renderQueue = 3000;
+
+        _alertRoot = new GameObject("ReactionAlertMark");
+        _alertRoot.transform.SetParent(_instance.transform, false);
+        _alertSr = _alertRoot.AddComponent<SpriteRenderer>();
+        _alertSr.material = mat;
+        _alertSr.sortingOrder = 20;
+        _alertMat = mat;
+        _alertRoot.SetActive(false);
+        return true;
+    }
+
+    /// <summary>从表情池随机抽一张未失败过的贴图；失败路径记入集合后继续试其余，全失败返回 null。</summary>
+    Sprite PickAlertSprite()
+    {
+        while (true)
+        {
+            string path = PickUnfailedAlertPath();
+            if (path == null) return null;
+            var sprite = Resources.Load<Sprite>(path);
+            if (sprite != null && sprite.texture != null)
+            {
+                BindAlertTexture(sprite.texture);
+                return sprite;
+            }
+            _alertFailedPaths.Add(path);
+            Debug.LogWarning("反应表情加载失败，已移出随机池：" + path);
+        }
+    }
+
+    /// <summary>等概率选一条不在失败集合内的池路径；无可选返回 null。</summary>
+    string PickUnfailedAlertPath()
+    {
+        var pool = SleepBugAssets.AlertSpritePool;
+        int count = 0;
+        for (int i = 0; i < pool.Length; i++)
+        {
+            if (!_alertFailedPaths.Contains(pool[i])) count++;
+        }
+        if (count == 0) return null;
+        int pick = Random.Range(0, count);
+        for (int i = 0; i < pool.Length; i++)
+        {
+            if (_alertFailedPaths.Contains(pool[i])) continue;
+            if (pick-- == 0) return pool[i];
+        }
+        return null;
+    }
+
+    /// <summary>该 Shader 走 _BaseMap；WebGL 下不显式绑贴图会退化成白块。</summary>
+    void BindAlertTexture(Texture tex)
+    {
+        if (_alertMat == null) return;
+        if (_alertMat.HasProperty("_BaseMap")) _alertMat.SetTexture("_BaseMap", tex);
+        if (_alertMat.HasProperty("_MainTex")) _alertMat.SetTexture("_MainTex", tex);
+        _alertMat.mainTexture = tex;
+    }
+
+    /// <summary>按父级 lossyScale 反补 localScale，使各形态图标世界尺寸一致。</summary>
+    void PlaceAlertMark()
+    {
+        var root = _instance.transform;
+        float lossy = Mathf.Abs(root.lossyScale.x);
+        if (lossy < 1e-4f) lossy = 1e-4f;
+        float local = AlertWorldSize / (lossy * AlertSpriteUnits);
+        _alertRoot.transform.localScale = Vector3.one * local;
+
+        float headY = WorldHeadY(root.position.y);
+        var world = new Vector3(root.position.x, headY + AlertHeadMargin, root.position.z);
+        _alertRoot.transform.localPosition = root.InverseTransformPoint(world);
+    }
+
+    /// <summary>合并角色 Renderer 包围盒 max.y（排除飘标自身与旧辉光片）。</summary>
+    float WorldHeadY(float fallbackY)
+    {
+        var renderers = _instance.GetComponentsInChildren<Renderer>();
+        float maxY = fallbackY;
+        bool any = false;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            var r = renderers[i];
+            if (r == null || !r.enabled) continue;
+            if (_alertRoot != null && r.transform.IsChildOf(_alertRoot.transform)) continue;
+            if (r.gameObject.name.StartsWith("JellyGlow")) continue;
+            maxY = any ? Mathf.Max(maxY, r.bounds.max.y) : r.bounds.max.y;
+            any = true;
+        }
+        return maxY;
+    }
+
+    void ClearAlertMark()
+    {
+        if (_alertRoot != null) Destroy(_alertRoot);
+        _alertRoot = null;
+        _alertSr = null;
+        if (_alertMat != null) Destroy(_alertMat);
+        _alertMat = null;
+    }
+
+    /// <summary>世界旋转对齐相机，抵消父节点 FaceYaw 造成的侧对。</summary>
+    void FaceAlertToCamera()
+    {
+        if (_alertRoot == null || !_alertRoot.activeSelf) return;
+        var cam = Camera.main;
+        if (cam == null) return;
+        _alertRoot.transform.rotation = cam.transform.rotation;
+    }
+
+    bool HasState(string state)
+    {
+        if (_stateNames.Contains(state)) return true;
+        return _anim.HasState(0, Animator.StringToHash(state));
+    }
+
     public bool CanAcceptClick()
     {
         if (_instance == null) return false;
+        // 反应中不响应上游点击，播完回 Idle 再恢复
+        if (_phase == Phase.Reaction) return false;
         // Up：全程可打断，停在当前高度后重开
         if (_phase == Phase.Up && _upStarted)
             return true;
@@ -616,6 +872,7 @@ public class JellyViewController : MonoBehaviour
         bool wasBusy = _pendingCharge || _phase == Phase.Charge || _phase == Phase.Up;
         _pendingCharge = false;
         _upStarted = false;
+        _idleHandoff = false;
         _chargeSfxPlayed = false;
         _interruptBlend = false;
         _fingerDown = false;
@@ -697,6 +954,43 @@ public class JellyViewController : MonoBehaviour
             _holdCharged = true;
     }
 
+    void TickHoldDeform()
+    {
+        float dt = Time.deltaTime;
+        bool charging = _phase == Phase.Charge && _fingerDown;
+        if (charging)
+        {
+            _holdDeformT += dt;
+            float s = 1f - Mathf.Exp(-_holdDeformT / HoldSquashTau); // 0→1，永不到 1
+            _holdSquash = HoldSquashMax * s;                          // →0.2，永不超
+            if (_holdSquash >= HoldSinkStart) _holdSinkT += dt;       // 压缩过 0.1 才开始下沉
+            _holdSink = HoldSinkMax * (1f - Mathf.Exp(-_holdSinkT / HoldSinkTau)); // →0.5，永不到
+        }
+        else
+        {
+            float k = 1f - Mathf.Exp(-dt / Mathf.Max(0.02f, HoldRecoverTau));
+            _holdSquash = Mathf.Lerp(_holdSquash, 0f, k);
+            _holdSink = Mathf.Lerp(_holdSink, 0f, k);
+            if (_holdSquash < 0.002f) _holdSquash = 0f;
+            if (_holdSink < 0.005f) _holdSink = 0f;
+            if (_holdSquash <= 0f) { _holdDeformT = 0f; _holdSinkT = 0f; }
+        }
+    }
+
+    void ApplyHoldDeform()
+    {
+        if (_instance == null) return;
+        var tr = _instance.transform;
+        tr.localScale = new Vector3(_baseScale.x, _baseScale.y * (1f - _holdSquash), _baseScale.z);
+        tr.position += Vector3.down * _holdSink;
+        float amp = HoldRollDeg * Mathf.Clamp01(_holdSquash / HoldSquashMax);
+        if (amp > 0.01f)
+        {
+            float roll = Mathf.Sin(_holdDeformT * Mathf.PI * 2f * HoldRollHz) * amp;
+            tr.rotation = tr.rotation * Quaternion.Euler(0f, 0f, roll);
+        }
+    }
+
     void CrossFadeUp()
     {
         if (!HasAnim) return;
@@ -723,6 +1017,7 @@ public class JellyViewController : MonoBehaviour
     {
         if (_upStarted) return;
         _upStarted = true;
+        _idleHandoff = false;
         _holding = false;
         SetHold(false);
         _breathMix = 0f;
@@ -749,6 +1044,7 @@ public class JellyViewController : MonoBehaviour
             yawDegrees = Mathf.DeltaAngle(0f, _instance.transform.eulerAngles.y);
         _phase = Phase.Idle;
         _upStarted = false;
+        _idleHandoff = false;
         _longRise = false;
         _pendingCharge = false;
         _chargeSfxPlayed = false;
@@ -775,6 +1071,7 @@ public class JellyViewController : MonoBehaviour
     void LateUpdate()
     {
         FollowCamera();
+        FaceAlertToCamera();
     }
 
     void FollowCamera()
@@ -784,7 +1081,44 @@ public class JellyViewController : MonoBehaviour
         cam.fieldOfView = camFov;
         cam.nearClipPlane = 0.05f;
         cam.farClipPlane = 80f;
-        var look = _phase == Phase.Up ? _instance.transform.position : _basePos;
+        // 竖直跟随缓冲：短按/长按两套手感；仅 Y 滞后，X/Z 仍取角色当前值
+        float rawY = _phase == Phase.Up ? _instance.transform.position.y : _basePos.y;
+        bool snapped = false;
+        if (!_camInit || Mathf.Abs(rawY - _camLookY) > camSnapDistance)
+        {
+            // 首帧 / 传送·换深度·重生导致的目标突变：直接吸附，跳过预判
+            _camLookY = rawY;
+            _camYVel = 0f;
+            _camVy = 0f;
+            _camPrevRawY = rawY;
+            _camLeadScale = 1f;
+            _camInit = true;
+            snapped = true;
+        }
+
+        if (!snapped)
+        {
+            float vy = (rawY - _camPrevRawY) / Mathf.Max(1e-4f, Time.deltaTime);
+            _camVy = Mathf.Lerp(_camVy, vy, 0.2f);
+
+            // 长按结束后预判量在 camLeadFade 内平滑衰减到 0 → 减速滑停
+            _camLeadScale = _longRise
+                ? 1f
+                : Mathf.MoveTowards(_camLeadScale, 0f, Time.deltaTime / Mathf.Max(0.05f, camLeadFade));
+
+            // 长按带预判：镜头提前起步；短按/结束后随 _camLeadScale 平滑衰减
+            float lead = Mathf.Clamp(_camVy * camLeadLong, -camLeadMax, camLeadMax) * _camLeadScale;
+            float targetY = rawY + lead;
+            // 衰减期 _camLeadScale 仍 >0.01，继续用长按的软平滑，避免收尾瞬间收紧
+            bool soft = _longRise || _camLeadScale > 0.01f;
+            float smooth = soft ? camSmoothLong : camSmoothNormal;
+            float maxSpeed = soft ? camFollowMaxSpeed * 1.5f : camFollowMaxSpeed;
+
+            _camLookY = Mathf.SmoothDamp(_camLookY, targetY, ref _camYVel,
+                smooth, maxSpeed, Time.deltaTime);
+            _camPrevRawY = rawY;
+        }
+        var look = new Vector3(_instance.transform.position.x, _camLookY, _instance.transform.position.z);
         var rot = Quaternion.Euler(camPitch, 0f, 0f);
         cam.transform.rotation = rot;
         cam.transform.position = look - rot * Vector3.forward * camDistance;
@@ -797,6 +1131,10 @@ public class JellyViewController : MonoBehaviour
 
     void Update()
     {
+        bool idleActive = _instance != null && _phase == Phase.Idle
+                          && !_pendingCharge && !_holding && !_fingerDown;
+        SleepBugAudio.I?.SetIdleAmb(idleActive);
+
         if (_instance == null) return;
 
         float auto = DriftSystem.Instance != null ? DriftSystem.Instance.AutoMetersPerSecond : 0.005f;
@@ -818,6 +1156,11 @@ public class JellyViewController : MonoBehaviour
 
         TickHold();
         SyncPhaseFromAnimator();
+        // 飘标独立定时隐藏，不跟随反应动画时长；避免激活的 Renderer 长时间扩大 HitsJellyBody 的点击 Bounds
+        if (_alertRoot != null && _alertRoot.activeSelf
+            && Time.time - _alertShowAt >= AlertLifetime)
+            _alertRoot.SetActive(false);
+        TickHoldDeform();
 
         if (_phase == Phase.Up)
         {
@@ -825,19 +1168,36 @@ public class JellyViewController : MonoBehaviour
             _riseTo += autoDelta;
             _riseT += Time.deltaTime / Mathf.Max(0.05f, _riseDur);
             float u = Mathf.Clamp01(_riseT);
-            // 开局最快匀速 → 0.8s 起线性减速 → 2s 速度归零
+            // 上升 85% 主动交棒给 Idle：过渡落在 Up 仍在运动的段落，消除片尾定格
+            if (!_idleHandoff && HasAnim && u >= 0.85f)
+            {
+                _idleHandoff = true;
+                _anim.CrossFadeInFixedTime("Idle", 0.30f, 0, 0f);
+            }
+            // 0–0.25s 余弦起步 → 0.25–0.8s 匀速 → 0.8–2.0s 余弦减速（面积 1.275）
+            const float startSec = 0.25f;
             const float coastSec = 0.8f;
             const float totalSec = 2f;
-            const float area = coastSec + (totalSec - coastSec) * 0.5f; // 1.4
+            const float decelDur = totalSec - coastSec; // 1.2
+            const float area = 1.275f; // 0.125 + 0.55 + 0.6
             float tSec = u * totalSec;
             float ease;
-            if (tSec <= coastSec)
-                ease = tSec / area;
+            if (tSec <= startSec)
+            {
+                // 余弦加速：起止加速度为 0，0→0.25s 位移 0.125
+                ease = 0.5f * (tSec
+                    - (startSec / Mathf.PI) * Mathf.Sin(Mathf.PI * tSec / startSec)) / area;
+            }
+            else if (tSec <= coastSec)
+            {
+                ease = (0.125f + (tSec - startSec)) / area;
+            }
             else
             {
                 float tDecel = tSec - coastSec;
-                float decelDur = totalSec - coastSec;
-                ease = (coastSec + tDecel - tDecel * tDecel / (2f * decelDur)) / area;
+                float dist = 0.125f + 0.55f + 0.5f * (tDecel
+                    + (decelDur / Mathf.PI) * Mathf.Sin(Mathf.PI * tDecel / decelDur));
+                ease = dist / area;
             }
             _instance.transform.position = Vector3.LerpUnclamped(_riseFrom, _riseTo, Mathf.Clamp01(ease));
             float yaw = Mathf.LerpAngle(_riseYawFrom, _riseYawTo, Mathf.Clamp01(ease));
@@ -848,13 +1208,21 @@ public class JellyViewController : MonoBehaviour
             // 位移走完：等动画机回到 Idle 再收尾；若已 Idle 则立刻收尾
             if (u >= 1f && (!HasAnim || IsAnimIdleSettled()))
                 FinishRise();
+            ApplyHoldDeform();
             return;
+        }
+        else if (_phase == Phase.Charge)
+        {
+            // 蓄力时每帧写一次位置/朝向，避免 Charge 播完冻住
+            _instance.transform.position = _basePos + breathe;
+            _instance.transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
         }
 
         TickIdleYawRecover();
         _instance.transform.position = _basePos + breathe;
         if (_phase == Phase.Idle)
             _instance.transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
+        ApplyHoldDeform();
     }
 
     /// <summary>
@@ -942,6 +1310,13 @@ public class JellyViewController : MonoBehaviour
             _interruptBlend = false;
         }
 
+        // 点戳本体的 Idle2/Idle3 反应：播放及回 Idle 的融合期间都算 Reaction
+        if (IsAnimInOrEntering(ReactionIdle2) || IsAnimInOrEntering(ReactionIdle3))
+        {
+            _phase = Phase.Reaction;
+            return;
+        }
+
         bool inCharge = IsAnimInOrEntering("Charge");
         bool inUp = IsAnimInOrEntering("Up");
         bool inIdle = IsAnimIdleSettled();
@@ -968,7 +1343,10 @@ public class JellyViewController : MonoBehaviour
 
         if (inIdle && _phase == Phase.Up && _upStarted)
         {
-            // 动画已回 Idle，位移若未满则瞬移到位再收尾
+            // 交棒后动画会先到 Idle：位移未到 95% 时继续留在 Up，让位移自己走完
+            if (_riseT < 0.95f)
+                return;
+            // 位移已接近完成，瞬移到位再收尾
             _riseT = 1f;
             _instance.transform.position = _riseTo;
             FinishRise();
@@ -1004,6 +1382,8 @@ public class JellyViewController : MonoBehaviour
 
     void OnDestroy()
     {
+        SleepBugAudio.I?.SetIdleAmb(false);
         CleanupGels();
+        ClearAlertMark();
     }
 }

@@ -40,6 +40,8 @@ SleepBug_unity/SleepBug_unity/*.VC.db
 # ---------- 外部依赖（本地按 README 拉取）----------
 # 微信小游戏 Unity 转换 SDK（gitee 克隆，约 169MB）
 SleepBug_unity/SleepBug_unity/Packages/com.qq.weixin.minigame/
+# Unity MCP 编辑器工具包（github 克隆，本地工具，不入库）
+SleepBug_unity/SleepBug_unity/Packages/com.coplaydev.unity-mcp/
 # Unity MCP 工具（github 克隆）
 SleepBug_unity/unity-mcp/
 
@@ -49,6 +51,7 @@ SleepBug_unity/SleepBug_unity/TextToolDatas/
 # ---------- 打包与备份 ----------
 *.7z
 *.rar
+*.zip
 SleepBug_unity/SleepBug_unity.7z
 
 # ---------- 大型美术源文件（仅本地留档）----------
@@ -67,6 +70,12 @@ Temp/
 .cursor/
 .vscode/
 .idea/
+
+# ---------- 浏览器/工具临时缓存与录屏 ----------
+_tmp_capture/
+_tmp_logoexport/
+_verify_tmp/
+手机录屏_*/
 
 # ---------- 系统杂项 ----------
 .DS_Store

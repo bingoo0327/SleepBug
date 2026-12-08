@@ -19,10 +19,14 @@ public static class ZhangyuTool
     public const string IdleFbx = Art + "/Zhangyu_Idle.fbx";
     public const string ChargeFbx = Art + "/Zhangyu_Charge.fbx";
     public const string UpFbx = Art + "/Zhangyu_Up.fbx";
+    public const string Idle2Fbx = Art + "/Zhangyu_Idle2.fbx";
+    public const string Idle3Fbx = Art + "/Zhangyu_Idle3.fbx";
     public const string AvatarAsset = Art + "/ZhangyuAvatar.asset";
     public const string IdleAnim = Runtime + "/Zhangyu_Idle.anim";
     public const string ChargeAnim = Runtime + "/Zhangyu_Charge.anim";
     public const string UpAnim = Runtime + "/Zhangyu_Up.anim";
+    public const string Idle2Anim = Runtime + "/Zhangyu_Idle2.anim";
+    public const string Idle3Anim = Runtime + "/Zhangyu_Idle3.anim";
     public const string Controller = Runtime + "/Zhangyu.controller";
     public const string Prefab = Runtime + "/Zhangyu.prefab";
     public const string GelMat = "Assets/Resources/Characters/Zhangyu/M_ZhangyuGel.mat";
@@ -86,11 +90,15 @@ public static class ZhangyuTool
         PrepareIdleFbx(log);
         PrepareAnimFbx(ChargeFbx, log);
         PrepareAnimFbx(UpFbx, log);
+        PrepareAnimFbx(Idle2Fbx, log);
+        PrepareAnimFbx(Idle3Fbx, log);
         AssetDatabase.Refresh();
 
         var idle = ExtractFromFbx(IdleFbx, IdleAnim, true, log);
         var charge = ExtractFromFbx(ChargeFbx, ChargeAnim, false, log);
         var up = ExtractFromFbx(UpFbx, UpAnim, false, log);
+        var idle2 = ExtractOptionalFromFbx(Idle2Fbx, Idle2Anim, log);
+        var idle3 = ExtractOptionalFromFbx(Idle3Fbx, Idle3Anim, log);
         if (idle == null || charge == null || up == null)
         {
             if (log) Debug.LogError("Zhangyu Clip 提取失败，请确认三份 FBX 已勾选 Import Animation。");
@@ -100,8 +108,10 @@ public static class ZhangyuTool
         SetLoop(idle, true);
         SetLoop(charge, false);
         SetLoop(up, false);
+        SetLoop(idle2, false);
+        SetLoop(idle3, false);
 
-        var controller = BuildController(idle, charge, up);
+        var controller = BuildController(idle, charge, up, idle2, idle3);
         var prefab = RebuildPrefab(avatar, controller, log);
 
         if (log)
@@ -111,6 +121,8 @@ public static class ZhangyuTool
                 "Idle   " + idle.length.ToString("0.00") + "s ← " + IdleFbx + "\n" +
                 "Charge " + charge.length.ToString("0.00") + "s ← " + ChargeFbx + "\n" +
                 "Up     " + up.length.ToString("0.00") + "s ← " + UpFbx + "\n" +
+                "Idle2  " + (idle2 != null ? idle2.length.ToString("0.00") + "s ← " + Idle2Fbx : "未提供（跳过）") + "\n" +
+                "Idle3  " + (idle3 != null ? idle3.length.ToString("0.00") + "s ← " + Idle3Fbx : "未提供（跳过）") + "\n" +
                 "Controller " + Controller + "\n" +
                 "Prefab     " + Prefab + "\n" +
                 "材质(Lit)  " + LitMat + "\n" +
@@ -382,6 +394,21 @@ public static class ZhangyuTool
         return AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
     }
 
+    /// <summary>
+    /// 可选待机 FBX（Idle2/Idle3）：缺失时静默跳过，不阻断三态接入。
+    /// 已有同路径 .anim 时沿用，便于美术分批交付。
+    /// </summary>
+    static AnimationClip ExtractOptionalFromFbx(string fbxPath, string animPath, bool log)
+    {
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath) == null)
+        {
+            if (log) Debug.Log("Zhangyu 可选待机 FBX 未提供，跳过：" + fbxPath);
+            return AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
+        }
+        PrepareAnimFbx(fbxPath, log);
+        return ExtractFromFbx(fbxPath, animPath, false, log);
+    }
+
     static void SetLoop(AnimationClip clip, bool loop)
     {
         ApplyClipSettings(clip, loop);
@@ -486,9 +513,10 @@ public static class ZhangyuTool
         return string.Join("/", parts);
     }
 
-    static AnimatorController BuildController(AnimationClip idle, AnimationClip charge, AnimationClip up)
+    static AnimatorController BuildController(AnimationClip idle, AnimationClip charge, AnimationClip up,
+        AnimationClip idle2, AnimationClip idle3)
     {
-        return JellyThreeStateAnimGraph.Build(Controller, idle, charge, up);
+        return JellyThreeStateAnimGraph.Build(Controller, idle, charge, up, idle2, idle3);
     }
 
     static GameObject RebuildPrefab(Avatar avatar, RuntimeAnimatorController controller, bool log)

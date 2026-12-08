@@ -18,10 +18,14 @@ public static class CrownTool
     public const string IdleFbx = Art + "/Crown_Idle.fbx";
     public const string ChargeFbx = Art + "/Crown_Charge.fbx";
     public const string UpFbx = Art + "/Crown_Up.fbx";
+    public const string Idle2Fbx = Art + "/Crown_Idle2.fbx";
+    public const string Idle3Fbx = Art + "/Crown_Idle3.fbx";
     public const string AvatarAsset = Art + "/CrownAvatar.asset";
     public const string IdleAnim = Runtime + "/Crown_Idle.anim";
     public const string ChargeAnim = Runtime + "/Crown_Charge.anim";
     public const string UpAnim = Runtime + "/Crown_Up.anim";
+    public const string Idle2Anim = Runtime + "/Crown_Idle2.anim";
+    public const string Idle3Anim = Runtime + "/Crown_Idle3.anim";
     public const string Controller = Runtime + "/Crown.controller";
     public const string Prefab = Runtime + "/Crown.prefab";
     public const string GelMat = "Assets/Resources/Characters/Crown/M_CrownGel.mat";
@@ -83,11 +87,15 @@ public static class CrownTool
         PrepareIdleFbx(log);
         PrepareAnimFbx(ChargeFbx, log);
         PrepareAnimFbx(UpFbx, log);
+        PrepareAnimFbx(Idle2Fbx, log);
+        PrepareAnimFbx(Idle3Fbx, log);
         AssetDatabase.Refresh();
 
         var idle = ExtractFromFbx(IdleFbx, IdleAnim, true, log);
         var charge = ExtractFromFbx(ChargeFbx, ChargeAnim, false, log);
         var up = ExtractFromFbx(UpFbx, UpAnim, false, log);
+        var idle2 = ExtractOptionalFromFbx(Idle2Fbx, Idle2Anim, log);
+        var idle3 = ExtractOptionalFromFbx(Idle3Fbx, Idle3Anim, log);
         if (idle == null || charge == null || up == null)
         {
             if (log) Debug.LogError("Crown clip extract failed. Check Import Animation on FBX.");
@@ -97,8 +105,10 @@ public static class CrownTool
         SetLoop(idle, true);
         SetLoop(charge, false);
         SetLoop(up, false);
+        SetLoop(idle2, false);
+        SetLoop(idle3, false);
 
-        var controller = BuildController(idle, charge, up);
+        var controller = BuildController(idle, charge, up, idle2, idle3);
         var prefab = RebuildPrefab(avatar, controller, log);
 
         if (log)
@@ -108,6 +118,8 @@ public static class CrownTool
                 "Idle   " + idle.length.ToString("0.00") + "s <- " + IdleFbx + "\n" +
                 "Charge " + charge.length.ToString("0.00") + "s <- " + ChargeFbx + "\n" +
                 "Up     " + up.length.ToString("0.00") + "s <- " + UpFbx + "\n" +
+                "Idle2  " + (idle2 != null ? idle2.length.ToString("0.00") + "s <- " + Idle2Fbx : "未提供（跳过）") + "\n" +
+                "Idle3  " + (idle3 != null ? idle3.length.ToString("0.00") + "s <- " + Idle3Fbx : "未提供（跳过）") + "\n" +
                 "Controller " + Controller + "\n" +
                 "Prefab     " + Prefab + "\n" +
                 "Material   " + GelMat + " + Crown_Base_color");
@@ -320,6 +332,21 @@ public static class CrownTool
         return AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
     }
 
+    /// <summary>
+    /// 可选待机 FBX（Idle2/Idle3）：缺失时静默跳过，不阻断三态接入。
+    /// 已有同路径 .anim 时沿用，便于美术分批交付。
+    /// </summary>
+    static AnimationClip ExtractOptionalFromFbx(string fbxPath, string animPath, bool log)
+    {
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath) == null)
+        {
+            if (log) Debug.Log("Crown 可选待机 FBX 未提供，跳过：" + fbxPath);
+            return AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
+        }
+        PrepareAnimFbx(fbxPath, log);
+        return ExtractFromFbx(fbxPath, animPath, false, log);
+    }
+
     static void SetLoop(AnimationClip clip, bool loop)
     {
         if (clip == null) return;
@@ -392,9 +419,10 @@ public static class CrownTool
         return string.Join("/", parts);
     }
 
-    static AnimatorController BuildController(AnimationClip idle, AnimationClip charge, AnimationClip up)
+    static AnimatorController BuildController(AnimationClip idle, AnimationClip charge, AnimationClip up,
+        AnimationClip idle2, AnimationClip idle3)
     {
-        return JellyThreeStateAnimGraph.Build(Controller, idle, charge, up);
+        return JellyThreeStateAnimGraph.Build(Controller, idle, charge, up, idle2, idle3);
     }
 
 

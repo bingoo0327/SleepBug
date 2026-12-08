@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   ProjectConf:
     projectName: "\u6DF1\u6D77\u52A9\u7720"
-    Appid: wx3072a5b0e7562da9
+    Appid: wx4e527625e15719d1
     CDN: 
     assetLoadType: 1
     compressDataPackage: 1
@@ -42,7 +42,7 @@ MonoBehaviour:
     disableHighPerformanceFallback: 0
     IOSDevicePixelRatio: 0
   SDKOptions:
-    UseFriendRelation: 1
+    UseFriendRelation: 0
     UseCompressedTexture: 0
     UseMiniGameChat: 0
     PreloadWXFont: 0

@@ -25,7 +25,8 @@ Shader "SleepBug/CharacterGlow"
             Name "CharacterGlow"
             Tags { "LightMode" = "UniversalForward" }
             ZWrite On
-            Cull Back
+            // 临时双面兜底：螃蟹镜像负缩放致法线朝内被剔除，待 Maya 镜像负缩放修复后可改回 Cull Back
+            Cull Off
             Blend One Zero
 
             HLSLPROGRAM

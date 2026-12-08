@@ -14,11 +14,21 @@ public static class JellyThreeStateAnimGraph
     public const string Idle = "Idle";
     public const string Charge = "Charge";
     public const string Up = "Up";
+    /// <summary>可选反应待机态：点戳本体时单次播放，播完回 Idle。</summary>
+    public const string Idle2 = "Idle2";
+    public const string Idle3 = "Idle3";
 
     /// <summary>
     /// 在 controllerPath 写入完整三态图。clips 缺一则拒绝写入并返回 null。
+    /// idle2/idle3 为可选反应待机：传入才建 Idle2/Idle3 态及回 Idle 的边，缺失不报错。
     /// </summary>
-    public static AnimatorController Build(string controllerPath, AnimationClip idle, AnimationClip charge, AnimationClip up)
+    public static AnimatorController Build(
+        string controllerPath,
+        AnimationClip idle,
+        AnimationClip charge,
+        AnimationClip up,
+        AnimationClip idle2 = null,
+        AnimationClip idle3 = null)
     {
         if (string.IsNullOrEmpty(controllerPath))
         {
@@ -98,6 +108,10 @@ public static class JellyThreeStateAnimGraph
         upToIdle.duration = 0.15f;
         upToIdle.interruptionSource = TransitionInterruptionSource.Source;
 
+        // 可选反应待机：播完自动回 Idle；Go 可打断进入 Charge（与 Idle→Charge 同规则）
+        AddReactionState(sm, idle2, Idle2, new Vector3(80, 80, 0), idleState, chargeState);
+        AddReactionState(sm, idle3, Idle3, new Vector3(80, 220, 0), idleState, chargeState);
+
         if (!TryValidate(controller, out var err))
         {
             Debug.LogError("[JellyThreeStateAnimGraph] 建图后自检失败 " + controllerPath + "：\n" + err);
@@ -106,6 +120,40 @@ public static class JellyThreeStateAnimGraph
 
         EditorUtility.SetDirty(controller);
         return controller;
+    }
+
+    /// <summary>
+    /// 追加一个可选反应待机态：clip 为空则整态跳过。
+    /// ExitTime→Idle；Go→Charge（与 Idle→Charge 的打断规则保持一致）。
+    /// </summary>
+    static void AddReactionState(
+        AnimatorStateMachine sm,
+        AnimationClip clip,
+        string stateName,
+        Vector3 position,
+        AnimatorState idleState,
+        AnimatorState chargeState)
+    {
+        if (clip == null) return;
+
+        var state = sm.AddState(stateName, position);
+        state.motion = clip;
+
+        // Idle2/Idle3 --ExitTime--> Idle
+        var toIdle = state.AddTransition(idleState);
+        toIdle.hasExitTime = true;
+        toIdle.exitTime = 1f;
+        toIdle.hasFixedDuration = true;
+        toIdle.duration = 0.15f;
+        toIdle.interruptionSource = TransitionInterruptionSource.Source;
+
+        // Idle2/Idle3 --Go--> Charge
+        var toCharge = state.AddTransition(chargeState);
+        toCharge.hasExitTime = false;
+        toCharge.hasFixedDuration = true;
+        toCharge.duration = 0.28f;
+        toCharge.interruptionSource = TransitionInterruptionSource.None;
+        toCharge.AddCondition(AnimatorConditionMode.If, 0, GoParam);
     }
 
     public static bool TryValidate(RuntimeAnimatorController runtime, out string error)

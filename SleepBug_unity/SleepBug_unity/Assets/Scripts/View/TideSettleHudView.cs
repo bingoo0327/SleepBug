@@ -120,32 +120,21 @@ public class TideSettleHudView : MonoBehaviour
         var doubleBtn = MakeOpenBtn(rt, "Double", "看广告双倍",
             new Vector2(200f, -280f), new Vector2(420f, 120f), 52, out doubleLabel);
 
-        // Double 按钮内右侧广告图标；文字块左侧留位、右侧留出图标空间
-        var doubleRt = doubleBtn.transform as RectTransform;
+        // 双倍文字两侧边距归零：与「确定」按钮内标签左右 0 对齐
         var doubleLabelRt = doubleLabel.rectTransform;
         doubleLabel.alignment = TextAnchor.MiddleCenter;
         // 纵向与「确定」按钮同一 Rect（MakeOpenBtn：bottom 16 / top 0），保证同一基线
-        doubleLabelRt.offsetMin = new Vector2(10f, 16f);
-        doubleLabelRt.offsetMax = new Vector2(-76f, 0f);   // 右侧只留图标 ~50 + 内边距 16 + 间隙
+        doubleLabelRt.offsetMin = new Vector2(0f, 16f);
+        doubleLabelRt.offsetMax = new Vector2(0f, 0f);
         Canvas.ForceUpdateCanvases();
-        // 两道下划线同口径：宽度 = 各自文字 preferredWidth，高度 = D(22)
+        // 两道下划线等宽：统一取双倍文字 preferredWidth，高度 = D(22)
+        float sharedW = doubleLabel.preferredWidth;
         var confirmUnderline = confirmLabel.rectTransform.Find("Underline") as RectTransform;
-        if (confirmUnderline != null && confirmLabel.preferredWidth > 1f)
-            confirmUnderline.sizeDelta = new Vector2(confirmLabel.preferredWidth, UiSlices.D(22f));
+        if (confirmUnderline != null && sharedW > 1f)
+            confirmUnderline.sizeDelta = new Vector2(sharedW, UiSlices.D(22f));
         var doubleUnderline = doubleLabelRt.Find("Underline") as RectTransform;
-        if (doubleUnderline != null && doubleLabel.preferredWidth > 1f)
-            doubleUnderline.sizeDelta = new Vector2(doubleLabel.preferredWidth, UiSlices.D(22f));
-
-        var icon = UiSlices.NewImage(doubleRt, "AdIcon", UiSlices.IconAd, false);
-        icon.color = Color.white;
-        icon.preserveAspect = true;
-        icon.raycastTarget = false;
-        var irt = icon.rectTransform;
-        irt.anchorMin = irt.anchorMax = new Vector2(1f, 0.5f);
-        irt.pivot = new Vector2(1f, 0.5f);
-        irt.anchoredPosition = new Vector2(-16f, 0f);
-        // 结算 HUD Canvas 参考 1080×1920（scale=1）；50 单位 = 与门帘图标相同的 50px 显示尺寸
-        irt.sizeDelta = new Vector2(50f, 50f);
+        if (doubleUnderline != null && sharedW > 1f)
+            doubleUnderline.sizeDelta = new Vector2(sharedW, UiSlices.D(22f));
 
         // 底角花边（设计稿）
         if (UiSlices.Has(UiSlices.OrnTitle))
@@ -164,7 +153,7 @@ public class TideSettleHudView : MonoBehaviour
         view.scoreText = score;
         view.confirmLabel = confirmLabel;
         view.doubleLabel = doubleLabel;
-        view.adIcon = icon;
+        view.adIcon = null;
         view.dropIconRt = dropRt;
         view.dropAnim = dropAnim;
         return view;

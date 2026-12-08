@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_CodexHolo_ShuiMu
+  m_Shader: {fileID: 4800000, guid: 31c4be6424bc95c4a8ade4a64aba26e6, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 3000
+  stringTagMap:
+    RenderType: Transparent
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _MaskTex:
+        m_Texture: {fileID: 2800000, guid: 86d4b0193f9748439538615c14b74963, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Alpha: 1
+    - _FlowAngle: 135
+    - _FlowScale: 2.2
+    - _FlowSpeed: 0.35
+    - _GlowIntensity: 0.35
+    - _GlowRadius: 0.02
+    - _HueShift: 0
+    - _HueSpeed: 0.06
+    - _Phase: 0
+    - _Saturation: 1
+    - _ShadowSoftness: 0.03
+    - _SheenAngle: 45
+    - _SheenIntensity: 0.55
+    - _SheenSpeed: 0.275
+    - _SheenWidth: 0.22
+    m_Colors:
+    - _ClipRect: {r: 0, g: 0, b: 0, a: 0.55}
+    - _ColorA: {r: 0.19215685, g: 0.4594334, b: 1, a: 1}
+    - _ColorB: {r: 0.36320752, g: 0.7959656, b: 1, a: 1}
+    - _ColorC: {r: 0.6901961, g: 0.7657248, b: 0.98039216, a: 1}
+    - _GlowColor: {r: 0.274677, g: 0.693872, b: 1, a: 0.85}
+    - _ShadowColor: {r: 0, g: 0, b: 0, a: 0.55}
+    - _ShadowOffset: {r: 0, g: 0, b: 0, a: 0.55}
+  m_BuildTextureStacks: []

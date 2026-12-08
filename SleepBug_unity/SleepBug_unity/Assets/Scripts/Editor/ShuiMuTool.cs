@@ -19,10 +19,14 @@ public static class ShuiMuTool
     public const string IdleFbx = Art + "/ShuiMu_Idle.fbx";
     public const string ChargeFbx = Art + "/ShuiMu_Charge.fbx";
     public const string UpFbx = Art + "/ShuiMu_Up.fbx";
+    public const string Idle2Fbx = Art + "/ShuiMu_Idle2.fbx";
+    public const string Idle3Fbx = Art + "/ShuiMu_Idle3.fbx";
     public const string AvatarAsset = Art + "/ShuiMuAvatar.asset";
     public const string IdleAnim = Runtime + "/ShuiMu_Idle.anim";
     public const string ChargeAnim = Runtime + "/ShuiMu_Charge.anim";
     public const string UpAnim = Runtime + "/ShuiMu_Up.anim";
+    public const string Idle2Anim = Runtime + "/ShuiMu_Idle2.anim";
+    public const string Idle3Anim = Runtime + "/ShuiMu_Idle3.anim";
     public const string Controller = Runtime + "/ShuiMu.controller";
     public const string Prefab = Runtime + "/ShuiMu.prefab";
     public const string GelMat = "Assets/Resources/Characters/ShuiMu/M_ShuiMuGel.mat";
@@ -84,11 +88,15 @@ public static class ShuiMuTool
         PrepareIdleFbx(log);
         PrepareAnimFbx(ChargeFbx, log);
         PrepareAnimFbx(UpFbx, log);
+        PrepareAnimFbx(Idle2Fbx, log);
+        PrepareAnimFbx(Idle3Fbx, log);
         AssetDatabase.Refresh();
 
         var idle = ExtractFromFbx(IdleFbx, IdleAnim, true, log);
         var charge = ExtractFromFbx(ChargeFbx, ChargeAnim, false, log);
         var up = ExtractFromFbx(UpFbx, UpAnim, false, log);
+        var idle2 = ExtractOptionalFromFbx(Idle2Fbx, Idle2Anim, log);
+        var idle3 = ExtractOptionalFromFbx(Idle3Fbx, Idle3Anim, log);
         if (idle == null || charge == null || up == null)
         {
             if (log) Debug.LogError("ShuiMu clip extract failed. Check Import Animation on FBX.");
@@ -98,8 +106,10 @@ public static class ShuiMuTool
         SetLoop(idle, true);
         SetLoop(charge, false);
         SetLoop(up, false);
+        SetLoop(idle2, false);
+        SetLoop(idle3, false);
 
-        var controller = BuildController(idle, charge, up);
+        var controller = BuildController(idle, charge, up, idle2, idle3);
         var prefab = RebuildPrefab(avatar, controller, log);
 
         if (log)
@@ -109,6 +119,8 @@ public static class ShuiMuTool
                 "Idle   " + idle.length.ToString("0.00") + "s <- " + IdleFbx + "\n" +
                 "Charge " + charge.length.ToString("0.00") + "s <- " + ChargeFbx + "\n" +
                 "Up     " + up.length.ToString("0.00") + "s <- " + UpFbx + "\n" +
+                "Idle2  " + (idle2 != null ? idle2.length.ToString("0.00") + "s <- " + Idle2Fbx : "未提供（跳过）") + "\n" +
+                "Idle3  " + (idle3 != null ? idle3.length.ToString("0.00") + "s <- " + Idle3Fbx : "未提供（跳过）") + "\n" +
                 "Controller " + Controller + "\n" +
                 "Prefab     " + Prefab + "\n" +
                 "Material   " + GelMat + " + ShuiMu_Base_color");
@@ -320,6 +332,21 @@ public static class ShuiMuTool
         return AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
     }
 
+    /// <summary>
+    /// 可选待机 FBX（Idle2/Idle3）：缺失时静默跳过，不阻断三态接入。
+    /// 已有同路径 .anim 时沿用，便于美术分批交付。
+    /// </summary>
+    static AnimationClip ExtractOptionalFromFbx(string fbxPath, string animPath, bool log)
+    {
+        if (AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath) == null)
+        {
+            if (log) Debug.Log("ShuiMu 可选待机 FBX 未提供，跳过：" + fbxPath);
+            return AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
+        }
+        PrepareAnimFbx(fbxPath, log);
+        return ExtractFromFbx(fbxPath, animPath, false, log);
+    }
+
     static void SetLoop(AnimationClip clip, bool loop)
     {
         ApplyClipSettings(clip, loop);
@@ -426,9 +453,10 @@ public static class ShuiMuTool
         return string.Join("/", parts);
     }
 
-    static AnimatorController BuildController(AnimationClip idle, AnimationClip charge, AnimationClip up)
+    static AnimatorController BuildController(AnimationClip idle, AnimationClip charge, AnimationClip up,
+        AnimationClip idle2, AnimationClip idle3)
     {
-        return JellyThreeStateAnimGraph.Build(Controller, idle, charge, up);
+        return JellyThreeStateAnimGraph.Build(Controller, idle, charge, up, idle2, idle3);
     }
 
     static GameObject RebuildPrefab(Avatar avatar, RuntimeAnimatorController controller, bool log)

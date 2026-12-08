@@ -67,8 +67,9 @@ public class SurfaceWonderView : MonoBehaviour
         var scaler = root.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = UiSlices.RefRes;
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = 1f;   // 高度优先：纵向按屏高缩放，iPad 竖屏不裁上下
         root.AddComponent<GraphicRaycaster>();
+        root.AddComponent<UiSafeArea>();
 
         var group = root.AddComponent<CanvasGroup>();
         group.blocksRaycasts = false;
@@ -77,10 +78,7 @@ public class SurfaceWonderView : MonoBehaviour
 
         var rt = root.GetComponent<RectTransform>();
         if (rt == null) rt = root.AddComponent<RectTransform>();
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
+        UiSafeArea.StretchFull(rt);
 
         var dim = new GameObject("Dim");
         dim.transform.SetParent(root.transform, false);
@@ -93,6 +91,7 @@ public class SurfaceWonderView : MonoBehaviour
         dimImg.sprite = UiSlices.White();
         dimImg.color = new Color(0.02f, 0.08f, 0.12f, 0.35f);
         dimImg.raycastTarget = false;
+        UiSafeArea.StretchToScreen(dimRt);
 
         var title = MakeLabel(root.transform, "Title", "奇迹", 36, FontStyle.Bold,
             new Vector2(0f, UiSlices.D(40f)), UiSlices.Ds(520f, 56f));

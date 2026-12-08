@@ -13,6 +13,7 @@ public class TrashSpawner : MonoBehaviour
         public Transform T;
         public int Kind;
         public float VelX;
+        public float VelY;
         public float Phase;
         public Vector3 BaseScale;
     }
@@ -40,17 +41,25 @@ public class TrashSpawner : MonoBehaviour
     Transform _root;
     DriftSystem _drift;
     DepthHUD _hud;
-    float _nextCheckAt;
+    float _spawnTimer;
+    float _guaranteeTimer;
     Material _fallbackMat;
     int _weightSum;
 
     const string PrefDrops = "sb_drops";
-    const float CheckInterval = 25f;
-    const float SpawnChance = 0.55f;
-    // 含离线补给上限（1 小时 1 件、最多 6）
+    // 随机：每 RandomCheckInterval 秒（1 秒）判定一次，5% 概率刷 1 件
+    // 保底：每隔一段时间，未满员则补 1 件；满员跳过并重计
+    const float SpawnChance = 0.05f;
+    const float RandomCheckInterval = 1f;
+    const float GuaranteeInterval = 10f;
+    // 同屏封顶 6 件（含离线补给、开局批量、调试刷满），满 6 后随机判定与保底都不再补
     const int MaxLive = 6;
+    // 出生后水平漂移速度，可调
     const float DriftSpeedMin = 0.10f;
     const float DriftSpeedMax = 0.18f;
+    // 从顶部出生后的缓慢下沉速度（单位/秒），可调
+    const float SinkSpeedMin = 0.05f;
+    const float SinkSpeedMax = 0.12f;
     // 水母约在 z≈0；垃圾放更深一层，避免与水母模型穿插
     const float SpawnZ = 1.6f;
     // 飞向水滴：原 1s，提速 50% → ≈0.67s；约 45% 进度时提前打水滴反馈
@@ -81,7 +90,7 @@ public class TrashSpawner : MonoBehaviour
         if (_fallbackMat == null) _fallbackMat = SleepBugShaders.JellyGel();
         if (_fallbackMat != null)
         {
-            var trashCol = new Color(0.35f, 0.32f, 0.28f, 1f);
+            Color trashCol = (Color)new Color32(50, 74, 131, 255);
             if (_fallbackMat.HasProperty("_BaseColor")) _fallbackMat.SetColor("_BaseColor", trashCol);
             if (_fallbackMat.HasProperty("_Color")) _fallbackMat.SetColor("_Color", trashCol);
             _fallbackMat.color = trashCol;
@@ -97,7 +106,8 @@ public class TrashSpawner : MonoBehaviour
                 _pools[k].Push(Make(k));
         }
 
-        _nextCheckAt = (_drift != null ? _drift.Rose : 0f) + 3f;
+        _spawnTimer = 0f;
+        _guaranteeTimer = 0f;
         // 初始件数由 DeepSeaBootstrap 决定（离线补给 or 默认少量）
     }
 
@@ -203,8 +213,6 @@ public class TrashSpawner : MonoBehaviour
     {
         WaterDrops = Mathf.Clamp(drops, 0, 999999);
         DropsHydrated = true;
-        if (_drift != null)
-            _nextCheckAt = Mathf.Min(_nextCheckAt <= 0f ? _drift.Rose + 3f : _nextCheckAt, _drift.Rose + 3f);
     }
 
     void PersistDrops(bool flushNow, int gained = 0)
@@ -298,14 +306,23 @@ public class TrashSpawner : MonoBehaviour
 
         if (SpawningEnabled)
         {
-            while (_drift.Rose >= _nextCheckAt)
+            // 随机：每 RandomCheckInterval 秒（1 秒）判定一次，5% 概率刷 1 件
+            _spawnTimer += Time.deltaTime;
+            while (_spawnTimer >= RandomCheckInterval)
             {
-                _nextCheckAt += CheckInterval;
+                _spawnTimer -= RandomCheckInterval;
                 if (_live.Count < MaxLive && Random.value < SpawnChance)
                     Spawn();
             }
-            if (_live.Count == 0 && HasPooled())
-                Spawn();
+
+            // 保底：每 GuaranteeInterval 秒，未满员则补 1 件；满员跳过并重计
+            _guaranteeTimer += Time.deltaTime;
+            if (_guaranteeTimer >= GuaranteeInterval)
+            {
+                _guaranteeTimer = 0f;
+                if (_live.Count < MaxLive)
+                    Spawn();
+            }
         }
 
         var cam = Camera.main;
@@ -324,7 +341,7 @@ public class TrashSpawner : MonoBehaviour
         {
             var it = _live[i];
             float bob = Mathf.Sin(Time.time * 0.7f + it.Phase) * 0.04f;
-            it.T.position += new Vector3(it.VelX * dt, bob * dt, 0f);
+            it.T.position += new Vector3(it.VelX * dt, (it.VelY + bob) * dt, 0f);
             it.T.Rotate(0.2f, 10f * dt, 0.1f, Space.Self);
 
             bool pastSide = Mathf.Abs(it.T.position.x) > edgeX;
@@ -438,10 +455,11 @@ public class TrashSpawner : MonoBehaviour
         bool fromLeft = Random.value < 0.5f;
         float margin = 0.35f;
         float x = fromLeft ? -(halfW + margin) : (halfW + margin);
-        // 覆盖视野上下大部分高度，避免总挤在同一条带
-        float y = camY + halfH * Random.Range(-0.7f, 0.75f);
+        // 从视野顶部（及略上方）出生，再缓慢下沉
+        float y = camY + halfH * Random.Range(0.85f, 1.05f);
         float speed = Random.Range(DriftSpeedMin, DriftSpeedMax);
         float velX = fromLeft ? speed : -speed;
+        float velY = -Random.Range(SinkSpeedMin, SinkSpeedMax);
 
         Vector3 baseScale = t.localScale;
         // Prefab 已在接入工具里归一化尺寸；占位方块用 FallbackScale
@@ -462,6 +480,7 @@ public class TrashSpawner : MonoBehaviour
             T = t,
             Kind = kind,
             VelX = velX,
+            VelY = velY,
             Phase = Random.value * 10f,
             BaseScale = baseScale
         });
@@ -524,7 +543,7 @@ public class TrashSpawner : MonoBehaviour
             bubbles.BurstAt(hit.T.position);
         }
 
-        SleepBugAudio.I?.Click();
+        SleepBugAudio.I?.TrashChime();
 
         _flying.Add(new FlyItem
         {

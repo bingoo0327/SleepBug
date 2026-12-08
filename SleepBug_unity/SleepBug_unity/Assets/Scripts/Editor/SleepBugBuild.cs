@@ -52,15 +52,15 @@ public static class SleepBugBuild
         }
 
         cfg.ProjectConf.projectName = "深海助眠";
-        cfg.ProjectConf.Appid = "wx3072a5b0e7562da9";
+        cfg.ProjectConf.Appid = "wx4e527625e15719d1";
         cfg.ProjectConf.relativeDST = WxOutRel;
         cfg.ProjectConf.DST = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), WxOutRel));
         cfg.ProjectConf.assetLoadType = 1;
         cfg.ProjectConf.compressDataPackage = true;
         // 防启动花屏：callmain 后先盖住封面，等 Unity 首帧再藏（官方推荐）
         cfg.ProjectConf.HideAfterCallMain = false;
-        // 好友榜必须开：否则 SDK 会删 game.json 的 openDataContext / Layout / open-data
-        cfg.SDKOptions.UseFriendRelation = true;
+        // 单机化：关闭好友关系链，SDK 不再生成 game.json 的 openDataContext / Layout / open-data
+        cfg.SDKOptions.UseFriendRelation = false;
         cfg.CompileOptions.DevelopBuild = false;
         cfg.CompileOptions.Il2CppOptimizeSize = true;
         cfg.CompileOptions.profilingFuncs = false;
@@ -72,8 +72,8 @@ public static class SleepBugBuild
         PlayerSettings.SetIl2CppCompilerConfiguration(BuildTargetGroup.WebGL, Il2CppCompilerConfiguration.Master);
         PlayerSettings.stripEngineCode = true;
         PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
-        // 真机预览保留左上角「调试」高度面板（里程滑条 / 跳深度带）
-        EnsureScriptingDefine(BuildTargetGroup.WebGL, "SLEEPBUG_DEV");
+        // 正式包不注入 SLEEPBUG_DEV：左上角「调试」高度面板不会创建。
+        // 需要真机调试时，在 WebGL 脚本宏里手动加回 SLEEPBUG_DEV 即可。
         EnsureBloomSurvivesWeChatBuild();
         EnsureWxWebGLTemplate();
         Directory.CreateDirectory(cfg.ProjectConf.DST);
@@ -86,8 +86,6 @@ public static class SleepBugBuild
         if (err == WXConvertCore.WXExportError.SUCCEED && Directory.Exists(mini))
         {
             StripWxDebugSymbols(mini);
-            OverlayOpenData(mini);
-            EnsureOpenDataInGameJson(mini);
             EnsureLoadingPageConfig(mini);
         }
         var reportPath = Path.Combine(cfg.ProjectConf.DST, "size-report.txt");
@@ -135,7 +133,7 @@ public static class SleepBugBuild
         }
         var next = string.IsNullOrEmpty(raw) ? symbol : raw + ";" + symbol;
         PlayerSettings.SetScriptingDefineSymbolsForGroup(group, next);
-        Debug.Log("[SleepBug] 已加入脚本宏 " + symbol + "（" + group + "）→ 真机保留调试高度面板");
+        Debug.Log("[SleepBug] 已加入脚本宏 " + symbol + "（" + group + "）");
     }
 
     static void StripWxDebugSymbols(string mini)
@@ -149,113 +147,6 @@ public static class SleepBugBuild
                 Debug.Log("[SleepBug] 已从上传包移除调试符号：" + name);
             }
         }
-    }
-
-    /// <summary>
-    /// 导出后覆盖开放数据域：key=cleanup_total，文案「清理总量」。
-    /// 源：Assets/WX-OpenData/open-data（每次构建保留，避免被 wechat-default 冲掉）。
-    /// </summary>
-    static void OverlayOpenData(string mini)
-    {
-        var src = Path.GetFullPath("Assets/WX-OpenData/open-data");
-        if (!Directory.Exists(src))
-        {
-            Debug.LogWarning("[SleepBug] 缺少 Assets/WX-OpenData/open-data，跳过开放域覆盖");
-            return;
-        }
-        var dst = Path.Combine(mini, "open-data");
-        CopyDirSkipMeta(src, dst);
-        Debug.Log("[SleepBug] 已覆盖开放数据域 → " + dst + " (RANK_KEY=cleanup_total)");
-    }
-
-    /// <summary>
-    /// 兜底：若 UseFriendRelation 未生效导致 SDK 删了配置，写回 openDataContext + Layout。
-    /// 结构对齐 Packages/.../wechat-default/game.json。
-    /// </summary>
-    static void EnsureOpenDataInGameJson(string mini)
-    {
-        var path = Path.Combine(mini, "game.json");
-        if (!File.Exists(path)) return;
-        var json = File.ReadAllText(path, Encoding.UTF8);
-        bool changed = false;
-
-        if (!json.Contains("\"openDataContext\""))
-        {
-            // 插在首个配置块内：优先跟在 deviceOrientation 后
-            if (json.Contains("\"deviceOrientation\""))
-            {
-                var idx = json.IndexOf("\"deviceOrientation\"");
-                var colon = json.IndexOf(':', idx);
-                var comma = json.IndexOf(',', colon);
-                if (comma > 0)
-                {
-                    json = json.Insert(comma + 1, "\n  \"openDataContext\": \"open-data\",");
-                    changed = true;
-                }
-            }
-            else if (json.Contains("\"workers\""))
-            {
-                json = json.Replace("\"workers\"", "\"openDataContext\": \"open-data\",\n  \"workers\"");
-                changed = true;
-            }
-            else
-            {
-                Debug.LogWarning("[SleepBug] game.json 无法插入 openDataContext，请人工检查");
-            }
-        }
-
-        if (!json.Contains("\"Layout\""))
-        {
-            const string layoutBlock =
-                "\"Layout\": {\n" +
-                "      \"version\": \"1.0.16\",\n" +
-                "      \"provider\": \"wx7a727ff7d940bb3f\",\n" +
-                "      \"contexts\": [\n" +
-                "        {\n" +
-                "          \"type\": \"openDataContext\"\n" +
-                "        }\n" +
-                "      ]\n" +
-                "    }";
-            if (json.Contains("\"UnityPlugin\""))
-            {
-                // UnityPlugin 块后补 Layout（在 plugins 对象内）
-                var up = json.IndexOf("\"UnityPlugin\"");
-                var brace = json.IndexOf('{', up);
-                if (brace > 0)
-                {
-                    int depth = 0;
-                    int end = -1;
-                    for (int i = brace; i < json.Length; i++)
-                    {
-                        if (json[i] == '{') depth++;
-                        else if (json[i] == '}')
-                        {
-                            depth--;
-                            if (depth == 0) { end = i; break; }
-                        }
-                    }
-                    if (end > 0)
-                    {
-                        json = json.Insert(end + 1, ",\n    " + layoutBlock);
-                        changed = true;
-                    }
-                }
-            }
-            else if (json.Contains("\"plugins\""))
-            {
-                json = json.Replace("\"plugins\": {", "\"plugins\": {\n    " + layoutBlock + ",");
-                changed = true;
-            }
-        }
-
-        if (!changed)
-        {
-            Debug.Log("[SleepBug] game.json 已含 openDataContext / Layout，无需写回");
-            return;
-        }
-
-        File.WriteAllText(path, json, new UTF8Encoding(false));
-        Debug.Log("[SleepBug] 已写回 game.json openDataContext + Layout 插件");
     }
 
     /// <summary>

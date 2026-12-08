@@ -26,8 +26,6 @@ public static class UiModalShellPrefabTool
     public const string MorphShopContentPath = PrefabDir + "/MorphShopContent.prefab";
     public const string MorphShopListRowPath = PrefabDir + "/MorphShopListRow.prefab";
     public const string MorphShopEditPath = EditDir + "/MorphShop_Edit.prefab";
-    public const string CleanupRankContentPath = PrefabDir + "/CleanupRankContent.prefab";
-    public const string CleanupRankEditPath = EditDir + "/CleanupRank_Edit.prefab";
     public const string TidePickHudPath = PrefabDir + "/TidePickHud.prefab";
     public const string TidePickHudEditPath = EditDir + "/TidePickHud_Edit.prefab";
     public const string TideSettleHudPath = PrefabDir + "/TideSettleHud.prefab";
@@ -614,89 +612,6 @@ public static class UiModalShellPrefabTool
         PrefabUtility.SavePrefabAsset(content);
     }
 
-    [MenuItem("SleepBug/UI/重新生成/清理榜 Content", false, 48)]
-    public static void GenerateCleanupRankContent()
-    {
-        EnsureFolders();
-        if (AssetDatabase.LoadAssetAtPath<GameObject>(CleanupRankContentPath) != null)
-        {
-            bool overwrite = EditorUtility.DisplayDialog(
-                "CleanupRankContent 已存在",
-                CleanupRankContentPath + "\n\n布局请在 Prefab / CleanupRank_Edit 里调。\n" +
-                "用代码重建会覆盖你改过的位置与字号。\n\n仍要覆盖吗？",
-                "覆盖重建",
-                "取消");
-            if (!overwrite)
-            {
-                Selection.activeObject = AssetDatabase.LoadAssetAtPath<GameObject>(CleanupRankContentPath);
-                return;
-            }
-        }
-        var go = CleanupRankPanel.CreateContentHierarchyForPrefab();
-        if (go == null || go.GetComponent<CleanupRankContentView>() == null)
-        {
-            Debug.LogError("[CleanupRankContent] 构建失败");
-            if (go != null) Object.DestroyImmediate(go);
-            return;
-        }
-        var prefab = PrefabUtility.SaveAsPrefabAsset(go, CleanupRankContentPath);
-        Object.DestroyImmediate(go);
-        AssetDatabase.SaveAssets();
-        AssetDatabase.Refresh();
-        Selection.activeObject = prefab;
-        EditorGUIUtility.PingObject(prefab);
-        Debug.Log("[CleanupRankContent] 已生成：\n" + CleanupRankContentPath +
-                  "\n之后请只改此 Prefab，或改 CleanupRank_Edit 后「写回运行时」");
-    }
-
-    [MenuItem("SleepBug/UI/打开编辑/清理榜", false, 49)]
-    public static void OpenCleanupRankEdit()
-    {
-        EnsureFolders();
-        EnsureEditFolder();
-        if (AssetDatabase.LoadAssetAtPath<GameObject>(ShellPath) == null)
-            GenerateShell();
-        if (AssetDatabase.LoadAssetAtPath<GameObject>(CleanupRankContentPath) == null)
-            GenerateCleanupRankContent();
-
-        var shellPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ShellPath);
-        var contentPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(CleanupRankContentPath);
-        if (shellPrefab == null || contentPrefab == null)
-        {
-            Debug.LogError("[CleanupRank_Edit] Shell 或 CleanupRankContent 缺失");
-            return;
-        }
-
-        var instance = (GameObject)PrefabUtility.InstantiatePrefab(shellPrefab);
-        instance.name = "CleanupRank_Edit";
-        var view = instance.GetComponent<UiModalShellView>();
-        UiModalShell.ApplyOptions(view, new UiModalShell.Options
-        {
-            Title = "排行榜",
-            ShowTabs = false,
-            ShowFooter = true,
-        });
-
-        for (int i = view.contentRoot.childCount - 1; i >= 0; i--)
-            Object.DestroyImmediate(view.contentRoot.GetChild(i).gameObject);
-
-        var content = (GameObject)PrefabUtility.InstantiatePrefab(contentPrefab, view.contentRoot);
-        content.name = "CleanupRankContent";
-        StretchFull(content.transform as RectTransform);
-
-        var saved = PrefabUtility.SaveAsPrefabAsset(instance, CleanupRankEditPath);
-        Object.DestroyImmediate(instance);
-        AssetDatabase.SaveAssets();
-        AssetDatabase.Refresh();
-        Selection.activeObject = saved;
-        EditorGUIUtility.PingObject(saved);
-        AssetDatabase.OpenAsset(saved);
-        Debug.Log(
-            "[CleanupRank_Edit] 已打开（仅预览合成，运行时不读此文件）：\n" + CleanupRankEditPath +
-            "\n运行时加载：\n· " + ShellPath + "\n· " + CleanupRankContentPath +
-            "\n改完布局后请跑：SleepBug → UI → Edit 写回运行时");
-    }
-
     /// <returns>成功 Apply 的嵌套实例数。</returns>
     static int ApplyNestedPrefabOverrides(GameObject root, string targetPrefabPath)
     {
@@ -757,7 +672,6 @@ public static class UiModalShellPrefabTool
     public static void ApplyAllModalEditsToRuntime()
     {
         int total = 0;
-        total += ApplyEditContentOverrides(CleanupRankEditPath, CleanupRankContentPath, "CleanupRank");
         total += ApplyEditContentOverrides(MorphShopEditPath, MorphShopContentPath, "MorphShop");
         total += ApplyEditContentOverrides(TideWellEditPath, TideWellContentPath, "TideWell");
         total += ApplyEditContentOverrides(TideSkillEditPath, TideSkillContentPath, "TideSkill");
@@ -838,8 +752,9 @@ public static class UiModalShellPrefabTool
         canvas.sortingOrder = 20;
         var scaler = canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        // 预览画布：1080×1920 仅作编辑器所见即所得调位基准，不改调位语义；匹配高度与运行时一致
         scaler.referenceResolution = new Vector2(1080f, 1920f);
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = 1f;
         canvasGo.AddComponent<GraphicRaycaster>();
 
         var content = (GameObject)PrefabUtility.InstantiatePrefab(contentPrefab, canvasGo.transform);
@@ -900,8 +815,9 @@ public static class UiModalShellPrefabTool
         canvas.sortingOrder = 20;
         var scaler = canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        // 预览画布：1080×1920 仅作编辑器所见即所得调位基准，不改调位语义；匹配高度与运行时一致
         scaler.referenceResolution = new Vector2(1080f, 1920f);
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = 1f;
         canvasGo.AddComponent<GraphicRaycaster>();
 
         var content = (GameObject)PrefabUtility.InstantiatePrefab(contentPrefab, canvasGo.transform);
@@ -962,8 +878,9 @@ public static class UiModalShellPrefabTool
         canvas.sortingOrder = 20;
         var scaler = canvasGo.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        // 预览画布：1080×1920 仅作编辑器所见即所得调位基准，不改调位语义；匹配高度与运行时一致
         scaler.referenceResolution = new Vector2(1080f, 1920f);
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = 1f;
         canvasGo.AddComponent<GraphicRaycaster>();
 
         var content = (GameObject)PrefabUtility.InstantiatePrefab(contentPrefab, canvasGo.transform);

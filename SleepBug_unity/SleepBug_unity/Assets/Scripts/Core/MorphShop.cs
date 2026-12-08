@@ -27,6 +27,11 @@ public static class MorphShop
 
     const string PrefEquip = "sb_morph_equip";
     const string PrefOwned = "sb_morph_owned";
+    const string PrefTrialId = "sb_morph_trial_id";
+    const string PrefTrialExpire = "sb_morph_trial_expire";
+
+    /// <summary>看广告随机试用的时长（秒）：15 分钟。</summary>
+    public const int TrialDurationSeconds = 900;
 
     /// <summary>本版商城上架形态（顺序即列表顺序）。</summary>
     public static readonly Form[] Forms =
@@ -107,8 +112,13 @@ public static class MorphShop
     static HashSet<string> _unlocked;
     static bool _loaded;
 
+    // 广告随机试用（15 分钟）：仅临时生效，不写 owned / unlocked / equip。
+    static string _trialId;
+    static long _trialExpireAt;
+
     const string PrefUnlocked = "sb_morph_unlocked";
 
+    /// <summary>永久装备形态 Id；不被临时试用污染。</summary>
     public static string EquippedId
     {
         get
@@ -118,13 +128,63 @@ public static class MorphShop
         }
     }
 
+    /// <summary>当前生效形态 Id：试用中返回试用形态，否则返回永久装备。</summary>
+    public static string EffectiveId
+    {
+        get
+        {
+            EnsureLoaded();
+            return IsTrialActive ? _trialId : _equipped;
+        }
+    }
+
+    /// <summary>展示 / 装配用生效形态；试用中即为试用形态。</summary>
     public static Form Active
     {
         get
         {
             EnsureLoaded();
-            return Find(_equipped);
+            return Find(EffectiveId);
         }
+    }
+
+    /// <summary>试用是否仍在有效期内。</summary>
+    public static bool IsTrialActive
+    {
+        get
+        {
+            EnsureLoaded();
+            return !string.IsNullOrEmpty(_trialId) && _trialExpireAt > NowUnix();
+        }
+    }
+
+    /// <summary>是否存在试用记录（可能已过期、尚未清理）；供到期监测使用。</summary>
+    public static bool HasTrial
+    {
+        get
+        {
+            EnsureLoaded();
+            return !string.IsNullOrEmpty(_trialId);
+        }
+    }
+
+    /// <summary>当前试用形态 Id；无有效试用返回空串。</summary>
+    public static string TrialFormId
+    {
+        get
+        {
+            EnsureLoaded();
+            return IsTrialActive ? _trialId : "";
+        }
+    }
+
+    /// <summary>试用剩余秒数；无试用或已过期返回 0。</summary>
+    public static long TrialRemainSeconds()
+    {
+        EnsureLoaded();
+        if (string.IsNullOrEmpty(_trialId)) return 0;
+        long remain = _trialExpireAt - NowUnix();
+        return remain > 0 ? remain : 0;
     }
 
     public static void EnsureLoaded()
@@ -173,6 +233,19 @@ public static class MorphShop
                 if (pu.Length > 0) _unlocked.Add(pu);
             }
         }
+
+        // 临时试用：到期或形态已下架则视为无试用并清键（退出重进仍按时间戳继续算）
+        _trialId = PlayerPrefs.GetString(PrefTrialId, "");
+        long expire;
+        _trialExpireAt = long.TryParse(PlayerPrefs.GetString(PrefTrialExpire, "0"), out expire)
+            ? expire : 0L;
+        if (!string.IsNullOrEmpty(_trialId) && (!IsReleased(_trialId) || _trialExpireAt <= NowUnix()))
+            ClearTrial();
+    }
+
+    static long NowUnix()
+    {
+        return System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     }
 
     /// <summary>本版是否在商城上架。</summary>
@@ -266,6 +339,60 @@ public static class MorphShop
         return true;
     }
 
+    /// <summary>
+    /// 随机试用池：本版已上架、且玩家尚未永久拥有的形态。
+    /// 不检查 RequiresWonder / IsUnlocked —— 广告试用跳过奇观前置。
+    /// </summary>
+    public static List<Form> TrialPool()
+    {
+        EnsureLoaded();
+        var pool = new List<Form>();
+        for (int i = 0; i < Forms.Length; i++)
+        {
+            var form = Forms[i];
+            if (!IsReleased(form.Id)) continue;
+            if (IsOwned(form.Id)) continue;
+            pool.Add(form);
+        }
+        return pool;
+    }
+
+    /// <summary>从试用池随机取一只；池空返回 default（Id 为空）。</summary>
+    public static Form PickRandomTrial()
+    {
+        var pool = TrialPool();
+        if (pool.Count == 0) return default(Form);
+        return pool[Random.Range(0, pool.Count)];
+    }
+
+    /// <summary>
+    /// 开始临时试用：只写试用 Id / 到期时间戳，不写 owned / unlocked / equip。
+    /// 重复调用即覆盖当前试用并重新计时。
+    /// </summary>
+    public static void BeginTrial(string id, int durationSeconds)
+    {
+        if (string.IsNullOrEmpty(id) || FindIndex(id) < 0) return;
+        EnsureLoaded();
+        _trialId = id;
+        _trialExpireAt = NowUnix() + Mathf.Max(1, durationSeconds);
+        PlayerPrefs.SetString(PrefTrialId, _trialId);
+        PlayerPrefs.SetString(PrefTrialExpire, _trialExpireAt.ToString());
+        PlayerPrefs.Save();
+        Debug.Log("[MorphShop] 临时试用开始：" + id + "（" + durationSeconds + " 秒）");
+    }
+
+    /// <summary>清除临时试用并删除持久化键。</summary>
+    public static void ClearTrial()
+    {
+        bool had = !string.IsNullOrEmpty(_trialId) || _trialExpireAt > 0
+                   || PlayerPrefs.HasKey(PrefTrialId) || PlayerPrefs.HasKey(PrefTrialExpire);
+        _trialId = "";
+        _trialExpireAt = 0L;
+        PlayerPrefs.DeleteKey(PrefTrialId);
+        PlayerPrefs.DeleteKey(PrefTrialExpire);
+        if (had) PlayerPrefs.Save();
+    }
+
     /// <summary>黄金形态本版不上架；通关仍走图鉴揭晓，不解锁可装备形态。</summary>
     public static void UnlockGolden()
     {
@@ -283,6 +410,7 @@ public static class MorphShop
     public static void ResetProgress()
     {
         EnsureLoaded();
+        ClearTrial();
         _owned.Clear();
         _owned.Add("ShuiMu");
         _equipped = "ShuiMu";

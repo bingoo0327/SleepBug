@@ -30,7 +30,7 @@ public class InputHandler : MonoBehaviour
     void Update()
     {
         if (_drift == null) return;
-        if (SettingsPanel.IsOpen || MorphShopPanel.IsOpen || CleanupRankPanel.IsOpen
+        if (SettingsPanel.IsOpen || MorphShopPanel.IsOpen
             || SurfaceWonder.IsBlocking || TideSession.BlocksMain
             || BootstrapCover.IsVisible || BootstrapLoading.IsVisible) return;
 
@@ -55,8 +55,13 @@ public class InputHandler : MonoBehaviour
             _pressScreen = PointerScreen();
             // 按下就落在垃圾或小虾上：整段手势只收集，不驱动水母
             _onTrash = HitsCollectable(_pressScreen);
-            if (!_onTrash && _jelly != null && _jelly.BeginHold(_pressScreen))
-                _jellyStarted = true;
+            if (!_onTrash)
+            {
+                // 点戳本体：播 Idle2/Idle3 反应，本次手势不走 ReleaseHold、不改深度
+                bool reacted = _jelly != null && HitsJellyBody(_pressScreen) && _jelly.TryPlayReaction();
+                if (!reacted && _jelly != null && _jelly.BeginHold(_pressScreen))
+                    _jellyStarted = true;
+            }
         }
 
         // 按住过程中滑到垃圾或小虾上：改收集，取消已启动的水母
@@ -129,6 +134,28 @@ public class InputHandler : MonoBehaviour
         return Input.mousePosition;
     }
 
+    /// <summary>
+    /// 屏幕点是否落在水母本体：Renderer 合并世界包围盒 + 相机射线。
+    /// 角色 Prefab 没有 Collider，所以不走物理射线，也不改 Prefab。
+    /// </summary>
+    bool HitsJellyBody(Vector3 screenPos)
+    {
+        if (_jelly == null) return false;
+        var body = _jelly.Jelly;
+        if (body == null) return false;
+        var cam = Camera.main;
+        if (cam == null) return false;
+
+        var renderers = body.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0) return false;
+
+        var bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+            bounds.Encapsulate(renderers[i].bounds);
+
+        return bounds.IntersectRay(cam.ScreenPointToRay(screenPos));
+    }
+
     bool HitsCollectable(Vector3 screenPos)
     {
         if (_trash != null && _trash.HitsAt(screenPos))
@@ -162,8 +189,7 @@ public class InputHandler : MonoBehaviour
             {
                 var root = go.transform.root.name;
                 if (root == "SleepBugDebugHud" || root == "SettingsPanel" || root == "MorphShopPanel"
-                    || root == "MorphShopPanelHost" || root == "CleanupRankPanel"
-                    || root == "CleanupRankPanelHost" || root == "TideCurtainPanel"
+                    || root == "MorphShopPanelHost" || root == "TideCurtainPanel"
                     || root == "TideSkillPanel" || root == "UiModalShell" || root == "TidePegPlay"
                     || root == "BootstrapCover" || root == "BootstrapLoading")
                     return true;

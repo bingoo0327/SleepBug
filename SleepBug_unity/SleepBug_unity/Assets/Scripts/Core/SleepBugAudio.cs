@@ -25,6 +25,9 @@ public class SleepBugAudio : MonoBehaviour
     AudioSource[] _sfxVoices;
     int _sfxVoiceIdx;
     AudioSource _animSfx;
+    AudioSource _idleAmb;
+    AudioClip _idleAmbClip;
+    bool _idleAmbOn;
     AudioClip _mainBgmClip;
     AudioClip _tideBgmClip;
     AudioClip _ui;
@@ -56,7 +59,6 @@ public class SleepBugAudio : MonoBehaviour
     int _oneShotsThisFrame;
     float _listenerCheckAt;
     int _sfxPlayedSinceHealth;
-    bool _sfxSuspectSilent;
 
     const string PrefMaster = "sb_master";
     const string PrefBgm = "sb_bgm";
@@ -94,6 +96,17 @@ public class SleepBugAudio : MonoBehaviour
 
         _ui = Load(SleepBugAssets.SfxUi) ?? Load("Audio/Sfx/sfx_ui");
         _drop = Load(SleepBugAssets.SfxDrop) ?? Load("Audio/Sfx/sfx_drop");
+        // 底栏点击音 / 通用 UI 水滴：启动即解码并登记热缓存，避免首次点击才异步解码
+        if (_ui != null)
+        {
+            EnsureClipDecoded(_ui);
+            _sfxCache[SleepBugAssets.SfxUi] = _ui;
+        }
+        if (_drop != null)
+        {
+            EnsureClipDecoded(_drop);
+            _sfxCache[SleepBugAssets.SfxDrop] = _drop;
+        }
         _charge = Load(SleepBugAssets.SfxCharge) ?? Load("Audio/Sfx/sfx_pulse_long");
         _up = Load(SleepBugAssets.SfxUp) ?? Load("Audio/Sfx/sfx_up") ?? Load("Audio/Sfx/sfx_pulse");
         // 点击光圈（原 sfx_click_01）改为 sfx_drop
@@ -123,7 +136,19 @@ public class SleepBugAudio : MonoBehaviour
         EnsureSfxVoices();
         _animSfx = MakeSource(null, 1f, false, 48);
         _animSfx.ignoreListenerPause = true;
+
+        _idleAmbClip = Load(SleepBugAssets.AmbIdleBreath);
+        _idleAmb = MakeSource(_idleAmbClip, 0f, true, 32);
+        _idleAmb.ignoreListenerPause = true;
+
         WarmTideSfx();
+        // 反应音预热，避免首次触发才异步解码
+        LoadSfxCached(SleepBugAssets.SfxReactShuimu);
+        LoadSfxCached(SleepBugAssets.SfxReactZhangyu);
+        LoadSfxCached(SleepBugAssets.SfxReactPangxie);
+        LoadSfxCached(SleepBugAssets.SfxReactCannon);
+        LoadSfxCached(SleepBugAssets.SfxReactCrown);
+        LoadSfxCached(SleepBugAssets.SfxUiAlert);
 
         _ambTarget = EffectiveAmb();
         if (_ambBgm.clip != null)
@@ -142,7 +167,7 @@ public class SleepBugAudio : MonoBehaviour
         {
             "sb_water_drop", "sb_pick_soft", "sb_peg_bubble", "sb_skill_bloom",
             "sb_hit_soft", "sb_burst_soft", "sb_merge_soft", "sb_score_soft",
-            "sb_complete_soft"
+            "sb_complete_soft", "sb_trash_chime"
         };
         for (int i = 0; i < names.Length; i++)
             LoadSfxCached(names[i]);
@@ -213,7 +238,13 @@ public class SleepBugAudio : MonoBehaviour
             EnsureSfxVoices();
         if (_sfx != null) { _sfx.mute = false; _sfx.ignoreListenerPause = true; }
         if (_animSfx != null) { _animSfx.mute = false; _animSfx.ignoreListenerPause = true; }
-        _sfxSuspectSilent = false;
+        if (_idleAmb != null)
+        {
+            _idleAmb.mute = false;
+            _idleAmb.ignoreListenerPause = true;
+            if (_idleAmb.clip != null && _idleAmbOn && !_muted && !_idleAmb.isPlaying)
+                _idleAmb.Play();
+        }
         if (!string.IsNullOrEmpty(reason))
             Debug.Log("[SleepBugAudio] recover " + reason);
     }
@@ -382,6 +413,24 @@ public class SleepBugAudio : MonoBehaviour
             if (_ambBgm.clip != null && !_ambBgm.isPlaying && !_muted && !BootstrapCover.Suspending)
                 _ambBgm.Play();
         }
+
+        // 待机呼吸轨：仅 Idle 轻叠，淡入淡出在这条 Update 里统一推进
+        if (_idleAmb != null)
+        {
+            float idleTarget = (_idleAmbOn && _idleAmbClip != null && !_muted && !BootstrapCover.Suspending)
+                ? 0.16f * _master
+                : 0f;
+            _idleAmb.volume = Mathf.Lerp(_idleAmb.volume, idleTarget, t);
+            if (idleTarget > 0f)
+            {
+                if (!_idleAmb.isPlaying) _idleAmb.Play();
+            }
+            else if (_idleAmb.isPlaying && _idleAmb.volume <= 0.001f)
+            {
+                _idleAmb.Stop();
+                _idleAmb.time = 0f;
+            }
+        }
     }
 
     /// <summary>
@@ -393,7 +442,6 @@ public class SleepBugAudio : MonoBehaviour
         if (_ambBgm != null && _ambBgm.clip != null && !_ambBgm.isPlaying)
             RecoverAudioRuntime("bgm-stopped");
         _sfxPlayedSinceHealth = 0;
-        _sfxSuspectSilent = false;
     }
 
     void RebuildSfxVoices(string reason)
@@ -482,11 +530,11 @@ public class SleepBugAudio : MonoBehaviour
     public void Pulse(bool isLong)
     {
         // 短点 / 长按按下：固定点击音
-        Click(isLong ? 0.28f : 0.30f);
+        Click(isLong ? 0.42f : 0.45f);
     }
 
     /// <summary>点击光圈 / 撞柱等：固定播 sfx_drop。</summary>
-    public void Click(float vol = 0.30f)
+    public void Click(float vol = 0.45f)
     {
         PlayDrop(vol);
     }
@@ -514,10 +562,25 @@ public class SleepBugAudio : MonoBehaviour
             PlayDrop(0.40f);
     }
 
+    /// <summary>垃圾点中瞬间反馈（水晶叮）；素材缺失回退水滴音。</summary>
+    public void TrashChime(float vol = 0.35f)
+    {
+        if (LoadSfxCached(SleepBugAssets.SfxTrashChime) != null)
+            PlaySfx(SleepBugAssets.SfxTrashChime, vol);
+        else
+            PlayDrop(vol);
+    }
+
     public void Ui()
     {
         // 游戏内按钮点击统一用 sfx_drop
-        PlayDrop(0.30f);
+        PlayDrop(0.45f);
+    }
+
+    /// <summary>按钮点击：专门 UI tap 音（sb_ui_tap）；素材缺失回退水滴音。</summary>
+    public void Tap(float vol = 0.50f)
+    {
+        OneShot(_ui != null ? _ui : _drop, vol, 1f);
     }
 
     /// <summary>潮涌弹球撞柱：柔和水泡音，随机音高避免连击时同一亮音重复。</summary>
@@ -539,6 +602,41 @@ public class SleepBugAudio : MonoBehaviour
         var clip = LoadSfxCached(name);
         if (clip == null) { Debug.LogWarning("[SleepBugAudio] 音效缺失：" + name); return; }
         OneShot(clip, vol, pitch, priority);
+    }
+
+    /// <summary>角色反应态（Idle2/Idle3）专属音。按形态 Id 映射；无映射静默返回，不报错。</summary>
+    public void PlayReaction(string formId)
+    {
+        if (string.IsNullOrEmpty(formId)) return;
+        string clip;
+        switch (formId)
+        {
+            case "ShuiMu": clip = SleepBugAssets.SfxReactShuimu; break;
+            case "Zhangyu": clip = SleepBugAssets.SfxReactZhangyu; break;
+            case "Pangxie": clip = SleepBugAssets.SfxReactPangxie; break;
+            case "CannonJelly": clip = SleepBugAssets.SfxReactCannon; break;
+            case "CrownJelly": clip = SleepBugAssets.SfxReactCrown; break;
+            default: return;
+        }
+        PlaySfx(clip, 0.42f, 1f);
+    }
+
+    /// <summary>
+    /// 反应感叹号提示音：优先 sb_ui_alert，缺失回退 sb_ui_tap；两者都缺静默返回。
+    /// 不走 PlaySfx，避免素材缺失时每点戳刷一条 warning。
+    /// </summary>
+    public void PlayUiAlert()
+    {
+        var clip = LoadSfxCached(SleepBugAssets.SfxUiAlert)
+                   ?? LoadSfxCached(SleepBugAssets.SfxUi);
+        if (clip == null) return;
+        OneShot(clip, 0.36f, 1f);
+    }
+
+    /// <summary>待机呼吸氛围轨开关。实际淡入淡出在 Update 推进，避免爆音。</summary>
+    public void SetIdleAmb(bool active)
+    {
+        _idleAmbOn = active;
     }
 
     AudioClip LoadSfxCached(string name)
@@ -687,7 +785,6 @@ public class SleepBugAudio : MonoBehaviour
         }
         if (_oneShotsThisFrame >= MaxOneShotsPerFrame && priority <= 0)
         {
-            _sfxSuspectSilent = true;
             return;
         }
         // 重要音即使触顶也尽量挤进去

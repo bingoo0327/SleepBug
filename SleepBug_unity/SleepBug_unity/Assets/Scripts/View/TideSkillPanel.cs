@@ -46,18 +46,32 @@ public class TideSkillPanel : MonoBehaviour
         "撞爆炸柱立即爆炸，周边柱额外加滴。",
     };
 
-    // 升级对比色：当前白 / 提升后绿
-    static readonly Color CmpCurCol = new Color(0.93f, 0.96f, 1f, 0.95f);
-    static readonly Color CmpNextCol = new Color(0.43f, 1f, 0.60f, 1f);
-    static readonly Color CmpQuietCol = new Color(0.62f, 0.74f, 0.82f, 0.55f);
-    static readonly Color IntroCol = new Color(0.72f, 0.83f, 0.89f, 0.72f);
-    static readonly Color InkCol = new Color(0.91f, 0.957f, 1f, 0.95f);
+    // 升级对比色：深海静谧稿——旧值米灰、新值青、装饰金、辅助淡米灰
+    static readonly Color CmpCurCol = new Color(0.906f, 0.878f, 0.784f, 0.62f);   // #E7DFC8 62%
+    static readonly Color CmpNextCol = new Color(0.663f, 0.784f, 0.780f, 1f);     // #A9C8C7
+    static readonly Color CmpQuietCol = new Color(0.906f, 0.878f, 0.784f, 0.35f); // #E7DFC8 35%
+    static readonly Color IntroCol = new Color(0.906f, 0.878f, 0.784f, 0.62f);    // #E7DFC8 62%
+    static readonly Color InkCol = new Color(0.906f, 0.878f, 0.784f, 1f);         // #E7DFC8
+    static readonly Color GoldCol = new Color(0.780f, 0.725f, 0.522f, 1f);        // #C7B985
 
     /// <summary>3D 潮涌井升级面板里可见的技能。boost/magnet/buoy 仅 2D 版 TidePegPlay 生效、对 3D 无效，
     /// 故在面板隐藏，避免玩家误升无用的技能。</summary>
     public static readonly HashSet<string> PanelVisibleIds = new HashSet<string> { "split", "drop", "explosion" };
 
     static TideSkillPanel _instance;
+
+    /// <summary>升级确认弹窗字体：思源宋体 SC Heavy（单字重）。加载失败回退到全局无衬线。</summary>
+    static Font _serifFont;
+
+    public static Font SerifFont
+    {
+        get
+        {
+            if (_serifFont == null)
+                _serifFont = Resources.Load<Font>("Font/SourceHanSerifSC-Heavy");
+            return _serifFont != null ? _serifFont : DepthHUD.UiFont;
+        }
+    }
 
     TideSkillContentView _content;
     TideSkillListRowView _rowPrefab;
@@ -166,7 +180,6 @@ public class TideSkillPanel : MonoBehaviour
                 return new[]
                 {
                     new UpgradeAttr { Label = "复制概率", Cur = SplitPercentAt(lv) + "%", Next = SplitPercentAt(next) + "%" },
-                    new UpgradeAttr { Label = "复制数量", Cur = SplitChildrenAt(lv) + " 颗", Next = SplitChildrenAt(next) + " 颗" },
                 };
             case "drop":
                 return new[]
@@ -249,7 +262,7 @@ public class TideSkillPanel : MonoBehaviour
             Title = "技能库",
             // 页签标题只要文字，不要图标（图标只在列表行 / 玩法钉上）
             TitleIcon = null,
-            ShowFooter = true,
+            ShowFooter = false,
             Build = parent =>
             {
                 _content = BuildOrLoadContent(parent);
@@ -640,7 +653,7 @@ public class TideSkillPanel : MonoBehaviour
             Id = "skill-up-" + id,
             Title = title,
             TitleIcon = null,   // 标题只要名字
-            ShowFooter = true,
+            ShowFooter = false,
             HideBack = true,    // 取消即返回，不显示左上角返回
             Build = parent => BuildUpgradeConfirmContent(parent, id, lv, nextLv, intro, attrs, cost, canAfford),
             OnShown = RefreshFooterDrops,
@@ -664,53 +677,74 @@ public class TideSkillPanel : MonoBehaviour
         UiModalShell.StretchToContentRoot(rt);
 
         // —— 上：等级 + 简介下移，避开 Shell 标题区 ——
-        var lvLine = MakeLabel(rt, "LvLine", "Lv" + lv + "  →  Lv" + nextLv, 13, FontStyle.Normal,
+        var lvLine = MakeLabel(rt, "LvLine", "Lv" + lv + "  →  Lv" + nextLv, 17, FontStyle.Normal,
             TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 1f), new Vector2(0f, -UiSlices.D(28f)), UiSlices.Ds(220f, 26f));
-        lvLine.color = CmpQuietCol;
+            new Vector2(0.5f, 1f), new Vector2(0f, -UiSlices.D(24f)), UiSlices.Ds(240f, 30f), serif: true);
+        lvLine.color = CmpNextCol;
 
-        var introT = MakeLabel(rt, "Intro", intro ?? "", 13, FontStyle.Normal,
+        var introT = MakeLabel(rt, "Intro", intro ?? "", 17, FontStyle.Normal,
             TextAnchor.UpperCenter,
-            new Vector2(0.5f, 1f), new Vector2(0f, -UiSlices.D(58f)), UiSlices.Ds(268f, 56f));
+            new Vector2(0.5f, 1f), new Vector2(0f, -UiSlices.D(58f)), UiSlices.Ds(300f, 76f), serif: true);
         introT.color = IntroCol;
         introT.horizontalOverflow = HorizontalWrapMode.Wrap;
         introT.verticalOverflow = VerticalWrapMode.Overflow;
-        introT.lineSpacing = 1.15f;
+        introT.lineSpacing = 1.75f;
 
         // —— 中：提升对比 ——
-        float midY = -UiSlices.D(150f);
-        var eyebrow = MakeLabel(rt, "CmpTitle", "提升效果", 12, FontStyle.Normal,
+        float midY = -UiSlices.D(164f);
+        var eyebrow = MakeLabel(rt, "CmpTitle", "提升效果", 15, FontStyle.Normal,
             TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 1f), new Vector2(0f, midY), UiSlices.Ds(200f, 22f));
-        eyebrow.color = CmpQuietCol;
+            new Vector2(0.5f, 1f), new Vector2(0f, midY), UiSlices.Ds(220f, 26f), serif: true);
+        eyebrow.color = GoldCol;
         UiOpenStyle.AddOrnDepthUnderline(eyebrow.transform, 72f, 12f, 2f);
 
-        float rowY = midY - UiSlices.D(36f);
+        float rowY = midY - UiSlices.D(52f);
         if (attrs != null)
         {
             for (int i = 0; i < attrs.Length; i++)
             {
                 bool primary = i == 0;
                 float blockH = PlaceAttrCompare(rt, "Attr" + i, attrs[i], rowY, primary);
-                rowY -= blockH + UiSlices.D(primary ? 18f : 10f);
+                rowY -= blockH + UiSlices.D(primary ? 16f : 12f);
             }
         }
 
-        // —— 下：花费 + 按钮整体上移，靠近对比区 ——
-        var costHint = MakeLabel(rt, "CostHint", "升级花费", 11, FontStyle.Normal,
+        // —— 下：花费（数值 + 单位）——
+        var costHint = MakeLabel(rt, "CostHint", "升级花费", 13, FontStyle.Normal,
             TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 0f), new Vector2(0f, UiSlices.D(168f)), UiSlices.Ds(160f, 20f));
+            new Vector2(0.5f, 0f), new Vector2(0f, UiSlices.D(202f)), UiSlices.Ds(180f, 24f), serif: true);
         costHint.color = CmpQuietCol;
 
-        var costT = MakeLabel(rt, "Cost", cost + " 水滴", 16, FontStyle.Bold,
-            TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 0f), new Vector2(0f, UiSlices.D(140f)), UiSlices.Ds(240f, 30f));
+        var costRow = new GameObject("CostRow");
+        costRow.transform.SetParent(rt, false);
+        var costRt = costRow.AddComponent<RectTransform>();
+        costRt.anchorMin = costRt.anchorMax = new Vector2(0.5f, 0f);
+        costRt.pivot = new Vector2(0.5f, 0.5f);
+        costRt.anchoredPosition = new Vector2(0f, UiSlices.D(156f));
+        costRt.sizeDelta = UiSlices.Ds(260f, 46f);
+        var costLayout = costRow.AddComponent<HorizontalLayoutGroup>();
+        costLayout.childAlignment = TextAnchor.MiddleCenter;
+        costLayout.spacing = UiSlices.D(6f);
+        costLayout.childControlWidth = true;
+        costLayout.childControlHeight = true;
+        costLayout.childForceExpandWidth = false;
+        costLayout.childForceExpandHeight = false;
+
+        var costT = MakeLabel(costRt, "Cost", cost.ToString(), 30, FontStyle.Bold,
+            TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(160f, 44f), serif: true);
         costT.color = canAfford
-            ? new Color(0.82f, 0.94f, 1f, 0.92f)
+            ? InkCol
             : new Color(1f, 0.42f, 0.45f, 0.95f);
+        costT.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+        var costUnit = MakeLabel(costRt, "Unit", "水滴", 15, FontStyle.Normal,
+            TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(44f, 28f), serif: true);
+        costUnit.color = CmpCurCol;
+        costUnit.horizontalOverflow = HorizontalWrapMode.Overflow;
+        LayoutRebuilder.ForceRebuildLayoutImmediate(costRt);
 
         MakeConfirmTextBtn(rt, "Cancel", "取消",
-            new Vector2(-UiSlices.D(88f), UiSlices.D(72f)), false, () =>
+            new Vector2(-UiSlices.D(88f), UiSlices.D(64f)), false, () =>
             {
                 SleepBugAudio.I?.Ui();
                 UiModalHost.Back();
@@ -718,7 +752,7 @@ public class TideSkillPanel : MonoBehaviour
         string captureId = id;
         int captureCost = cost;
         MakeConfirmTextBtn(rt, "Confirm", "确定",
-            new Vector2(UiSlices.D(88f), UiSlices.D(72f)), true, () =>
+            new Vector2(UiSlices.D(88f), UiSlices.D(64f)), true, () =>
             {
                 if (TryUpgrade(captureId, captureCost))
                     UiModalHost.Back();
@@ -737,48 +771,53 @@ public class TideSkillPanel : MonoBehaviour
         var brt = block.AddComponent<RectTransform>();
         brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 1f);
         brt.pivot = new Vector2(0.5f, 1f);
-        float h = primary ? UiSlices.D(78f) : UiSlices.D(64f);
+        float h = primary ? UiSlices.D(78f) : UiSlices.D(68f);
         brt.anchoredPosition = new Vector2(0f, topY);
         brt.sizeDelta = new Vector2(UiSlices.D(300f), h);
 
-        var label = MakeLabel(brt, "Label", attr.Label ?? "", 12, FontStyle.Normal,
+        // 属性名副标签：数值正上方居中
+        var label = MakeLabel(brt, "Label", attr.Label ?? "", 14, FontStyle.Normal,
             TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 1f), new Vector2(0f, -UiSlices.D(2f)), UiSlices.Ds(200f, 22f));
+            new Vector2(0.5f, 1f), Vector2.zero, UiSlices.Ds(240f, 22f), serif: true);
         label.color = CmpQuietCol;
 
-        int numSize = primary ? 34 : 26;
-        float numY = -UiSlices.D(primary ? 30f : 26f);
+        int curSize = primary ? 27 : 22;
+        int nextSize = primary ? 38 : 30;
+        float numY = -UiSlices.D(primary ? 30f : 28f);
+        float numH = UiSlices.D(primary ? 46f : 38f);
         float numW = UiSlices.D(primary ? 100f : 88f);
-        float gap = UiSlices.D(primary ? 56f : 48f);
+        float gap = UiSlices.D(primary ? 58f : 50f);
 
-        var cur = MakeLabel(brt, "Cur", attr.Cur ?? "", numSize, FontStyle.Bold,
+        var cur = MakeLabel(brt, "Cur", attr.Cur ?? "", curSize, FontStyle.Bold,
             TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 1f), new Vector2(-gap, numY), new Vector2(numW, UiSlices.D(44f)));
+            new Vector2(0.5f, 1f), new Vector2(-gap, numY), new Vector2(numW, numH), serif: true);
         cur.color = CmpCurCol;
 
-        var arrow = MakeLabel(brt, "Arrow", "→", primary ? 22 : 18, FontStyle.Normal,
+        var arrow = MakeLabel(brt, "Arrow", "→", 22, FontStyle.Normal,
             TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 1f), new Vector2(0f, numY + UiSlices.D(2f)), UiSlices.Ds(36f, 40f));
-        arrow.color = CmpQuietCol;
+            new Vector2(0.5f, 1f), new Vector2(0f, numY), new Vector2(UiSlices.D(36f), numH), serif: true);
+        arrow.color = GoldCol;
 
         bool changed = attr.Cur != attr.Next;
-        var next = MakeLabel(brt, "Next", attr.Next ?? "", numSize, FontStyle.Bold,
+        var next = MakeLabel(brt, "Next", attr.Next ?? "", nextSize, FontStyle.Bold,
             TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 1f), new Vector2(gap, numY), new Vector2(numW, UiSlices.D(44f)));
+            new Vector2(0.5f, 1f), new Vector2(gap, numY), new Vector2(numW, numH), serif: true);
         next.color = changed ? CmpNextCol : CmpQuietCol;
-
-        // 单位小字（仅主属性、且数值是 +N 形态时补「水滴」提示）
-        if (primary && !string.IsNullOrEmpty(attr.Next) && attr.Next.StartsWith("+")
-            && (attr.Label != null && attr.Label.IndexOf("概率") < 0))
-        {
-            var unit = MakeLabel(brt, "Unit", "水滴", 11, FontStyle.Normal,
-                TextAnchor.MiddleCenter,
-                new Vector2(0.5f, 1f), new Vector2(0f, -UiSlices.D(primary ? 68f : 56f)), UiSlices.Ds(80f, 18f));
-            unit.color = CmpQuietCol;
-            return h + UiSlices.D(4f);
-        }
+        next.horizontalOverflow = HorizontalWrapMode.Overflow;
+        if (changed)
+            AddCyanGlow(next);
 
         return h;
+    }
+
+    /// <summary>新值青字挂一层低透明青色微光（Shadow），不新增素材。</summary>
+    static void AddCyanGlow(Text t)
+    {
+        if (t == null) return;
+        var glow = t.gameObject.AddComponent<Shadow>();
+        glow.effectColor = new Color(0.663f, 0.784f, 0.780f, 0.35f);
+        glow.effectDistance = new Vector2(0f, UiSlices.D(1f));
+        glow.useGraphicAlpha = true;
     }
 
     static void MakeConfirmTextBtn(RectTransform parent, string name, string label,
@@ -790,7 +829,7 @@ public class TideSkillPanel : MonoBehaviour
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
         rt.pivot = new Vector2(0.5f, 0f);
         rt.anchoredPosition = anchoredPos;
-        rt.sizeDelta = UiSlices.Ds(132f, 52f);
+        rt.sizeDelta = UiSlices.Ds(132f, 58f);
 
         var img = go.AddComponent<Image>();
         img.sprite = UiSlices.White();
@@ -802,9 +841,9 @@ public class TideSkillPanel : MonoBehaviour
         if (onClick != null)
             btn.onClick.AddListener(() => onClick());
 
-        var t = MakeLabel(rt, "T", label, primary ? 20 : 17, FontStyle.Bold, TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 0.5f), new Vector2(0f, UiSlices.D(4f)), UiSlices.Ds(110f, 34f));
-        t.color = primary ? InkCol : new Color(0.72f, 0.86f, 0.94f, 0.82f);
+        var t = MakeLabel(rt, "T", label, 19, FontStyle.Bold, TextAnchor.MiddleCenter,
+            new Vector2(0.5f, 0.5f), new Vector2(0f, UiSlices.D(6f)), UiSlices.Ds(110f, 34f), serif: true);
+        t.color = primary ? InkCol : CmpCurCol;
         UiOpenStyle.AddOrnDepthUnderline(t.transform, primary ? 108f : 88f, 14f, 2f);
     }
 
@@ -841,8 +880,9 @@ public class TideSkillPanel : MonoBehaviour
         UiModalHost.RefreshFooterDrops(n);
     }
 
+    /// <param name="serif">true 时走思源宋体（升级确认弹窗）；默认 false 保持列表页 Noto Sans SC。</param>
     static Text MakeLabel(Transform parent, string name, string text, int designSize, FontStyle style,
-        TextAnchor align, Vector2 anchor, Vector2 pos, Vector2 size)
+        TextAnchor align, Vector2 anchor, Vector2 pos, Vector2 size, bool serif = false)
     {
         var go = new GameObject(name);
         go.transform.SetParent(parent, false);
@@ -855,7 +895,14 @@ public class TideSkillPanel : MonoBehaviour
         rt.anchoredPosition = pos;
         rt.sizeDelta = size;
         var t = go.AddComponent<Text>();
-        if (style == FontStyle.Bold && DepthHUD.UiFontBold != null)
+        if (serif)
+        {
+            // 宋体 Heavy 本身已是粗字重，不再叠 Unity 伪粗
+            var f = SerifFont;
+            t.font = f != null ? f : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.fontStyle = FontStyle.Normal;
+        }
+        else if (style == FontStyle.Bold && DepthHUD.UiFontBold != null)
         {
             t.font = DepthHUD.UiFontBold;
             t.fontStyle = FontStyle.Normal;

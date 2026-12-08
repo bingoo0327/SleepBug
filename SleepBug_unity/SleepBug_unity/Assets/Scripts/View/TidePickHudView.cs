@@ -47,9 +47,11 @@ public class TidePickHudView : MonoBehaviour
         dim.color = UiSlices.ModalDim;
         dim.raycastTarget = true;
 
-        const float cardW = 260f;
-        const float cardH = 420f;
-        const float gap = 36f;
+        // 竖屏口径：参考分辨率 750×1623（UiSlices.RefRes，高度优先缩放），
+        // 20:9 手机上可用宽度约 730；三卡行宽 = 3×200 + 2×16 = 632，左右仍有余量。
+        const float cardW = 200f;
+        const float cardH = 340f;
+        const float gap = 16f;
         float step = cardW + gap;
         float rowY = 20f;
 
@@ -69,7 +71,7 @@ public class TidePickHudView : MonoBehaviour
         hr.anchorMin = hr.anchorMax = new Vector2(0.5f, 0f);
         hr.pivot = new Vector2(0.5f, 0f);
         hr.anchoredPosition = new Vector2(0f, 48f);
-        hr.sizeDelta = new Vector2(880f, 40f);
+        hr.sizeDelta = new Vector2(660f, 40f);
 
         var view = root.AddComponent<TidePickHudView>();
         view.splitButton = splitBtn;
@@ -87,18 +89,20 @@ public class TidePickHudView : MonoBehaviour
     {
         Image hit;
         var cardRt = UiOpenStyle.BuildSkillPickCard(parent, name, pos, w, h, out hit);
+        // 2026-12-07：四角 L 形描边 1.5 在竖屏高缩放下偏细，加粗到 2.5（与 Prefab 烘焙值一致）
+        SetBracketThickness(cardRt, 2.5f);
         var btn = hit.gameObject.AddComponent<Button>();
         btn.transition = Selectable.Transition.None;
         btn.targetGraphic = hit;
 
-        const float iconSize = 112f;
+        const float iconSize = 96f;
         var icon = UiSlices.NewImage(cardRt, "Icon", iconSlice, false);
         icon.color = Color.white;
         icon.preserveAspect = true;
         icon.raycastTarget = false;
         UiSlices.Anchor(icon.rectTransform,
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(0f, -36f), new Vector2(iconSize, iconSize));
+            new Vector2(0f, -28f), new Vector2(iconSize, iconSize));
 
         var t = MakeLabel(cardRt, "Title", title, 32, FontStyle.Bold);
         t.alignment = TextAnchor.MiddleCenter;
@@ -106,7 +110,7 @@ public class TidePickHudView : MonoBehaviour
         tr.anchorMin = new Vector2(0f, 1f);
         tr.anchorMax = new Vector2(1f, 1f);
         tr.pivot = new Vector2(0.5f, 1f);
-        tr.anchoredPosition = new Vector2(0f, -200f);
+        tr.anchoredPosition = new Vector2(0f, -152f);
         tr.sizeDelta = new Vector2(-28f, 44f);
 
         desc = MakeLabel(cardRt, "Desc", "", 22, FontStyle.Normal);
@@ -116,9 +120,26 @@ public class TidePickHudView : MonoBehaviour
         var dr = desc.rectTransform;
         dr.anchorMin = new Vector2(0f, 0f);
         dr.anchorMax = new Vector2(1f, 1f);
-        dr.offsetMin = new Vector2(18f, 40f);
-        dr.offsetMax = new Vector2(-18f, -256f);
+        dr.offsetMin = new Vector2(14f, 32f);
+        dr.offsetMax = new Vector2(-14f, -204f);
         return btn;
+    }
+
+    /// <summary>四角 L 形描边线宽：BuildSkillPickCard 默认 1.5，竖屏高缩放下偏细；与 Prefab 同步为 2.5。</summary>
+    static void SetBracketThickness(RectTransform cardRt, float thickness)
+    {
+        for (int i = 0; i < cardRt.childCount; i++)
+        {
+            var child = cardRt.GetChild(i) as RectTransform;
+            if (child == null) continue;
+            string n = child.name;
+            bool horizontal = n.EndsWith("_H");
+            if (!horizontal && !n.EndsWith("_V")) continue;
+            var size = child.sizeDelta;
+            if (horizontal) size.y = thickness;
+            else size.x = thickness;
+            child.sizeDelta = size;
+        }
     }
 
     static Text MakeLabel(Transform parent, string name, string text, int size, FontStyle style)

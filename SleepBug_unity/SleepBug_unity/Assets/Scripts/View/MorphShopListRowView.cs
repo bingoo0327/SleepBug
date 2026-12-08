@@ -19,6 +19,13 @@ public class MorphShopListRowView : MonoBehaviour
     public GameObject actionRoot;
     public GameObject statusRoot;
 
+    [Header("Holo icon wobble")]
+    public float wobbleAmp = 15f;    // 正负 15 度
+    public float wobbleHz = 0.11f;   // 每秒约 0.11 个来回，慢
+
+    RectTransform _wobbleRt;
+    float _wobblePhase;
+
     LayoutElement _layout;
     Button _rowButton;
     Image _rowHit;
@@ -38,9 +45,9 @@ public class MorphShopListRowView : MonoBehaviour
     static readonly Color DescOff = new Color(0.4f, 0.45f, 0.5f, 0.7f);
     static readonly Color StatusOn = new Color(0.55f, 0.88f, 1f, 0.9f);
     static readonly Color StatusOff = new Color(0.4f, 0.45f, 0.5f, 0.7f);
-    static readonly Color ActionEquipped = new Color(0.5f, 0.9f, 1f, 0.9f);
-    static readonly Color ActionOn = new Color(0.8f, 0.95f, 1f, 0.92f);
-    static readonly Color ActionOff = new Color(0.55f, 0.62f, 0.68f, 0.55f);
+    static readonly Color ActionEquipped = new Color(0.55f, 0.93f, 1f, 1f);      // 使用中：亮青蓝
+    static readonly Color ActionOn       = new Color(0.98f, 0.99f, 1f, 0.96f);   // 可装备：白
+    static readonly Color ActionOff      = new Color(0.52f, 0.56f, 0.62f, 0.55f); // 未解锁：灰
 
     public void BindBio(string title, string desc, Sprite icon, bool revealed,
         string actionLabelText, bool actionInteractable, bool equipped, System.Action onClick)
@@ -54,7 +61,7 @@ public class MorphShopListRowView : MonoBehaviour
         SetIconVisible(true);
         ApplyBioLayout();
         ApplyCommon(title, desc ?? "", icon, revealed);
-        SetRowHeight(UiSlices.D(108f));
+        SetRowHeight(UiSlices.D(124f));
 
         if (statusRoot != null) statusRoot.SetActive(false);
         if (actionRoot != null) actionRoot.SetActive(true);
@@ -82,6 +89,19 @@ public class MorphShopListRowView : MonoBehaviour
                 });
             }
         }
+    }
+
+    /// <summary>生物行图标改为幻彩闪卡：白线稿当 alpha 遮罩，颜色由材质驱动。</summary>
+    public void ApplyHoloIcon(string formId, bool revealed)
+    {
+        if (iconFace == null) return;
+        var mat = SleepBugShaders.CodexHolo(formId);
+        if (mat == null) return;                 // 取不到就保留原 Sprite 兜底
+        iconFace.sprite = UiSlices.White();      // quad 用 1x1 白图，纹理由 _MaskTex 提供
+        iconFace.preserveAspect = false;
+        iconFace.material = mat;
+        iconFace.color = revealed ? Color.white : new Color(0.86f, 0.90f, 0.96f, 1f);
+        iconFace.raycastTarget = false;
     }
 
     /// <summary>
@@ -162,26 +182,32 @@ public class MorphShopListRowView : MonoBehaviour
         descText.text = body;
 
         float left = UiSlices.D(14f);
-        float rightPad = UiSlices.D(14f);
-        float descW = Mathf.Max(UiSlices.D(200f),
-            (root != null ? root.rect.width : UiSlices.D(310f)) - left - rightPad);
-        if (descW < UiSlices.D(200f)) descW = UiSlices.D(280f);
+        // 右侧让出状态列 D(110) + 间隙 D(12)，描述止步于状态列左侧并自然换行
+        float rightInset = UiSlices.D(110f) + UiSlices.D(12f);
+        float rowW = root != null ? root.rect.width : UiSlices.D(310f);
+        float descW = Mathf.Max(UiSlices.D(140f), rowW - left - rightInset);
 
         var descRt = descText.rectTransform;
         descRt.anchorMin = new Vector2(0f, 1f);
         descRt.anchorMax = new Vector2(0f, 1f);
         descRt.pivot = new Vector2(0f, 1f);
-        descRt.anchoredPosition = new Vector2(left, -UiSlices.D(42f));
         descRt.sizeDelta = new Vector2(descW, 8f);
 
         // preferredHeight 已按当前字号/换行给出本地位高，勿再除 scaleFactor
         float descH = Mathf.Max(UiSlices.D(28f), descText.preferredHeight + UiSlices.D(2f));
         descRt.sizeDelta = new Vector2(descW, descH);
 
-        float total = UiSlices.D(42f) + descH + UiSlices.D(16f);
-        float minRow = UiSlices.D(84f);
-        if (total < minRow) total = minRow;
-        SetRowHeight(total);
+        // 行高沿用生物行的 D(124f)；描述较短时把名称+描述整体垂直居中，
+        // 描述较长时按内容自适应加高（顶部 38 + 描述 + 底部 6）。
+        float contentH = UiSlices.D(38f) + descH + UiSlices.D(6f);
+        float minRow = UiSlices.D(124f);
+        float rowH = Mathf.Max(contentH, minRow);
+        float topShift = (rowH - contentH) * 0.5f;
+
+        descRt.anchoredPosition = new Vector2(left, -(UiSlices.D(38f) + topShift));
+        if (nameText != null)
+            nameText.rectTransform.anchoredPosition = new Vector2(left, -(UiSlices.D(8f) + topShift));
+        SetRowHeight(rowH);
     }
 
     void ToggleExpand()
@@ -255,8 +281,43 @@ public class MorphShopListRowView : MonoBehaviour
         }
     }
 
+    void Update()
+    {
+        if (_wobbleRt == null) return;
+        if (!_wobbleRt.gameObject.activeInHierarchy) return;
+        float t = Time.unscaledTime * wobbleHz * 2f * Mathf.PI + _wobblePhase;
+        _wobbleRt.localRotation = Quaternion.Euler(0f, Mathf.Sin(t) * wobbleAmp, 0f);
+    }
+
     void ApplyBioLayout()
     {
+        // 图标尺寸/位置兜底：prefab 行也要吃到 78（画布 150）的新尺寸
+        if (root != null)
+        {
+            var iconTf = root.Find("Icon") as RectTransform;
+            if (iconTf != null)
+            {
+                iconTf.anchorMin = new Vector2(0f, 0.5f);
+                iconTf.anchorMax = new Vector2(0f, 0.5f);
+                iconTf.pivot = new Vector2(0.5f, 0.5f);
+                iconTf.anchoredPosition = new Vector2(UiSlices.D(45f), 0f);
+                iconTf.sizeDelta = UiSlices.Ds(78f, 78f);
+
+                // prefab 里 Face 固定 80，这里强制拉伸铺满 Icon，遮罩才会画在 78 的 quad 上
+                var faceTf = iconTf.Find("Face") as RectTransform;
+                if (faceTf != null)
+                {
+                    faceTf.anchorMin = Vector2.zero;
+                    faceTf.anchorMax = Vector2.one;
+                    faceTf.offsetMin = Vector2.zero;
+                    faceTf.offsetMax = Vector2.zero;
+                }
+            }
+
+            _wobbleRt = iconTf;
+            _wobblePhase = (root != null ? Mathf.Abs(root.GetSiblingIndex()) : 0) * 0.9f;
+        }
+
         float left = UiSlices.D(92f);
         if (nameText != null)
         {
@@ -264,8 +325,9 @@ public class MorphShopListRowView : MonoBehaviour
             rt.anchorMin = new Vector2(0f, 1f);
             rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(left, -UiSlices.D(12f));
-            rt.sizeDelta = new Vector2(UiSlices.D(120f), UiSlices.D(28f));
+            rt.anchoredPosition = new Vector2(left, -UiSlices.D(30f));
+            rt.sizeDelta = new Vector2(UiSlices.D(152f), UiSlices.D(26f));
+            nameText.fontSize = Mathf.RoundToInt(UiSlices.D(18f));
         }
         if (descText != null)
         {
@@ -275,8 +337,9 @@ public class MorphShopListRowView : MonoBehaviour
             rt.anchorMin = new Vector2(0f, 1f);
             rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(left, -UiSlices.D(42f));
-            rt.sizeDelta = new Vector2(UiSlices.D(118f), UiSlices.D(48f));
+            rt.anchoredPosition = new Vector2(left, -UiSlices.D(56f));
+            rt.sizeDelta = new Vector2(UiSlices.D(152f), UiSlices.D(38f));
+            descText.fontSize = Mathf.RoundToInt(UiSlices.D(12f));
         }
         if (statusRoot != null)
         {
@@ -290,6 +353,29 @@ public class MorphShopListRowView : MonoBehaviour
                 srt.sizeDelta = UiSlices.Ds(100f, 28f);
             }
         }
+
+        // Action 尺寸/字号（prefab 行也保证生效）
+        if (actionRoot != null)
+        {
+            var art = actionRoot.transform as RectTransform;
+            if (art != null)
+            {
+                art.anchoredPosition = new Vector2(-UiSlices.D(6f), 0f);
+                art.sizeDelta = UiSlices.Ds(52f, 28f);
+            }
+        }
+        if (actionLabel != null) actionLabel.fontSize = Mathf.RoundToInt(UiSlices.D(16f));
+
+        // 分隔线居中收窄
+        if (root != null)
+        {
+            var div = root.Find("Divider");
+            if (div != null)
+            {
+                var drt = div as RectTransform;
+                if (drt != null) drt.sizeDelta = new Vector2(UiSlices.D(290f), drt.sizeDelta.y);
+            }
+        }
     }
 
     void ApplyEventLayout()
@@ -301,23 +387,31 @@ public class MorphShopListRowView : MonoBehaviour
             rt.anchorMin = new Vector2(0f, 1f);
             rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(left, -UiSlices.D(10f));
-            rt.sizeDelta = new Vector2(UiSlices.D(180f), UiSlices.D(28f));
+            rt.anchoredPosition = new Vector2(left, -UiSlices.D(8f));
+            // 名称列与描述列同宽，止步于右侧状态列之前
+            rt.sizeDelta = new Vector2(UiSlices.D(174f), UiSlices.D(28f));
+            nameText.fontSize = Mathf.RoundToInt(UiSlices.D(18f));
         }
+        if (descText != null)
+            descText.fontSize = Mathf.RoundToInt(UiSlices.D(12f));
         if (statusRoot != null)
         {
             var srt = statusRoot.transform as RectTransform;
             if (srt != null)
             {
-                srt.anchorMin = new Vector2(1f, 1f);
-                srt.anchorMax = new Vector2(1f, 1f);
-                srt.pivot = new Vector2(1f, 1f);
-                srt.anchoredPosition = new Vector2(-UiSlices.D(12f), -UiSlices.D(10f));
+                // 右侧状态在整行内垂直居中（与右侧按钮同口径）
+                srt.anchorMin = new Vector2(1f, 0.5f);
+                srt.anchorMax = new Vector2(1f, 0.5f);
+                srt.pivot = new Vector2(1f, 0.5f);
+                srt.anchoredPosition = new Vector2(-UiSlices.D(12f), 0f);
                 srt.sizeDelta = UiSlices.Ds(110f, 28f);
             }
         }
         if (statusText != null)
+        {
             statusText.alignment = TextAnchor.MiddleRight;
+            statusText.fontSize = Mathf.RoundToInt(UiSlices.D(12f));
+        }
     }
 
     void ApplyCommon(string title, string desc, Sprite icon, bool revealed)

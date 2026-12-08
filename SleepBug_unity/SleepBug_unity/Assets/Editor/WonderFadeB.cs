@@ -24,19 +24,25 @@ public static class WonderFadeB
     const int ShapeMaxSize = 512;
     const int RampMaxSize = 512;
 
-    // 30 个材质共用同一根渐变条（a01，8×512，顶部白 → 底部近黑）。
+    // 79 个材质共用同一根渐变条（a01，8×512，顶部白 → 底部近黑）。
     static readonly string SharedRampPath = RampDir + "/wonder_ramp_a01.png";
 
-    static readonly string[] Ids =
+    const string IdPrefix = "wonder_";
+
+    /// <summary>名单从 WonderCodex.Entries 派生（顺序一致），返回不带 wonder_ 前缀的短 id。</summary>
+    static List<string> AllIds()
     {
-        "sl_reefflat", "sl_kelp", "sl_coral",
-        "dn_buoy", "dn_whalefall", "dn_irongang",
-        "tw_freighter", "tw_flydutch", "tw_pirate",
-        "ut_ridge", "ut_coralfossil", "ut_brinepool", "ut_blacksmoker", "ut_bronzetree", "ut_volcano",
-        "mn_saltsnow", "mn_moai", "mn_disc", "mn_monolith", "mn_plesiosaur", "mn_beacon",
-        "ab_pillar", "ab_glasssponge", "ab_nodule", "ab_hydrate", "ab_gears", "ab_heart",
-        "sf_reefedge", "sf_spray", "sf_daybreak",
-    };
+        var ids = new List<string>(WonderCodex.Entries.Length);
+        for (int i = 0; i < WonderCodex.Entries.Length; i++)
+        {
+            string id = WonderCodex.Entries[i].Id;
+            if (string.IsNullOrEmpty(id)) continue;
+            ids.Add(id.StartsWith(IdPrefix, System.StringComparison.Ordinal)
+                ? id.Substring(IdPrefix.Length)
+                : id);
+        }
+        return ids;
+    }
 
     // 与 WonderPrefabGenerator 完全一致：直接写 0–255 归一化值，不做 sRGB/Linear 转换。
     static readonly Color BaseColor = new Color(0.121569f, 0.121569f, 0.121569f, 1f);
@@ -65,14 +71,15 @@ public static class WonderFadeB
 
         int made = 0;
         var missing = new List<string>();
+        var ids = AllIds();
 
-        // 共享 ramp 只加载一次，30 个材质都指向它。
+        // 共享 ramp 只加载一次，79 个材质都指向它。
         var sharedRamp = AssetDatabase.LoadAssetAtPath<Texture2D>(SharedRampPath);
         if (sharedRamp == null) missing.Add(SharedRampPath);
 
-        for (int i = 0; i < Ids.Length; i++)
+        for (int i = 0; i < ids.Count; i++)
         {
-            string id = Ids[i];
+            string id = ids[i];
             var shape = AssetDatabase.LoadAssetAtPath<Texture2D>(ShapePath(id));
             if (shape == null) missing.Add(ShapePath(id));
             if (shape == null || sharedRamp == null) continue;
@@ -85,8 +92,8 @@ public static class WonderFadeB
 
         if (missing.Count > 0)
             Debug.LogError("[WonderB] 缺贴图 " + missing.Count + " 张：\n" + string.Join("\n", missing));
-        Debug.Log("[WonderB] 生成材质球完成：成功 " + made + " / " + Ids.Length +
-                  "（shape 导入回读 " + shapeOk + "/" + Ids.Length + " + ramp 1/1，详见上方回读校验）");
+        Debug.Log("[WonderB] 生成材质球完成：成功 " + made + " / " + ids.Count +
+                  "（shape 导入回读 " + shapeOk + "/" + ids.Count + " + ramp 1/1，详见上方回读校验）");
     }
 
     static bool CreateOrUpdateMaterial(Shader shader, string id, Texture2D shape, Texture2D ramp)
@@ -134,9 +141,10 @@ public static class WonderFadeB
     {
         int ok = 0;
         var bad = new List<string>();
-        for (int i = 0; i < Ids.Length; i++)
+        var ids = AllIds();
+        for (int i = 0; i < ids.Count; i++)
         {
-            string id = Ids[i];
+            string id = ids[i];
             var mat = AssetDatabase.LoadAssetAtPath<Material>(MatPathB(id));
             if (mat == null)
             {
@@ -153,7 +161,7 @@ public static class WonderFadeB
 
         if (bad.Count > 0)
             Debug.LogWarning("[WonderB] 应用到 Prefab 有 " + bad.Count + " 项异常：\n" + string.Join("\n", bad));
-        Debug.Log("[WonderB] 应用到 Prefab 完成：" + ok + "/" + Ids.Length + " 已指向 B 材质。");
+        Debug.Log("[WonderB] 应用到 Prefab 完成：" + ok + "/" + ids.Count + " 已指向 B 材质。");
     }
 
     // ———————————————————————————————————————————————
@@ -164,9 +172,10 @@ public static class WonderFadeB
     {
         int ok = 0;
         var bad = new List<string>();
-        for (int i = 0; i < Ids.Length; i++)
+        var ids = AllIds();
+        for (int i = 0; i < ids.Count; i++)
         {
-            string id = Ids[i];
+            string id = ids[i];
             var mat = AssetDatabase.LoadAssetAtPath<Material>(MatPathOrig(id));
             if (mat == null)
             {
@@ -183,7 +192,7 @@ public static class WonderFadeB
 
         if (bad.Count > 0)
             Debug.LogWarning("[WonderB] 回退有 " + bad.Count + " 项异常：\n" + string.Join("\n", bad));
-        Debug.Log("[WonderB] 回退完成：" + ok + "/" + Ids.Length + " 已指回原材质。");
+        Debug.Log("[WonderB] 回退完成：" + ok + "/" + ids.Count + " 已指回原材质。");
     }
 
     /// <summary>实际预制体文件名兼容两种：wonder_&lt;id&gt;.prefab（现有生成器）与 &lt;id&gt;.prefab。</summary>
@@ -255,10 +264,11 @@ public static class WonderFadeB
         int changed = 0;
         int already = 0;
         var bad = new List<string>();
+        var ids = AllIds();
 
-        for (int i = 0; i < Ids.Length; i++)
+        for (int i = 0; i < ids.Count; i++)
         {
-            string id = Ids[i];
+            string id = ids[i];
             string path = PrefabAssetPath(id);
             if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null)
             {
@@ -325,7 +335,7 @@ public static class WonderFadeB
 
         if (bad.Count > 0)
             Debug.LogWarning("[WonderB] 收敛为单层有 " + bad.Count + " 项异常：\n" + string.Join("\n", bad));
-        Debug.Log("[WonderB] 收敛为单层完成：改动 " + changed + "，已是单层 " + already + "，总计 " + Ids.Length);
+        Debug.Log("[WonderB] 收敛为单层完成：改动 " + changed + "，已是单层 " + already + "，总计 " + ids.Count);
     }
 
     // ———————————————————————————————————————————————
@@ -347,9 +357,10 @@ public static class WonderFadeB
 
         EnsureFolder(PrefabDir);
 
-        for (int i = 0; i < Ids.Length; i++)
+        var ids = AllIds();
+        for (int i = 0; i < ids.Count; i++)
         {
-            string id = Ids[i];
+            string id = ids[i];
             string path = PrefabAssetPath(id);
             if (AssetDatabase.LoadAssetAtPath<GameObject>(path) != null)
             {
@@ -365,14 +376,7 @@ public static class WonderFadeB
                 continue;
             }
 
-            int level = 1;
-            var entry = WonderCodex.Find("wonder_" + id);
-            if (string.IsNullOrEmpty(entry.Id))
-                Debug.LogWarning("[WonderB] WonderCodex 找不到 wonder_" + id + "，Level 按 1 处理。");
-            else
-                level = entry.Level;
-
-            if (CreateSingleLayerPrefab(id, level, mat, quad)) created++;
+            if (CreateSingleLayerPrefab(id, mat, quad)) created++;
             else failed.Add(id);
         }
 
@@ -381,15 +385,12 @@ public static class WonderFadeB
 
         if (failed.Count > 0)
             Debug.LogError("[WonderB] 生成缺失 Prefab 失败 " + failed.Count + " 项：\n" + string.Join("\n", failed));
-        Debug.Log("[WonderB] 生成缺失 Prefab 完成：新建 " + created + " / 跳过 " + skipped + " / 总计 " + Ids.Length);
+        Debug.Log("[WonderB] 生成缺失 Prefab 完成：新建 " + created + " / 跳过 " + skipped + " / 总计 " + ids.Count);
     }
 
-    static bool CreateSingleLayerPrefab(string id, int level, Material mat, Mesh quad)
+    static bool CreateSingleLayerPrefab(string id, Material mat, Mesh quad)
     {
-        // 与既有单层 Prefab 同尺寸：L1=3.6 / L2=3.1 / L3=2.6 / L4=2.1 / L5=1.6。
-        float baseSize = 3.6f - (level - 1) * 0.5f;
-        float baseY = baseSize * 0.5f;
-
+        // 固定 5×5，与原批一致。
         var root = new GameObject("wonder_" + id);
         try
         {
@@ -399,9 +400,9 @@ public static class WonderFadeB
 
             var layer = new GameObject("layer_body");
             layer.transform.SetParent(root.transform, false);
-            layer.transform.localPosition = new Vector3(0f, baseY, 0f);
+            layer.transform.localPosition = Vector3.zero;
             layer.transform.localRotation = Quaternion.identity;
-            layer.transform.localScale = new Vector3(baseSize, baseSize, 1f);
+            layer.transform.localScale = new Vector3(5f, 5f, 1f);
 
             var mf = layer.AddComponent<MeshFilter>();
             mf.sharedMesh = quad;
@@ -458,13 +459,14 @@ public static class WonderFadeB
     // ———————————————————————————————————————————————
     // 导入设置
     // ———————————————————————————————————————————————
-    /// <summary>对 30 张 shape + 1 张共享 ramp 强制导入设置；返回本次重导成功的 shape 张数。</summary>
+    /// <summary>对 79 张 shape + 1 张共享 ramp 强制导入设置；返回本次重导成功的 shape 张数。</summary>
     static int ApplyAllImportSettings(bool reimport)
     {
         int n = 0;
-        for (int i = 0; i < Ids.Length; i++)
+        var ids = AllIds();
+        for (int i = 0; i < ids.Count; i++)
         {
-            if (ApplyOneSetting(ShapePath(Ids[i]), isRamp: false, reimport)) n++;
+            if (ApplyOneSetting(ShapePath(ids[i]), isRamp: false, reimport)) n++;
         }
         ApplyOneSetting(SharedRampPath, isRamp: true, reimport);
         return n;
@@ -515,13 +517,14 @@ public static class WonderFadeB
         var bad = new List<string>();
         int shapeOk = 0;
         int rampOk = 0;
+        var ids = AllIds();
 
-        for (int i = 0; i < Ids.Length; i++)
-            shapeOk += VerifyOne(ShapePath(Ids[i]), isRamp: false, bad);
+        for (int i = 0; i < ids.Count; i++)
+            shapeOk += VerifyOne(ShapePath(ids[i]), isRamp: false, bad);
         rampOk += VerifyOne(SharedRampPath, isRamp: true, bad);
 
         if (bad.Count == 0)
-            Debug.Log("[WonderB] 导入回读：shape " + shapeOk + "/" + Ids.Length + " + ramp " + rampOk + "/1 张设置生效（shape sRGB off / Clamp / 512 / mip on / alpha none / compressed；共享 ramp a01 sRGB off / Clamp / 512 / mip on / alpha none / uncompressed）。");
+            Debug.Log("[WonderB] 导入回读：shape " + shapeOk + "/" + ids.Count + " + ramp " + rampOk + "/1 张设置生效（shape sRGB off / Clamp / 512 / mip on / alpha none / compressed；共享 ramp a01 sRGB off / Clamp / 512 / mip on / alpha none / uncompressed）。");
         else
             Debug.LogError("[WonderB] 导入回读发现 " + bad.Count + " 张不合规：\n" + string.Join("\n", bad));
 

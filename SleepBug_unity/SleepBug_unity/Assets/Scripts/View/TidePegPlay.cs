@@ -92,8 +92,13 @@ public class TidePegPlay : MonoBehaviour
         var scaler = _root.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = UiSlices.RefRes;
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = 1f;   // 高度优先：纵向按屏高缩放，iPad 竖屏不裁上下
         _root.AddComponent<GraphicRaycaster>();
+        _root.AddComponent<UiSafeArea>();
+
+        // 根归一化为整屏（根 Canvas 无父矩形，走单点锚 + 尺寸/中心写法）。
+        var rootRt = _root.GetComponent<RectTransform>() ?? _root.AddComponent<RectTransform>();
+        UiSafeArea.StretchFull(rootRt);
 
         var bg = new GameObject("Bg");
         bg.transform.SetParent(_root.transform, false);
@@ -105,6 +110,8 @@ public class TidePegPlay : MonoBehaviour
         var bgImg = bg.AddComponent<Image>();
         bgImg.color = new Color(0.02f, 0.07f, 0.12f, 0.96f);
         bgImg.raycastTarget = true;
+        // 背景铺到物理屏幕，避免安全区根缩进后上下露出主玩法背景条。
+        UiSafeArea.StretchToScreen(bgRt);
 
         var et = bg.AddComponent<EventTrigger>();
         AddTrig(et, EventTriggerType.PointerDown, OnPtrDown);

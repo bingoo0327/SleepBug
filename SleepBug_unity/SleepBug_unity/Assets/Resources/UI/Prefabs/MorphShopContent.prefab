@@ -36,7 +36,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 657.7002, y: 1126.9366}
+  m_SizeDelta: {x: 657.7002, y: 1215.3992}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &7848478536553533278
 MonoBehaviour:
@@ -125,8 +125,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 1}
   m_AnchorMax: {x: 0.5, y: 1}
-  m_AnchoredPosition: {x: 0, y: -7.692383}
-  m_SizeDelta: {x: 615.39197, y: 53.8468}
+  m_AnchoredPosition: {x: 0, y: -103.8474}
+  m_SizeDelta: {x: 615.39197, y: 38.462}
   m_Pivot: {x: 0.5, y: 1}
 --- !u!222 &7419216629013644108
 CanvasRenderer:
@@ -157,7 +157,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 12800000, guid: b0ca8867c3b34b7da0b6c087b1536533, type: 3}
+    m_Font: {fileID: 12800000, guid: cfd27b83bbf510f49938cb8fefeed417, type: 3}
     m_FontSize: 25
     m_FontStyle: 0
     m_BestFit: 0
@@ -207,8 +207,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 0, y: -76.9234}
-  m_SizeDelta: {x: -15.384796, y: -134.6164}
+  m_AnchoredPosition: {x: 0, y: -150.0018}
+  m_SizeDelta: {x: -15.384796, y: -165.3866}
   m_Pivot: {x: 0.5, y: 1}
 --- !u!222 &1514044991646327524
 CanvasRenderer:
@@ -231,7 +231,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.01}
+  m_Color: {r: 0, g: 0, b: 0, a: 0}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1

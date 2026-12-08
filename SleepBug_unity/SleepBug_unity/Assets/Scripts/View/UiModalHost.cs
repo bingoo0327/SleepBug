@@ -23,7 +23,7 @@ public static class UiModalHost
         public System.Action OnTab0;
         public System.Action OnTab1;
         public bool ShowFooter = true;
-        /// <summary>隐藏左上角返回；升级确认等用「取消」代替时设 true。</summary>
+        /// <summary>已废弃：宿主统一隐藏左上角返回（点空白退出）。保留字段仅兼容旧调用。</summary>
         public bool HideBack;
         /// <summary>点遮罩回调；潮涌井门帘等「点空白退出」时赋值。</summary>
         public System.Action OnDim;
@@ -164,7 +164,7 @@ public static class UiModalHost
             OnTab0 = page.OnTab0,
             OnTab1 = page.OnTab1,
             ShowFooter = page.ShowFooter,
-            HideBack = page.HideBack,
+            HideBack = true,   // 统一隐藏左上角返回：所有弹窗页都靠点空白退出
             OnBack = Back,
             OnDim = page.OnDim ?? DefaultDimClose,   // 未显式指定的页面统一走「点空白关闭」
         });
@@ -326,7 +326,7 @@ public static class UiModalHost
             OnTab0 = page.OnTab0,
             OnTab1 = page.OnTab1,
             ShowFooter = page.ShowFooter,
-            HideBack = page.HideBack,
+            HideBack = true,   // 统一隐藏左上角返回：所有弹窗页都靠点空白退出
             OnBack = Back,
             OnDim = page.OnDim ?? DefaultDimClose,
         });

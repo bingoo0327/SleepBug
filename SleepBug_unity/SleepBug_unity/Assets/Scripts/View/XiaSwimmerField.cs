@@ -23,6 +23,18 @@ public class XiaSwimmerField : MonoBehaviour
     const int MaxXia = 2;
     /// <summary>点中一只小虾获得的水滴。</summary>
     public const int DropReward = 2;
+
+    // ---- 七彩稀有小虾：独立槽位，不占普通虾 MaxXia 名额 ----
+    /// <summary>场上七彩稀有小虾上限（独立于 MaxXia=2）。</summary>
+    const int MaxRareXia = 1;
+    /// <summary>点中七彩稀有小虾获得的水滴。</summary>
+    public const int RareDropReward = 8;
+    /// <summary>七彩稀有小虾出现间隔（秒），可调。</summary>
+    const float RareSpawnIntervalMin = 90f;
+    const float RareSpawnIntervalMax = 150f;
+    /// <summary>FindHitIndex 中代表稀有槽位的哨兵下标（普通池下标 >= 0）。</summary>
+    const int RareHitIndex = -2;
+
     const float DespawnDist = 28f;
     const float SpawnIntervalMin = 14f;
     const float SpawnIntervalMax = 26f;
@@ -43,6 +55,14 @@ public class XiaSwimmerField : MonoBehaviour
     GameObject _prefab;
     float _nextSpawnAt;
 
+    // 稀有七彩虾独立槽位（T == null 表示场上没有）
+    Xia _rare;
+    float _nextRareSpawnAt = float.PositiveInfinity;
+
+    // 材质兜底用的共享源（只在实例上克隆，不回写 Resources 素材）
+    Material _gelSource;
+    Material _eyeSource;
+
     struct FlyXia
     {
         public Transform T;
@@ -50,6 +70,8 @@ public class XiaSwimmerField : MonoBehaviour
         public Vector3 Scale0;
         public float StartTime;
         public bool Flashed;
+        /// <summary>到达水滴图标后入账的奖励；普通虾 2、七彩虾 8。</summary>
+        public int Reward;
     }
 
     readonly System.Collections.Generic.List<FlyXia> _flying =
@@ -63,7 +85,7 @@ public class XiaSwimmerField : MonoBehaviour
         _follow = follow;
         ClearAll();
 
-        _prefab = Resources.Load<GameObject>(SleepBugAssets.Xia);
+        _prefab = LoadXiaPrefab();
         if (_prefab == null)
             _prefab = Resources.Load<GameObject>(SleepBugAssets.XiaFbxFallback);
         if (_prefab == null)
@@ -73,11 +95,22 @@ public class XiaSwimmerField : MonoBehaviour
             return;
         }
 
+        _gelSource = Resources.Load<Material>("Characters/Xia/M_XiaGel");
+        _eyeSource = Resources.Load<Material>("Characters/Xia/M_XiaEye");
+        if (_gelSource == null)
+            Debug.LogWarning("小虾材质兜底：找不到 Resources/Characters/Xia/M_XiaGel");
+        if (_eyeSource == null)
+            Debug.LogWarning("小虾材质兜底：找不到 Resources/Characters/Xia/M_XiaEye");
+
         _pool = new Xia[MaxXia];
+        _rare = default;
         _nextSpawnAt = Time.time + Random.Range(2.5f, 5f);
+        ScheduleNextRare();
         TrySpawn(force: true);
         _nextSpawnAt = Time.time + Random.Range(SpawnIntervalMin * 0.5f, SpawnIntervalMin);
-        Debug.Log("荧光小虾：对角巡游（前/后分层），上限 " + MaxXia);
+        Debug.Log("荧光小虾：对角巡游（前/后分层），上限 " + MaxXia +
+                  "；七彩稀有上限 " + MaxRareXia + "，间隔 " +
+                  RareSpawnIntervalMin + "–" + RareSpawnIntervalMax + "s");
     }
 
     void LateUpdate()
@@ -93,17 +126,7 @@ public class XiaSwimmerField : MonoBehaviour
             var x = _pool[i];
             if (x.T == null) continue;
 
-            var pos = x.T.position;
-            pos.x += x.Vx * dt;
-            pos.y += x.Vy * dt;
-            pos.y += Mathf.Sin(t * 0.7f + x.BobPhase) * x.BobAmp * dt * 8f;
-            pos.z = x.Z;
-            x.T.SetPositionAndRotation(pos, FaceTravel(x.Vx, x.Vy));
-            x.T.localScale = Vector3.one * x.UniformScale;
-
-            float dx = pos.x - jelly.x;
-            float dy = pos.y - jelly.y;
-            if (dx * dx + dy * dy > DespawnDist * DespawnDist)
+            if (!UpdateSwim(ref x, jelly, dt, t))
             {
                 DestroyAt(i);
                 _nextSpawnAt = Mathf.Max(_nextSpawnAt, Time.time + Random.Range(5f, 10f));
@@ -113,35 +136,94 @@ public class XiaSwimmerField : MonoBehaviour
             _pool[i] = x;
         }
 
+        // 稀有七彩虾复用同一套巡游参数与逻辑
+        if (_rare.T != null)
+        {
+            var x = _rare;
+            if (UpdateSwim(ref x, jelly, dt, t))
+                _rare = x;
+            else
+            {
+                Destroy(x.T.gameObject);
+                _rare = default;
+                ScheduleNextRare();
+            }
+        }
+
         if (Time.time >= _nextSpawnAt)
             TrySpawn(force: false);
+        if (_rare.T == null && Time.time >= _nextRareSpawnAt)
+            TrySpawnRare();
 
         UpdateFlying();
     }
 
+    /// <summary>普通虾 / 七彩虾共用的巡游推进；返回 false 表示已超出离场距离。</summary>
+    bool UpdateSwim(ref Xia x, Vector3 jelly, float dt, float t)
+    {
+        var pos = x.T.position;
+        pos.x += x.Vx * dt;
+        pos.y += x.Vy * dt;
+        pos.y += Mathf.Sin(t * 0.7f + x.BobPhase) * x.BobAmp * dt * 8f;
+        pos.z = x.Z;
+        x.T.SetPositionAndRotation(pos, FaceTravel(x.Vx, x.Vy));
+        x.T.localScale = Vector3.one * x.UniformScale;
+
+        float dx = pos.x - jelly.x;
+        float dy = pos.y - jelly.y;
+        return dx * dx + dy * dy <= DespawnDist * DespawnDist;
+    }
+
     public bool HitsAt(Vector3 screenPos)
     {
-        return FindHitIndex(screenPos) >= 0;
+        // 稀有槽位用 RareHitIndex(-2) 表示，因此不能只判断 >= 0
+        return FindHitIndex(screenPos) != -1;
     }
 
     /// <summary>点中小虾：飞向水滴图标，到达后再入账。</summary>
     public bool TryCollectAt(Vector3 screenPos)
     {
         int i = FindHitIndex(screenPos);
+
+        // 稀有七彩虾：独立槽位，奖励更高，走同一条飞行入账链路
+        if (i == RareHitIndex)
+        {
+            if (_rare.T == null) return false;
+            var rareT = _rare.T;
+            Vector3 rarePos = rareT.position;
+            AddFlying(rareT, rarePos, RareDropReward);
+            _rare = default;
+            ScheduleNextRare();
+            PlayClickFx(rarePos);
+            return true;
+        }
+
         if (i < 0 || _pool[i].T == null) return false;
 
         var t = _pool[i].T;
         Vector3 pos = t.position;
+        AddFlying(t, pos, DropReward);
+        _pool[i] = default;
+        _nextSpawnAt = Mathf.Min(_nextSpawnAt, Time.time + Random.Range(6f, 12f));
+
+        PlayClickFx(pos);
+        return true;
+    }
+
+    void AddFlying(Transform t, Vector3 pos, int reward)
+    {
         _flying.Add(new FlyXia
         {
             T = t,
             From = pos,
             Scale0 = t.localScale,
-            StartTime = Time.time
+            StartTime = Time.time,
+            Reward = reward
         });
-        _pool[i] = default;
-        _nextSpawnAt = Mathf.Min(_nextSpawnAt, Time.time + Random.Range(6f, 12f));
+    }
 
+    void PlayClickFx(Vector3 pos)
+    {
         var bubbles = FindObjectOfType<BubbleSystem>();
         if (bubbles != null)
         {
@@ -150,7 +232,6 @@ public class XiaSwimmerField : MonoBehaviour
         }
 
         SleepBugAudio.I?.Click();
-        return true;
     }
 
     void UpdateFlying()
@@ -199,10 +280,10 @@ public class XiaSwimmerField : MonoBehaviour
                     && SleepBugSave.I.GetXiaMeetCount() <= 0
                     && !SleepBugSave.I.IsFirstXiaToastDone;
 
-                trash?.AddDrops(DropReward);
+                trash?.AddDrops(f.Reward);
                 SleepBugSave.I?.NotifyXiaCollected(1);
                 if (hud == null) hud = FindObjectOfType<DepthHUD>();
-                hud?.OnCollected(DropReward);
+                hud?.OnCollected(f.Reward);
                 SleepBugAudio.I?.Collect();
 
                 if (firstXia)
@@ -240,6 +321,19 @@ public class XiaSwimmerField : MonoBehaviour
                 best = i;
             }
         }
+
+        if (_rare.T != null)
+        {
+            var sp = cam.WorldToScreenPoint(_rare.T.position);
+            if (sp.z >= 0.1f)
+            {
+                float dx = sp.x - screenPos.x;
+                float dy = sp.y - screenPos.y;
+                float d2 = dx * dx + dy * dy;
+                if (d2 < bestDist) best = RareHitIndex;
+            }
+        }
+
         return best;
     }
 
@@ -256,11 +350,59 @@ public class XiaSwimmerField : MonoBehaviour
         if (slot < 0) return;
         if (!force && alive >= MaxXia) return;
 
-        SpawnAt(slot);
+        _pool[slot] = SpawnAt(false, slot);
         _nextSpawnAt = Time.time + Random.Range(SpawnIntervalMin, SpawnIntervalMax);
     }
 
-    void SpawnAt(int i)
+    /// <summary>七彩稀有小虾：独立槽位，最多 MaxRareXia 只。</summary>
+    void TrySpawnRare()
+    {
+        if (_pool == null || _prefab == null) return;
+        if (_rare.T != null) return;
+
+        _rare = SpawnAt(true, 0);
+        if (_rare.T != null)
+            _nextRareSpawnAt = float.PositiveInfinity; // 离场/收集后再排下一只
+        else
+            ScheduleNextRare();
+    }
+
+    /// <summary>调试：立刻强制刷出一只七彩稀有虾；场上已有则先清旧，便于连点重播。仅调试面板调用。</summary>
+    public void DebugSpawnRare()
+    {
+        if (_pool == null)
+        {
+            Debug.LogWarning("[Xia] 调试触发七彩虾：XiaSwimmerField 未初始化");
+            return;
+        }
+
+        if (_prefab == null)
+        {
+            Debug.LogWarning("[Xia] 调试刷七彩虾失败：prefab 不可用");
+            return;
+        }
+
+        // 对齐 FishSilhouetteField.DebugForceSchool：先清旧再刷新，便于连点重播
+        if (_rare.T != null)
+        {
+            Destroy(_rare.T.gameObject);
+            _rare = default;
+        }
+
+        _rare = SpawnAt(true, 0);
+        if (_rare.T != null)
+            ScheduleNextRare(); // 离场/被收集后仍按 90–150s 正常排下一只
+        else
+            Debug.LogWarning("[Xia] 调试刷七彩虾失败：prefab 不可用");
+    }
+
+    /// <summary>七彩虾离场或被收集后，重新随机一个 90–150s 的间隔。</summary>
+    void ScheduleNextRare()
+    {
+        _nextRareSpawnAt = Time.time + Random.Range(RareSpawnIntervalMin, RareSpawnIntervalMax);
+    }
+
+    Xia SpawnAt(bool rare, int i)
     {
         Vector3 jelly = _follow != null ? _follow.position : Vector3.zero;
         var cam = Camera.main;
@@ -283,7 +425,7 @@ public class XiaSwimmerField : MonoBehaviour
         pos0.x = x0;
         pos0.y = y0;
 
-        var cruise = new GameObject("XiaCruise_" + i).transform;
+        var cruise = new GameObject(rare ? "XiaCruise_rare" : "XiaCruise_" + i).transform;
         var go = Object.Instantiate(_prefab, cruise, false);
         go.name = "Model";
         go.transform.localPosition = Vector3.zero;
@@ -291,8 +433,13 @@ public class XiaSwimmerField : MonoBehaviour
         go.transform.localScale = Vector3.one;
 
         EnsureSwimAnim(go);
+        ApplyMaterialFallback(go);
         if (behind)
             DimGelMats(go);
+
+        // 七彩稀有虾：本实例 Gel 材质逐帧循环色相（眼珠 M_XiaEye 不参与）
+        if (rare)
+            go.AddComponent<RainbowXiaColorizer>().Bind(go);
 
         float meshSize = MeasureSize(go);
         float uniform = TargetSize / Mathf.Max(meshSize, 0.01f);
@@ -300,7 +447,7 @@ public class XiaSwimmerField : MonoBehaviour
         cruise.localScale = Vector3.one * uniform;
         cruise.SetPositionAndRotation(pos0, FaceTravel(vx, vy));
 
-        _pool[i] = new Xia
+        return new Xia
         {
             T = cruise,
             Vx = vx,
@@ -335,6 +482,110 @@ public class XiaSwimmerField : MonoBehaviour
             forward.Normalize();
         up = Vector3.Cross(forward, dir);
         return Quaternion.LookRotation(forward, up);
+    }
+
+    /// <summary>
+    /// Resources/Characters/Xia 下同名 Xia.fbx 与 Xia.prefab 并存，
+    /// Resources.Load&lt;GameObject&gt;("Characters/Xia/Xia") 实测会命中 FBX（材质全为 URP/Lit），
+    /// 导致小虾看起来像“材质丢失”。这里显式挑选带 JellyGel 材质的 Prefab。
+    /// </summary>
+    static GameObject LoadXiaPrefab()
+    {
+        var direct = Resources.Load<GameObject>(SleepBugAssets.Xia);
+        if (IsXiaPrefab(direct)) return direct;
+
+        var all = Resources.LoadAll<GameObject>("Characters/Xia");
+        if (all != null)
+        {
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (IsXiaPrefab(all[i])) return all[i];
+            }
+        }
+
+        if (direct != null)
+            Debug.LogWarning("小虾：未找到带 JellyGel 的 Xia Prefab，回退 FBX（材质为 URP/Lit）：" +
+                             SleepBugAssets.Xia);
+        return direct;
+    }
+
+    static bool IsXiaPrefab(GameObject go)
+    {
+        if (go == null) return false;
+        var rends = go.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < rends.Length; i++)
+        {
+            var mats = rends[i].sharedMaterials;
+            for (int m = 0; m < mats.Length; m++)
+            {
+                var mat = mats[m];
+                if (mat != null && mat.shader != null &&
+                    mat.shader.name == "SleepBug/JellyGel")
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 实例化后的材质兜底：只补 null / shader 丢失的槽位，已有效的材质一律保持原样，
+    /// 不会把 Gel 覆盖到 Eye 或反之。眼部（pCube8 / pCube9）补 M_XiaEye，其余补 M_XiaGel；
+    /// 只在运行时实例上克隆，不回写 Resources 源素材。
+    /// </summary>
+    void ApplyMaterialFallback(GameObject go)
+    {
+        var rends = go.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < rends.Length; i++)
+        {
+            var r = rends[i];
+            if (r == null) continue;
+
+            // 先用共享材质只读检查，健康 Renderer 不制造实例材质；确有缺失才取实例副本。
+            var shared = r.sharedMaterials;
+            bool needsFix = false;
+            for (int m = 0; m < shared.Length; m++)
+            {
+                var sm = shared[m];
+                if (sm == null || sm.shader == null) { needsFix = true; break; }
+            }
+            if (!needsFix) continue;
+
+            var mats = r.materials;
+            if (mats == null || mats.Length == 0) continue;
+
+            bool dirty = false;
+            for (int m = 0; m < mats.Length; m++)
+            {
+                var mat = mats[m];
+                if (mat != null && mat.shader != null) continue;
+
+                bool eye = IsEyeRenderer(r);
+                var src = eye ? _eyeSource : _gelSource;
+                if (src == null || src.shader == null)
+                {
+                    Debug.LogWarning("小虾材质兜底：缺少可用源材质 " +
+                                     (eye ? "M_XiaEye" : "M_XiaGel") +
+                                     "，Renderer " + r.name + " 槽 " + m + " 仍为空");
+                    continue;
+                }
+
+                mats[m] = Object.Instantiate(src);
+                dirty = true;
+                Debug.LogWarning("小虾材质兜底：Renderer " + r.name + " 槽 " + m +
+                                 " → " + src.name);
+            }
+
+            if (dirty) r.materials = mats;
+        }
+    }
+
+    /// <summary>Prefab 中 pCube8 / pCube9 为眼睛，其余为身体。</summary>
+    static bool IsEyeRenderer(Renderer r)
+    {
+        string n = r.gameObject.name;
+        return n.EndsWith("pCube8", System.StringComparison.Ordinal)
+            || n.EndsWith("pCube9", System.StringComparison.Ordinal)
+            || n.IndexOf("eye", System.StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     /// <summary>身后小虾：压低凝胶亮度 / 自发光（眼珠不动）。</summary>
@@ -418,6 +669,11 @@ public class XiaSwimmerField : MonoBehaviour
                 DestroyAt(i);
             _pool = null;
         }
+        if (_rare.T != null)
+            Destroy(_rare.T.gameObject);
+        _rare = default;
+        _nextRareSpawnAt = float.PositiveInfinity;
+
         for (int i = _flying.Count - 1; i >= 0; i--)
         {
             if (_flying[i].T != null) Destroy(_flying[i].T.gameObject);

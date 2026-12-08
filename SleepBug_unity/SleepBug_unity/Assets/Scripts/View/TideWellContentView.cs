@@ -12,10 +12,14 @@ public class TideWellContentView : MonoBehaviour
     public RectTransform wellIcon;
     public Text bodyText;
     public Text staminaText;
-    /// <summary>体力数值右侧的广告入口图标（运行时补节点；Prefab 没有也不报错）。</summary>
+    /// <summary>已停用（旧广告图标），保留字段仅为兼容。</summary>
     public RectTransform adIcon;
     /// <summary>非满体力时 stamina 下方的恢复倒计时（纯文本，不再可点）。</summary>
     public Text regenText;
+    /// <summary>（看广告恢复1点体力）文字按钮，13 号粗体纯白。</summary>
+    public Text adHint;
+    /// <summary>adHint 的透明点击热区。</summary>
+    public Button adHintButton;
     /// <summary>旧版绑在倒计时上的按钮，已停用，保留字段为 null。</summary>
     public Button staminaButton;
     public Text hintText;

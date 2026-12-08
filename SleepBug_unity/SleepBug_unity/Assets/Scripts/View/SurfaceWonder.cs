@@ -196,9 +196,14 @@ public class SurfaceWonder : MonoBehaviour
             var go = Object.Instantiate(prefab);
             go.name = "SurfaceWonder";
             _view = go.GetComponent<SurfaceWonderView>();
+            UiSafeArea.Ensure(go);
             if (_view != null && _view.dimImage == null)
                 _view.dimImage = _view.transform.Find("Dim")?.GetComponent<Image>();
             StretchDimFull(_view);
+            // Dim 铺到物理屏幕（安全区根缩进后，只铺满根会在上下留未遮罩条）。
+            UiSafeArea.StretchToScreen(_view != null && _view.dimImage != null
+                ? _view.dimImage.rectTransform
+                : null);
         }
         if (_view == null)
             _view = SurfaceWonderView.BuildCode(null);

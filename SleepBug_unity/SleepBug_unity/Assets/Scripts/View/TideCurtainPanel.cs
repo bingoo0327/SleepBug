@@ -44,7 +44,7 @@ public class TideCurtainPanel : MonoBehaviour
         {
             Id = "tide",
             Title = "潮涌井",
-            ShowFooter = true,
+            ShowFooter = false,
             HideBack = true, // 点空白即退出，不要左上角返回
             OnDim = () =>
             {
@@ -183,6 +183,13 @@ public class TideCurtainPanel : MonoBehaviour
         regen.gameObject.SetActive(false);
         y -= UiSlices.D(26f);
 
+        var adHint = MakeLabel(rt, "AdHint", "（看广告恢复1点体力）",
+            13, FontStyle.Bold, TextAnchor.MiddleCenter,
+            new Vector2(0.5f, 1f), new Vector2(0f, y), UiSlices.Ds(320f, 24f));
+        adHint.color = Color.white;
+        adHint.raycastTarget = false;
+        y -= UiSlices.D(26f);
+
         var hint = MakeLabel(rt, "Hint", TideSession.WindowHint(),
             12, FontStyle.Normal, TextAnchor.MiddleCenter,
             new Vector2(0.5f, 1f), new Vector2(0f, y), UiSlices.Ds(320f, 36f));
@@ -204,6 +211,8 @@ public class TideCurtainPanel : MonoBehaviour
         view.staminaText = stamina;
         view.regenText = regen;
         view.staminaButton = null;
+        view.adHint = adHint;
+        view.adHintButton = null;
         view.hintText = hint;
         view.playButton = playBtn;
         view.playLabel = playLabel;
@@ -215,9 +224,11 @@ public class TideCurtainPanel : MonoBehaviour
     void WireContent(TideWellContentView c)
     {
         if (c == null) return;
+        // 面板体力数字统一思源宋体（prefab 烘焙的是 NotoSansSC）
+        DepthHUD.ApplyUiFont(c.staminaText);
         EnsureBlankExitCatcher(c);
         EnsureRegenAndStaminaHit(c);
-        EnsureAdIcon(c);
+        EnsureAdHint(c);
         EnsureHint(c);
         // 非功能区不拦点击，让空白退出热区 / 遮罩接到
         DisableDecorativeRaycasts(c);
@@ -386,52 +397,54 @@ public class TideCurtainPanel : MonoBehaviour
         }
     }
 
-    /// <summary>体力数值右侧广告图标：紧贴文字右侧、与文字行垂直居中。</summary>
-    void EnsureAdIcon(TideWellContentView c)
+    /// <summary>「（看广告恢复1点体力）」文字按钮：无图标、无底板，只在文字上压一层透明热区。</summary>
+    void EnsureAdHint(TideWellContentView c)
     {
         if (c == null || c.staminaText == null) return;
         var parent = c.staminaText.transform.parent as RectTransform;
         if (parent == null) return;
 
-        var existing = parent.Find("AdIcon");
-        Image img;
-        if (existing != null)
+        // 旧版运行时补的广告图标：隐藏，不再参与布局与点击
+        var legacy = parent.Find("AdIcon");
+        if (legacy != null) legacy.gameObject.SetActive(false);
+
+        if (c.adHint == null)
         {
-            img = existing.GetComponent<Image>();
-            if (img == null) return;
+            var existing = parent.Find("AdHint");
+            if (existing != null) c.adHint = existing.GetComponent<Text>();
         }
-        else
+        if (c.adHint == null)
         {
-            img = UiSlices.NewImage(parent, "AdIcon", UiSlices.IconAd, false);
-            img.color = Color.white;
-            img.preserveAspect = true;
+            float y = c.regenText != null
+                ? c.regenText.rectTransform.anchoredPosition.y - UiSlices.D(26f)
+                : c.staminaText.rectTransform.anchoredPosition.y - UiSlices.D(54f);
+            c.adHint = MakeLabel(parent, "AdHint", "（看广告恢复1点体力）",
+                13, FontStyle.Bold, TextAnchor.MiddleCenter,
+                new Vector2(0.5f, 1f), new Vector2(0f, y), UiSlices.Ds(320f, 24f));
+            c.adHint.color = Color.white;
+        }
+        c.adHint.raycastTarget = false;
+
+        var hit = c.adHint.transform.Find("Hit") as RectTransform;
+        if (hit == null)
+        {
+            var go = new GameObject("Hit");
+            go.transform.SetParent(c.adHint.transform, false);
+            hit = go.AddComponent<RectTransform>();
+            hit.anchorMin = hit.anchorMax = new Vector2(0.5f, 0.5f);
+            hit.pivot = new Vector2(0.5f, 0.5f);
+            hit.anchoredPosition = Vector2.zero;
+            hit.sizeDelta = UiSlices.Ds(240f, 44f);
+            var img = go.AddComponent<Image>();
+            img.sprite = UiSlices.White();
+            img.color = new Color(1f, 1f, 1f, 0f);
             img.raycastTarget = true;
+            var b = go.AddComponent<Button>();
+            b.transition = Selectable.Transition.None;
+            b.targetGraphic = img;
+            b.onClick.AddListener(ShowAdConfirm);
         }
-
-        var rt = img.rectTransform;
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = UiSlices.Ds(20f, 20f);   // 1080×1920 实机视图约 50px
-
-        Canvas.ForceUpdateCanvases();
-        var stamRt = c.staminaText.rectTransform;
-        float x = stamRt.anchoredPosition.x + c.staminaText.preferredWidth * 0.5f
-                + UiSlices.D(4f) + UiSlices.D(20f) * 0.5f;
-        // 图标中心 = 体力文字行中心（stamRt 枢轴在顶边，行高 28）
-        float y = stamRt.anchoredPosition.y - UiSlices.Ds(28f, 28f).y * 0.5f;
-        rt.anchoredPosition = new Vector2(x, y);
-
-        var btn = img.GetComponent<Button>();
-        if (btn == null) btn = img.gameObject.AddComponent<Button>();
-        btn.transition = Selectable.Transition.None;
-        btn.targetGraphic = img;
-        btn.onClick.RemoveAllListeners();
-        btn.onClick.AddListener(ShowAdConfirm);
-        // 建节点时外框 CanvasGroup 尚不可交互，Button 会立刻打上禁用色（灰 0.78 / α0.5）；
-        // transition=None 后不会自动恢复，这里清回纯白。
-        img.canvasRenderer.SetColor(Color.white);
-        img.transform.SetAsLastSibling();
-        c.adIcon = rt;
+        c.adHintButton = c.adHint.GetComponentInChildren<Button>(true);
     }
 
     /// <summary>旧 Prefab 没有 Hint 节点：补一个提示行，供「看广告恢复了 1 点体力。」等文案使用。</summary>
@@ -445,18 +458,22 @@ public class TideCurtainPanel : MonoBehaviour
         if (existing != null) c.hintText = existing.GetComponent<Text>();
         if (c.hintText != null) return;
 
-        float y = c.regenText != null
-            ? c.regenText.rectTransform.anchoredPosition.y - UiSlices.D(26f)
-            : c.staminaText.rectTransform.anchoredPosition.y - UiSlices.D(54f);
+        float y = c.adHint != null
+            ? c.adHint.rectTransform.anchoredPosition.y - UiSlices.D(30f)
+            : (c.regenText != null
+                ? c.regenText.rectTransform.anchoredPosition.y - UiSlices.D(56f)
+                : c.staminaText.rectTransform.anchoredPosition.y - UiSlices.D(84f));
         c.hintText = MakeLabel(parent, "Hint", TideSession.WindowHint(),
             12, FontStyle.Normal, TextAnchor.MiddleCenter,
             new Vector2(0.5f, 1f), new Vector2(0f, y), UiSlices.Ds(320f, 36f));
         c.hintText.color = new Color(0.54f, 0.66f, 0.72f, 0.95f);
     }
 
-    /// <summary>看广告恢复 1 点体力的确认窗（黑 85% 遮罩 + 取消/确定文字按钮）。</summary>
+    /// <summary>看广告恢复 1 点体力的确认窗（黑 92% 遮罩 + 取消/确定文字按钮）。</summary>
     void ShowAdConfirm()
     {
+        if (SleepBugAd.Busy) return;   // 广告播放中不重复弹确认窗
+
         var save = SleepBugSave.Ensure();
         int s = save != null ? save.TideStamina : SleepBugSave.TideStaminaMax;
         if (s >= SleepBugSave.TideStaminaMax)
@@ -519,15 +536,22 @@ public class TideCurtainPanel : MonoBehaviour
     {
         SleepBugAudio.I?.Ui();
         DestroyAdConfirm();
-        var save = SleepBugSave.Ensure();
-        // TODO: 接激励视频；当前 stub 直接发放
-        Debug.Log("[TideCurtain] 播放激励视频（stub）：恢复 1 点体力");
-        if (save != null && save.TryGrantTideStaminaFromVideo())
+        SleepBugAd.ShowRewarded("tide-stamina", ok =>
         {
-            SetStickyHint("看广告恢复了 1 点体力。", 2.5f);
-            RefreshLabels();
-        }
-        else SetStickyHint("体力已满。", 2.5f);
+            if (!ok)
+            {
+                SetStickyHint("需要看完整支广告才能恢复体力。", 2.5f);
+                RefreshLabels();
+                return;
+            }
+            var save = SleepBugSave.Ensure();
+            if (save != null && save.TryGrantTideStaminaFromVideo())
+            {
+                SetStickyHint("看广告恢复了 1 点体力。", 2.5f);
+                RefreshLabels();
+            }
+            else SetStickyHint("体力已满。", 2.5f);
+        });
     }
 
     void DestroyAdConfirm()
@@ -538,7 +562,7 @@ public class TideCurtainPanel : MonoBehaviour
         _adConfirm = null;
     }
 
-    /// <summary>确认窗纯文字按钮：透明热区 200×72 + 40 号文字 + 按文字实际宽度的花纹下划线。</summary>
+    /// <summary>确认窗纯文字按钮：透明热区 200×72 + 52 号文字 + 按文字实际宽度的花纹下划线。</summary>
     static void MakeAdConfirmBtn(RectTransform parent, string name, string label,
         Vector2 anchoredPos, Color color, System.Action onClick)
     {
@@ -623,7 +647,7 @@ public class TideCurtainPanel : MonoBehaviour
         var save = SleepBugSave.Ensure();
         if (save == null || save.TideStamina < 1)
         {
-            SetStickyHint("体力不足。点体力旁的广告图标恢复。", 3f);
+            SetStickyHint("体力不足。点下方「看广告恢复1点体力」恢复。", 3f);
             RefreshLabels();
             return;
         }
@@ -672,14 +696,11 @@ public class TideCurtainPanel : MonoBehaviour
                 _content.regenText.text = "恢复  " + SleepBugSave.FormatTideStaminaRegen(
                     save.TideStaminaRegenRemainSeconds());
         }
-        if (_content.adIcon != null)
+        if (_content.adHint != null)
         {
-            var img = _content.adIcon.GetComponent<Image>();
-            if (img != null)
-            {
-                bool full = s >= SleepBugSave.TideStaminaMax;
-                img.color = full ? new Color(1f, 1f, 1f, 0.45f) : Color.white;
-            }
+            bool full = s >= SleepBugSave.TideStaminaMax;
+            _content.adHint.color = full ? new Color(1f, 1f, 1f, 0.45f) : Color.white;
+            if (_content.adHintButton != null) _content.adHintButton.interactable = !full;
         }
 
         if (_content.hintText != null)

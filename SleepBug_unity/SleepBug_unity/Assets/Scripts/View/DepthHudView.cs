@@ -15,13 +15,6 @@ public class DepthHudView : MonoBehaviour
     public Text depthText;
     public RectTransform depthOrn;
 
-    [Header("右侧竖轨")]
-    public Image barFill;
-    public RectTransform barMarker;
-    public Text pctText;
-    public Button rankButton;
-    public UiGlowBarStyle riseBarStyle;
-
     [Header("底栏 · 可在 Prefab 里直接拖 RectTransform 调大小/位置")]
     public Button tideButton;
     public RectTransform tideIcon;

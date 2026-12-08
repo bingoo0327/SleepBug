@@ -18,7 +18,15 @@ public class MorphShopPanel : MonoBehaviour
     UiModalHost.Page _page;
     MorphShopListRowView _rowPrefab;
 
+    // 广告随机试用：确认遮罩 + 倒计时节流
+    GameObject _trialAdConfirm;
+    string _trialPickId;
+    float _nextTrialUiAt;
+
     public static bool IsOpen => UiModalHost.CurrentId == "morph";
+
+    /// <summary>列表 viewport 顶部（设计稿 y）：试用横幅 52 + Hint 20 + 间距 6，整体随壳头上移。</summary>
+    static float TrialListTop => -UiSlices.D(78f);
 
     public static void Open()
     {
@@ -58,13 +66,16 @@ public class MorphShopPanel : MonoBehaviour
             {
                 _trash = Object.FindObjectOfType<TrashSpawner>();
                 CacheRowPrefab();
+                EnsureTrialBanner(_content);
                 HideLegacyEventSubBar();
                 RebuildList();
                 RefreshFooterDrops();
                 ClearHint();
+                RefreshTrialBanner();
             },
             OnHidden = () =>
             {
+                DestroyTrialAdConfirm();
                 _content = null;
             },
         };
@@ -86,6 +97,14 @@ public class MorphShopPanel : MonoBehaviour
         ClearHint();
     }
 
+    void Update()
+    {
+        if (!IsOpen || _content == null) return;
+        if (Time.unscaledTime < _nextTrialUiAt) return;
+        _nextTrialUiAt = Time.unscaledTime + 1f;
+        RefreshTrialBanner();
+    }
+
     /// <summary>旧版若残留「垃圾/瓶子/奇观」子栏，直接拆掉，避免挡列表/叠字。</summary>
     void HideLegacyEventSubBar()
     {
@@ -99,8 +118,8 @@ public class MorphShopPanel : MonoBehaviour
         if (_content.listViewport != null)
         {
             var off = _content.listViewport.offsetMax;
-            // 与 BuildContentCodeStatic 一致：紧贴 Hint 下方
-            _content.listViewport.offsetMax = new Vector2(off.x, -UiSlices.D(36f));
+            // 与 BuildContentCodeStatic + 试用横幅一致：列表顶到横幅下方
+            _content.listViewport.offsetMax = new Vector2(off.x, TrialListTop);
         }
     }
 
@@ -177,11 +196,11 @@ public class MorphShopPanel : MonoBehaviour
         var rt = root.AddComponent<RectTransform>();
         UiModalShell.StretchToContentRoot(rt);
 
-        float y = -UiSlices.D(4f);
+        float y = -UiSlices.D(54f);
         var hint = MakeLabel(rt, "Hint", "", 13, FontStyle.Normal, TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 1f), new Vector2(0f, y), UiSlices.Ds(320f, 28f));
+            new Vector2(0.5f, 1f), new Vector2(0f, y), UiSlices.Ds(320f, 20f));
         hint.color = new Color(0.54f, 0.66f, 0.72f, 0.95f);
-        y -= UiSlices.D(32f);
+        y = TrialListTop;
 
         var viewportGo = new GameObject("ListViewport");
         viewportGo.transform.SetParent(rt, false);
@@ -192,7 +211,7 @@ public class MorphShopPanel : MonoBehaviour
         viewport.offsetMax = new Vector2(-UiSlices.D(4f), y);
         viewport.pivot = new Vector2(0.5f, 1f);
         var vpHit = viewportGo.AddComponent<Image>();
-        vpHit.color = new Color(1f, 1f, 1f, 0.01f);
+        vpHit.color = new Color(0f, 0f, 0f, 0f);
         vpHit.raycastTarget = true;
         viewportGo.AddComponent<RectMask2D>();
 
@@ -232,7 +251,9 @@ public class MorphShopPanel : MonoBehaviour
         vlg.childControlHeight = true;
         vlg.childForceExpandWidth = true;
         vlg.childForceExpandHeight = false;
-        vlg.spacing = UiSlices.D(8f);
+        // 真机安全区下视口约 465 设计高（1467.33 根高 − 内容上 100 − 下 112 − 列表上 78 − 下 8），
+        // (124 + 10) 节拍 → 首屏 3 整行 + 第 4 行露半截（≈3.5 行）
+        vlg.spacing = UiSlices.D(10f);
         vlg.padding = new RectOffset(0, 0, 0, (int)UiSlices.D(8f));
 
         var csf = list.GetComponent<ContentSizeFitter>();
@@ -244,7 +265,7 @@ public class MorphShopPanel : MonoBehaviour
 
     static GameObject BuildListRowHierarchy(Transform parent)
     {
-        float rowH = UiSlices.D(108f);
+        float rowH = UiSlices.D(124f);
         float rowW = UiSlices.D(310f);
 
         var row = new GameObject("MorphShopListRow");
@@ -262,8 +283,8 @@ public class MorphShopPanel : MonoBehaviour
         var iconGo = new GameObject("Icon");
         iconGo.transform.SetParent(rowRt, false);
         var iconRt = iconGo.AddComponent<RectTransform>();
-        UiSlices.Anchor(iconRt, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-            new Vector2(UiSlices.D(8f), 0f), UiSlices.Ds(72f, 72f));
+        UiSlices.Anchor(iconRt, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(UiSlices.D(45f), 0f), UiSlices.Ds(78f, 78f));
         var iconBg = iconGo.AddComponent<Image>();
         iconBg.sprite = UiSlices.White();
         iconBg.color = new Color(1f, 1f, 1f, 0.08f);
@@ -273,20 +294,21 @@ public class MorphShopPanel : MonoBehaviour
         faceGo.transform.SetParent(iconGo.transform, false);
         var faceRt = faceGo.AddComponent<RectTransform>();
         Stretch(faceRt);
-        faceRt.offsetMin = new Vector2(UiSlices.D(6f), UiSlices.D(6f));
-        faceRt.offsetMax = new Vector2(-UiSlices.D(6f), -UiSlices.D(6f));
+        faceRt.offsetMin = Vector2.zero;
+        faceRt.offsetMax = Vector2.zero;
         var iconFace = faceGo.AddComponent<Image>();
         iconFace.sprite = UiSlices.White();
         iconFace.preserveAspect = true;
         iconFace.raycastTarget = false;
 
         float textL = UiSlices.D(92f);
-        var nameT = MakeLabel(rowRt, "Name", "名称", 16, FontStyle.Bold, TextAnchor.MiddleLeft,
-            new Vector2(0f, 1f), new Vector2(textL, -UiSlices.D(12f)), UiSlices.Ds(120f, 28f));
+        // 行高 124 下，名称 + 描述（26 + 38）整体垂直居中：上留 30、下留 30
+        var nameT = MakeLabel(rowRt, "Name", "名称", 18, FontStyle.Bold, TextAnchor.MiddleLeft,
+            new Vector2(0f, 1f), new Vector2(textL, -UiSlices.D(30f)), UiSlices.Ds(152f, 26f));
         nameT.color = new Color(0.91f, 0.957f, 1f, 0.92f);
 
         var descT = MakeLabel(rowRt, "Desc", "描述文案", 12, FontStyle.Normal, TextAnchor.UpperLeft,
-            new Vector2(0f, 1f), new Vector2(textL, -UiSlices.D(42f)), UiSlices.Ds(118f, 48f));
+            new Vector2(0f, 1f), new Vector2(textL, -UiSlices.D(56f)), UiSlices.Ds(152f, 38f));
         descT.color = new Color(0.72f, 0.83f, 0.89f, 0.88f);
 
         // Status (事件图鉴)
@@ -304,7 +326,7 @@ public class MorphShopPanel : MonoBehaviour
         actionGo.transform.SetParent(rowRt, false);
         var actionRt = actionGo.AddComponent<RectTransform>();
         UiSlices.Anchor(actionRt, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(-UiSlices.D(14f), 0f), UiSlices.Ds(100f, 48f));
+            new Vector2(-UiSlices.D(6f), 0f), UiSlices.Ds(52f, 28f));
         var actionHit = actionGo.AddComponent<Image>();
         actionHit.sprite = UiSlices.White();
         actionHit.color = new Color(1f, 1f, 1f, 0f);
@@ -312,15 +334,15 @@ public class MorphShopPanel : MonoBehaviour
         var actionBtn = actionGo.AddComponent<Button>();
         actionBtn.transition = Selectable.Transition.None;
         actionBtn.targetGraphic = actionHit;
-        var actionLabel = MakeLabel(actionRt, "T", "装备", 14, FontStyle.Bold, TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 0.55f), Vector2.zero, UiSlices.Ds(96f, 28f));
+        var actionLabel = MakeLabel(actionRt, "T", "装备", 16, FontStyle.Bold, TextAnchor.MiddleCenter,
+            new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(52f, 26f));
         actionLabel.color = new Color(0.8f, 0.95f, 1f, 0.92f);
 
         var div = new GameObject("Divider");
         div.transform.SetParent(rowRt, false);
         var divRt = div.AddComponent<RectTransform>();
         UiSlices.Anchor(divRt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, 0f), new Vector2(UiSlices.D(300f), Mathf.Max(1f, UiSlices.D(1f))));
+            new Vector2(0f, 0f), new Vector2(UiSlices.D(290f), Mathf.Max(1f, UiSlices.D(1f))));
         var divImg = div.AddComponent<Image>();
         divImg.sprite = UiSlices.White();
         divImg.color = new Color(1f, 1f, 1f, 0.12f);
@@ -391,6 +413,7 @@ public class MorphShopPanel : MonoBehaviour
         RelayoutList();
         if (_content.scroll != null)
             _content.scroll.verticalNormalizedPosition = 1f;
+        RefreshTrialBanner();
     }
 
     void RelayoutList()
@@ -436,6 +459,7 @@ public class MorphShopPanel : MonoBehaviour
             canClick,
             equipped,
             () => OnCardAction(id));
+        row.ApplyHoloIcon(unlocked ? form.Id : "Locked", unlocked);
     }
 
     /// <summary>
@@ -604,6 +628,9 @@ public class MorphShopPanel : MonoBehaviour
             return;
         }
 
+        // 永久装备优先：清掉临时试用，避免试用 Id 继续覆盖刚装备的永久皮肤
+        MorphShop.ClearTrial();
+
         var jelly = Object.FindObjectOfType<JellyViewController>();
         if (jelly != null)
         {
@@ -622,7 +649,274 @@ public class MorphShopPanel : MonoBehaviour
         UiModalHost.RefreshFooterDrops(n);
     }
 
-    static void RebindFollowers(JellyViewController jelly)
+    // —————————————— 广告随机试用（15 分钟）——————————————
+
+    /// <summary>常驻监测调用：试用到期 / 被清除时刷新已打开的图鉴列表与横幅。</summary>
+    public static void NotifyTrialChanged()
+    {
+        if (_instance == null || !IsOpen) return;
+        _instance.RebuildList();
+        _instance.RefreshTrialBanner();
+    }
+
+    void OnTrialButton()
+    {
+        if (SleepBugAd.Busy) return;
+
+        if (MorphShop.IsTrialActive)
+        {
+            SetHint("试用中：" + MorphShop.Find(MorphShop.TrialFormId).Name + " · 剩余 " +
+                    SleepBugSave.FormatTideStaminaRegen(MorphShop.TrialRemainSeconds()));
+            return;
+        }
+
+        var pick = MorphShop.PickRandomTrial();
+        if (string.IsNullOrEmpty(pick.Id))
+        {
+            SetHint("已全部拥有，无需试用。");
+            return;
+        }
+        ShowTrialAdConfirm(pick);
+    }
+
+    /// <summary>看广告确认窗（黑 92% 遮罩 + 取消/看广告文字按钮），参照潮涌井广告确认窗。</summary>
+    void ShowTrialAdConfirm(MorphShop.Form pick)
+    {
+        if (SleepBugAd.Busy) return;
+        if (_trialAdConfirm != null)
+        {
+            _trialAdConfirm.transform.SetAsLastSibling();
+            return;
+        }
+        _trialPickId = pick.Id;
+
+        Transform parent = UiModalHost.Shell != null && UiModalHost.Shell.canvas != null
+            ? UiModalHost.Shell.canvas.transform
+            : (_content != null ? _content.transform : transform);
+        var go = new GameObject("TrialAdConfirmOverlay");
+        go.transform.SetParent(parent, false);
+        var rt = go.AddComponent<RectTransform>();
+        Stretch(rt);
+        go.transform.SetAsLastSibling();
+
+        var dimGo = new GameObject("Dim");
+        dimGo.transform.SetParent(rt, false);
+        var dimRt = dimGo.AddComponent<RectTransform>();
+        Stretch(dimRt);
+        var dimImg = dimGo.AddComponent<Image>();
+        dimImg.sprite = UiSlices.White();
+        dimImg.color = new Color(0f, 0f, 0f, 0.92f);
+        dimImg.raycastTarget = true;
+        var dimBtn = dimGo.AddComponent<Button>();
+        dimBtn.transition = Selectable.Transition.None;
+        dimBtn.targetGraphic = dimImg;
+        dimBtn.onClick.AddListener(CancelTrialAdConfirm);
+
+        string msg = "随机抽到「" + pick.Name + "」\n看完广告可试用 15 分钟";
+        if (MorphShop.IsTrialActive)
+            msg += "\n将替换当前试用并重新计时";
+        var msgText = MakeLabel(rt, "Msg", msg, 20, FontStyle.Normal, TextAnchor.MiddleCenter,
+            new Vector2(0.5f, 0.5f), new Vector2(0f, UiSlices.D(30f)), UiSlices.Ds(320f, 150f));
+        msgText.color = new Color(0.91f, 0.957f, 1f, 0.95f);
+
+        MakeTrialAdButton(rt, "Cancel", "取消",
+            new Vector2(-UiSlices.D(78f), -UiSlices.D(60f)),
+            new Color(0.72f, 0.86f, 0.94f, 0.88f), CancelTrialAdConfirm);
+        MakeTrialAdButton(rt, "Confirm", "看广告",
+            new Vector2(UiSlices.D(78f), -UiSlices.D(60f)),
+            new Color(0.91f, 0.957f, 1f, 0.95f), ConfirmTrialAd, adIcon: true);
+
+        _trialAdConfirm = go;
+    }
+
+    void CancelTrialAdConfirm()
+    {
+        SleepBugAudio.I?.Ui();
+        DestroyTrialAdConfirm();
+    }
+
+    void ConfirmTrialAd()
+    {
+        SleepBugAudio.I?.Ui();
+        string id = _trialPickId;
+        DestroyTrialAdConfirm();
+        if (string.IsNullOrEmpty(id)) return;
+
+        SleepBugAd.ShowRewarded("morph-trial", ok =>
+        {
+            if (this == null) return;
+            if (!ok)
+            {
+                SetHint("需要看完整支广告才能试用。");
+                RefreshTrialBanner();
+                return;
+            }
+
+            MorphShop.BeginTrial(id, MorphShop.TrialDurationSeconds);
+            var jelly = Object.FindObjectOfType<JellyViewController>();
+            if (jelly != null)
+            {
+                jelly.Spawn(id);
+                RebindFollowers(jelly);
+            }
+            SetHint("试用开始：" + MorphShop.Find(id).Name + " · 15 分钟");
+            RebuildList();
+            RefreshTrialBanner();
+        });
+    }
+
+    void DestroyTrialAdConfirm()
+    {
+        if (_trialAdConfirm == null) return;
+        if (Application.isPlaying) Object.Destroy(_trialAdConfirm);
+        else Object.DestroyImmediate(_trialAdConfirm);
+        _trialAdConfirm = null;
+        _trialPickId = null;
+    }
+
+    static void MakeTrialAdButton(RectTransform parent, string name, string label,
+        Vector2 anchoredPos, Color color, System.Action onClick, bool adIcon = false)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = anchoredPos;
+        rt.sizeDelta = UiSlices.Ds(120f, 44f);
+
+        var img = go.AddComponent<Image>();
+        img.sprite = UiSlices.White();
+        img.color = new Color(1f, 1f, 1f, 0f);
+        img.raycastTarget = true;
+        var btn = go.AddComponent<Button>();
+        btn.transition = Selectable.Transition.None;
+        btn.targetGraphic = img;
+        btn.onClick.AddListener(() => onClick());
+
+        var t = MakeLabel(rt, "T", label, 18, FontStyle.Bold, TextAnchor.MiddleCenter,
+            new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(120f, 44f));
+        t.color = color;
+
+        if (adIcon)
+        {
+            // 图标贴文字左侧；文字整体右移，图标与文字作为一个视觉组居中
+            t.rectTransform.anchoredPosition = new Vector2(UiSlices.D(16f), 0f);
+
+            var icon = UiSlices.NewImage(rt, "AdIcon", UiSlices.IconAd, false);
+            icon.color = Color.white;
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            var irt = icon.rectTransform;
+            irt.anchorMin = irt.anchorMax = new Vector2(0f, 0.5f);
+            irt.pivot = new Vector2(0f, 0.5f);
+            irt.anchoredPosition = new Vector2(UiSlices.D(17f), 0f);
+            irt.sizeDelta = UiSlices.Ds(24f, 24f);
+        }
+    }
+
+    /// <summary>
+    /// 在 Hint 下方补建整宽试用横幅，并把列表顶到横幅下方。
+    /// 烘焙 Prefab 尚无该节点时运行时补建；已有引用则只校正列表顶部。
+    /// </summary>
+    static void EnsureTrialBanner(MorphShopContentView view)
+    {
+        if (view == null) return;
+        if (view.listViewport != null)
+        {
+            var off = view.listViewport.offsetMax;
+            if (off.y > TrialListTop)
+                view.listViewport.offsetMax = new Vector2(off.x, TrialListTop);
+        }
+        if (view.trialBanner != null) return;
+
+        var parent = view.transform as RectTransform;
+        if (parent == null) return;
+
+        var go = new GameObject("TrialBanner");
+        go.transform.SetParent(parent, false);
+        var rt = go.AddComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 1f);
+        rt.anchorMax = new Vector2(1f, 1f);
+        rt.pivot = new Vector2(0.5f, 1f);
+        rt.anchoredPosition = new Vector2(0f, -UiSlices.D(4f));
+        rt.sizeDelta = new Vector2(-UiSlices.D(8f), UiSlices.D(52f));
+
+        var bg = go.AddComponent<Image>();
+        bg.sprite = UiSlices.White();
+        bg.color = new Color(1f, 1f, 1f, 0f);   // 纯文字，不再显示底板
+        bg.raycastTarget = false;
+        view.trialBanner = rt;
+
+        // 透明点击热区：无底板、无图标，只承接按钮点击
+        var hitGo = new GameObject("Hit");
+        hitGo.transform.SetParent(rt, false);
+        var hitRt = hitGo.AddComponent<RectTransform>();
+        UiSlices.Anchor(hitRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            Vector2.zero, UiSlices.Ds(240f, 52f));
+        var hitImg = hitGo.AddComponent<Image>();
+        hitImg.sprite = UiSlices.White();
+        hitImg.color = new Color(1f, 1f, 1f, 0f);
+        hitImg.raycastTarget = true;
+        var btn = hitGo.AddComponent<Button>();
+        btn.transition = Selectable.Transition.None;
+        btn.targetGraphic = hitImg;
+        btn.onClick.AddListener(() =>
+        {
+            if (_instance != null) _instance.OnTrialButton();
+        });
+        view.trialButton = btn;
+
+        var text = MakeLabel(rt, "Text", "", 13, FontStyle.Normal, TextAnchor.MiddleCenter,
+            new Vector2(0.5f, 1f), Vector2.zero, Vector2.zero);
+        var trt = text.rectTransform;
+        trt.anchorMin = trt.anchorMax = new Vector2(0.5f, 1f);
+        trt.pivot = new Vector2(0.5f, 1f);
+        trt.sizeDelta = UiSlices.Ds(320f, 22f);
+        trt.anchoredPosition = new Vector2(0f, -UiSlices.D(4f));
+        text.color = new Color(0.81f, 0.88f, 0.93f, 0.95f);
+        view.trialText = text;
+
+        var sub = MakeLabel(rt, "Sub", "（看广告获得试用）", 15, FontStyle.Bold, TextAnchor.MiddleCenter,
+            new Vector2(0.5f, 1f), Vector2.zero, Vector2.zero);
+        var subRt = sub.rectTransform;
+        subRt.anchorMin = subRt.anchorMax = new Vector2(0.5f, 1f);
+        subRt.pivot = new Vector2(0.5f, 1f);
+        subRt.sizeDelta = UiSlices.Ds(320f, 24f);
+        subRt.anchoredPosition = new Vector2(0f, -UiSlices.D(26f));
+        sub.color = Color.white;
+        view.trialSubLabel = sub;
+
+        view.trialIcon = null;
+        view.trialButtonLabel = null;
+    }
+
+    void RefreshTrialBanner()
+    {
+        if (_content == null) return;
+        EnsureTrialBanner(_content);
+        if (_content.trialBanner == null) return;
+
+        if (MorphShop.IsTrialActive)
+        {
+            var form = MorphShop.Find(MorphShop.TrialFormId);
+            if (_content.trialText != null)
+                _content.trialText.text = form.Name + " · 试用剩余 " +
+                    SleepBugSave.FormatTideStaminaRegen(MorphShop.TrialRemainSeconds());
+            if (_content.trialSubLabel != null) _content.trialSubLabel.text = "（试用中）";
+            if (_content.trialButton != null) _content.trialButton.interactable = false;
+        }
+        else
+        {
+            if (_content.trialText != null)
+                _content.trialText.text = "随机体验一只生物 · 15 分钟";
+            if (_content.trialSubLabel != null) _content.trialSubLabel.text = "（看广告获得试用）";
+            if (_content.trialButton != null) _content.trialButton.interactable = true;
+        }
+    }
+
+    /// <summary>换形态后把海雪 / 鱼群 / 小虾 / 背景重新绑到新水母实例。</summary>
+    public static void RebindFollowers(JellyViewController jelly)
     {
         var t = jelly.Jelly;
         if (t == null) return;

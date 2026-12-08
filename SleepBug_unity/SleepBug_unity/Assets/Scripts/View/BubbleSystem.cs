@@ -313,10 +313,17 @@ public class BubbleSystem : MonoBehaviour
     {
         var cam = Camera.main;
         int layer = Random.Range(0, 3);
-        float size, z, speed;
-        if (layer == 0) { size = Random.Range(0.08f, 0.16f); z = 8f; speed = 0.08f; }
-        else if (layer == 1) { size = Random.Range(0.12f, 0.20f); z = BubblePlaneZ; speed = 0.12f; }
-        else { size = Random.Range(0.16f, 0.26f); z = -4f; speed = 0.16f; }
+        float z, baseSpeed, minSize, maxSize;
+        if (layer == 0) { minSize = 0.05f; maxSize = 0.35f; z = 8f; baseSpeed = 0.08f; }
+        else if (layer == 1) { minSize = 0.08f; maxSize = 0.22f; z = BubblePlaneZ; baseSpeed = 0.12f; }
+        else { minSize = 0.12f; maxSize = 0.40f; z = -4f; baseSpeed = 0.16f; }
+
+        // 近层约 18% 概率出「大泡」，与周围小泡拉开对比
+        bool big = layer == 2 && Random.value < 0.18f;
+        float size = big ? Random.Range(0.42f, 0.62f) : Random.Range(minSize, maxSize);
+        // 尺寸越大升得略慢：按本层区间归一化，倍率下限 0.6
+        float norm = Mathf.Clamp01((size - minSize) / Mathf.Max(0.0001f, maxSize - minSize));
+        float speed = baseSpeed * Mathf.Clamp(1f - 0.18f * norm, 0.6f, 1f);
 
         // 沿相机视野纵向分布生成（下缘略外 ~ 画面 90% 高度），靠淡入避免"突然冒出来"
         float camY = 0f, halfH = 4f, halfW = 7f;
@@ -355,6 +362,39 @@ public class BubbleSystem : MonoBehaviour
             Layer = layer,
             Burst = false
         });
+
+        if (!big) return;
+
+        // 大泡同帧带 1-2 颗小泡，位置在大泡附近 ±0.35；池只有 12 个，池空即跳过，不扩容
+        int extra = Random.Range(1, 3);
+        for (int i = 0; i < extra; i++)
+        {
+            if (_pool.Count == 0 || _live.Count >= MaxBubbles) break;
+            var et = Take();
+            if (et == null) continue;
+
+            float es = Random.Range(0.04f, 0.08f);
+            float enorm = Mathf.Clamp01((es - minSize) / Mathf.Max(0.0001f, maxSize - minSize));
+            float espeed = baseSpeed * Mathf.Clamp(1f - 0.18f * enorm, 0.6f, 1f);
+            et.position = new Vector3(
+                x + Random.Range(-0.35f, 0.35f),
+                y + Random.Range(-0.35f, 0.35f),
+                z);
+            et.localScale = Vector3.one * es;
+            _live.Add(new Bubble
+            {
+                T = et,
+                Rend = et.GetComponent<Renderer>(),
+                Mat = et.GetComponent<BubbleMatRef>()?.Mat,
+                Vel = Vector3.up * espeed + new Vector3(Random.Range(-0.05f, 0.05f), Random.Range(-0.02f, 0.03f), Random.Range(-0.03f, 0.03f)),
+                Life = 0f,
+                MaxLife = 240f,
+                Phase = Random.value * 10f,
+                Size = es,
+                Layer = layer,
+                Burst = false
+            });
+        }
     }
 
     void Update()

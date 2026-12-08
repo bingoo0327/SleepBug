@@ -181,8 +181,7 @@ public static class SleepBugUiSliceImporter
             "S_DropDot", "S_BubbleDot", "S_ArrowTri", "S_IconGear", "S_IconBack", "S_Knob",
             "S_PickCard", "S_ListRow", "S_IconSkillSplit", "S_IconSkillDrop", "S_IconSkillExplosion",
             "S_IconSkillBoost", "S_IconSkillBuoy",
-            "S_OrnDepth", "S_OrnTitle", "S_IconTrophy", "S_IconTide",
-            "S_RankFrame1", "S_RankFrame2", "S_RankFrame3", "S_RankSep",
+            "S_OrnDepth", "S_OrnTitle", "S_IconTide",
         };
         foreach (var n in all)
         {

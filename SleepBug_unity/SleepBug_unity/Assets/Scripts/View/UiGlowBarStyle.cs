@@ -27,10 +27,6 @@ public class UiGlowBarStyle : MonoBehaviour
     [Tooltip("厚度方向中间略提亮，不影响边缘锋利")]
     public float centerBoost = 0.12f;
 
-    [Header("方向")]
-    [Tooltip("竖条=自下而上；横条/划杆=自左向右")]
-    public bool vertical = true;
-
     [Header("引用（可空，自动查找）")]
     public Image trackImage;
     public Image fillRoot;
@@ -189,8 +185,8 @@ public class UiGlowBarStyle : MonoBehaviour
             AssetDatabase.CreateFolder("Assets/Resources/UI", "Generated");
 
         string assetPath = GenDir + "/BarGrad_" + gradientKey + ".png";
-        int w = vertical ? 4 : 128;
-        int h = vertical ? 128 : 4;
+        int w = 128;
+        int h = 4;
         var tex = MakeGradientTexture(w, h);
         File.WriteAllBytes(assetPath, tex.EncodeToPNG());
         Object.DestroyImmediate(tex);
@@ -217,8 +213,8 @@ public class UiGlowBarStyle : MonoBehaviour
     Sprite BuildRuntimeSprite()
     {
         ReleaseRuntimeSprite();
-        int w = vertical ? 4 : 128;
-        int h = vertical ? 128 : 4;
+        int w = 128;
+        int h = 4;
         _runtimeTex = MakeGradientTexture(w, h);
         _runtimeSprite = Sprite.Create(_runtimeTex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
         _runtimeSprite.name = "UiGlowBarRuntime";
@@ -232,17 +228,14 @@ public class UiGlowBarStyle : MonoBehaviour
         tex.wrapMode = TextureWrapMode.Clamp;
         tex.filterMode = FilterMode.Bilinear;
         var pixels = new Color32[w * h];
-        int alongMax = vertical ? (h - 1) : (w - 1);
+        int alongMax = w - 1;
         float boostAmt = Mathf.Clamp01(centerBoost);
         for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++)
         {
-            float along = alongMax <= 0 ? 0f
-                : (vertical ? y / (float)alongMax : x / (float)alongMax);
+            float along = alongMax <= 0 ? 0f : x / (float)alongMax;
             Color c = Color.Lerp(startColor, endColor, along);
-            float across = vertical
-                ? Mathf.Abs((x + 0.5f) / w - 0.5f) * 2f
-                : Mathf.Abs((y + 0.5f) / h - 0.5f) * 2f;
+            float across = Mathf.Abs((y + 0.5f) / h - 0.5f) * 2f;
             float boost = 1f + (1f - across) * boostAmt;
             c.r = Mathf.Clamp01(c.r * boost);
             c.g = Mathf.Clamp01(c.g * boost);
@@ -274,13 +267,12 @@ public class UiGlowBarStyle : MonoBehaviour
         }
     }
 
-    public static UiGlowBarStyle Ensure(GameObject host, bool verticalBar,
+    public static UiGlowBarStyle Ensure(GameObject host,
         Image track = null, Image fill = null, Image core = null, Image knob = null)
     {
         if (host == null) return null;
         var style = host.GetComponent<UiGlowBarStyle>();
         if (style == null) style = host.AddComponent<UiGlowBarStyle>();
-        style.vertical = verticalBar;
         if (track != null) style.trackImage = track;
         if (fill != null) style.fillRoot = fill;
         if (core != null) style.coreImage = core;

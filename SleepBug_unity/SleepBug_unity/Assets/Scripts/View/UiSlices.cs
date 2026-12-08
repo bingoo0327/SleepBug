@@ -23,9 +23,9 @@ public static class UiSlices
     public static readonly Vector2 RefRes = new Vector2(750f, 844f * K);
 
     /// <summary>
-    /// 弹窗全屏遮罩色（拾色器 RGBA 5,15,26,210）——比旧版更深、更不透。
+    /// 弹窗全屏遮罩色（RGBA 1,6,12,235 ≈ 纯黑 92%）——压住背景残影，前景文字/数值不混。
     /// </summary>
-    public static readonly Color ModalDim = new Color(5f / 255f, 15f / 255f, 26f / 255f, 210f / 255f);
+    public static readonly Color ModalDim = new Color(1f / 255f, 6f / 255f, 12f / 255f, 235f / 255f);
 
     // —— 资源名常量（与 Slice Sheet 一一对应）——
     // 注释为实际 PNG 尺寸 + 有效 border（须 left+right < w）
@@ -47,8 +47,7 @@ public static class UiSlices
     public const string IconGear    = "S_IconGear";     // 设置齿轮（主玩法.psd）
     public const string IconBack    = "S_IconBack";     // 28×28  无切点
     public const string IconVideo   = "S_IconVideo";    // 128×128 看视频站位图（白色播放，无切点）
-    public const string IconAd      = "S_IconAd";       // 120×120 广告入口图标（白色占位，待替换）
-    public const string IconTrophy  = "S_IconTrophy";   // 右轨顶奖杯 → 排行/里程碑
+    public const string IconAd      = "S_IconAd";       // 128×128 广告入口图标（复古电视白色剪影，无切点）
     public const string IconTide    = "S_IconTide";     // 底栏左 · 四瓣潮涌井入口
     public const string OrnDepth    = "S_OrnDepth";     // 主 HUD 深度下 / 按钮下划线花纹（细长）
     public const string OrnTitle    = "S_OrnTitle";     // 模态标题两侧装饰花边（UiModalShell）
@@ -62,22 +61,6 @@ public static class UiSlices
     public const string IconPickSuck  = "S_IconPickSuck";  // 128×128 吸垃圾（仅 2D 版磁吸遗留，3D 已不用）
     public const string IconSkillBoost = "S_IconSkillBoost"; // 128×128 技能库·加速浪
     public const string IconSkillBuoy  = "S_IconSkillBuoy";  // 128×128 技能库·上浮力
-    public const string RankFrame1     = "S_RankFrame1";     // 第 1 名行背景（含数字）
-    public const string RankFrame2     = "S_RankFrame2";     // 第 2 名行背景（含数字）
-    public const string RankFrame3     = "S_RankFrame3";     // 第 3 名行背景（含数字）
-    public const string RankSep        = "S_RankSep";        // 行底分隔线
-
-    /// <summary>排行榜前三名背景（1→Frame1）；越界返回 null。</summary>
-    public static string RankFrameSlice(int rankOneBased)
-    {
-        switch (rankOneBased)
-        {
-            case 1: return RankFrame1;
-            case 2: return RankFrame2;
-            case 3: return RankFrame3;
-            default: return null;
-        }
-    }
 
     /// <summary>技能库 id → 圆形图标资源名。</summary>
     public static string SkillIconSlice(string skillId)

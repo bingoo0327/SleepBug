@@ -33,7 +33,7 @@ public class SettingsPanel : MonoBehaviour
         {
             Id = "settings",
             Title = "设置",
-            ShowFooter = true,
+            ShowFooter = false,
             Build = parent =>
             {
                 _content = BuildOrLoadContent(parent);
@@ -242,9 +242,25 @@ public class SettingsPanel : MonoBehaviour
         {
             var style = slider.GetComponent<UiGlowBarStyle>();
             style.Apply();
-            return;
         }
-        UiGlowBar.ApplyToSlider(slider);
+        else
+        {
+            UiGlowBar.ApplyToSlider(slider);
+        }
+        EnsureSliderHitArea(slider);
+    }
+
+    /// <summary>设置页滑杆整根都可点/可拖；透明命中层不改变视觉。</summary>
+    static void EnsureSliderHitArea(Slider slider)
+    {
+        if (slider == null) return;
+        var img = slider.GetComponent<Image>();
+        if (img == null) img = slider.gameObject.AddComponent<Image>();
+        img.sprite = UiSlices.White();
+        img.type = Image.Type.Simple;
+        img.color = new Color(1f, 1f, 1f, 0f);
+        img.preserveAspect = false;
+        img.raycastTarget = true;
     }
 
     void RefreshFromAudio()
@@ -278,7 +294,8 @@ public class SettingsPanel : MonoBehaviour
             new Vector2(0f, 1f), new Vector2(UiSlices.D(8f), -UiSlices.D(2f)), UiSlices.Ds(120f, 28f))
             .color = new Color(0.72f, 0.83f, 0.89f, 1f);
 
-        slider = MakeSlider(rt, new Vector2(UiSlices.D(8f), -UiSlices.D(32f)), UiSlices.Ds(310f, 22f));
+        // 设置页滑杆根加高到 D(38)：整条可点区域更厚，便于手指点中。
+        slider = MakeSlider(rt, new Vector2(UiSlices.D(8f), -UiSlices.D(32f)), UiSlices.Ds(310f, 38f));
         return y - UiSlices.D(78f);
     }
 
@@ -349,14 +366,16 @@ public class SettingsPanel : MonoBehaviour
         var handleArea = new GameObject("Handle Slide Area");
         handleArea.transform.SetParent(go.transform, false);
         var har = handleArea.AddComponent<RectTransform>();
-        float knob = UiSlices.D(UiGlowBar.DefaultKnobDesign);
+        // 仅设置页放大旋钮；不改 UiGlowBar.DefaultKnobDesign 这一全局常量。
+        const float knobDesign = 22f;
+        float knob = UiSlices.D(knobDesign);
         har.anchorMin = new Vector2(0f, 0.5f);
         har.anchorMax = new Vector2(1f, 0.5f);
         har.pivot = new Vector2(0.5f, 0.5f);
         har.sizeDelta = new Vector2(-knob, knob);
         har.anchoredPosition = Vector2.zero;
 
-        var handle = UiGlowBar.CreateKnob(handleArea.transform, "Handle", UiGlowBar.DefaultKnobDesign);
+        var handle = UiGlowBar.CreateKnob(handleArea.transform, "Handle", knobDesign);
         handle.raycastTarget = true;
         var hr = handle.rectTransform;
 
@@ -368,6 +387,7 @@ public class SettingsPanel : MonoBehaviour
         slider.minValue = 0f;
         slider.maxValue = 1f;
         UiGlowBar.BindHorizontal(go, track, fill, handle);
+        EnsureSliderHitArea(slider);
         return slider;
     }
 }

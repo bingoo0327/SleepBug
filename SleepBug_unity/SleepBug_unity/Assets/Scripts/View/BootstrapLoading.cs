@@ -139,14 +139,12 @@ public class BootstrapLoading : MonoBehaviour
         var scaler = root.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = UiSlices.RefRes;
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = 1f;   // 高度优先：纵向按屏高缩放，iPad 竖屏不裁上下
         root.AddComponent<GraphicRaycaster>();
+        root.AddComponent<UiSafeArea>();
 
         var rootRt = root.GetComponent<RectTransform>() ?? root.AddComponent<RectTransform>();
-        rootRt.anchorMin = Vector2.zero;
-        rootRt.anchorMax = Vector2.one;
-        rootRt.offsetMin = Vector2.zero;
-        rootRt.offsetMax = Vector2.zero;
+        UiSafeArea.StretchFull(rootRt);
 
         _group = root.AddComponent<CanvasGroup>();
         _group.alpha = 1f;

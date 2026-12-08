@@ -31,7 +31,7 @@ Material:
     - _Glow: 0.32
     - _Wrap: 0.58
     m_Colors:
-    - _BaseColor: {r: 0.6981132, g: 0.67174447, b: 0.49065503, a: 1}
+    - _BaseColor: {r: 0.19607843, g: 0.2901961, b: 0.5137255, a: 1}
     - _FresnelColor: {r: 0.5471698, g: 0.5411122, b: 0.43618724, a: 1}
     - _MidColor: {r: 0.25490198, g: 0.11764483, b: 0.03529412, a: 1}
   m_BuildTextureStacks: []

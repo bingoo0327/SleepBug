@@ -12,14 +12,6 @@ public static class UiGlowBar
     public static readonly Color KnobTint = Color.white;
     public const float DefaultKnobDesign = 12f;
 
-    /// <summary>竖向 Fill 根（自下向上涨）。</summary>
-    public static Image BuildVerticalFill(Transform track, string name = "Fill")
-    {
-        var root = MakeRoot(track, name);
-        AddCore(root.transform);
-        return root;
-    }
-
     /// <summary>
     /// 横向 Fill 根（Slider.fillRect）。
     /// <paramref name="stretch"/> 为 false 时由调用方设锚点/尺寸。
@@ -37,18 +29,6 @@ public static class UiGlowBar
         return UiOpenStyle.AddFlatPlate(parent, name, color ?? Track);
     }
 
-    /// <summary>在轨道根上挂 Style 并刷新渐变（竖条）。</summary>
-    public static UiGlowBarStyle BindVertical(GameObject trackRoot, Image track, Image fill, Image knob)
-    {
-        Image core = null;
-        if (fill != null)
-        {
-            var c = fill.transform.Find("Core");
-            if (c != null) core = c.GetComponent<Image>();
-        }
-        return UiGlowBarStyle.Ensure(trackRoot, true, track, fill, core, knob);
-    }
-
     /// <summary>在划杆根上挂 Style 并刷新渐变（横条）。</summary>
     public static UiGlowBarStyle BindHorizontal(GameObject sliderOrTrackRoot, Image track, Image fill, Image knob)
     {
@@ -58,7 +38,7 @@ public static class UiGlowBar
             var c = fill.transform.Find("Core");
             if (c != null) core = c.GetComponent<Image>();
         }
-        return UiGlowBarStyle.Ensure(sliderOrTrackRoot, false, track, fill, core, knob);
+        return UiGlowBarStyle.Ensure(sliderOrTrackRoot, track, fill, core, knob);
     }
 
     public static Image CreateKnob(Transform parent, string name, float designSize = DefaultKnobDesign)
@@ -86,59 +66,6 @@ public static class UiGlowBar
             knob.sizeDelta = UiSlices.Ds(designSize, designSize);
         StripChild(knob.parent, knob.name + "Glow");
         return img;
-    }
-
-    public static Image UpgradeVerticalFill(Image oldFill)
-    {
-        if (oldFill == null) return null;
-        var core = oldFill.transform.Find("Core");
-        if (core != null)
-        {
-            StripChild(oldFill.transform, "Glow");
-            var parent = oldFill.transform.parent;
-            if (parent != null)
-            {
-                var trackImg = parent.GetComponent<Image>();
-                var knobT = parent.Find("Marker");
-                var knobImg = knobT != null ? knobT.GetComponent<Image>() : null;
-                BindVertical(parent.gameObject, trackImg, oldFill, knobImg);
-            }
-            return oldFill;
-        }
-
-        var host = oldFill.transform.parent;
-        var frt = oldFill.rectTransform;
-        var amin = frt.anchorMin;
-        var amax = frt.anchorMax;
-        var pivot = frt.pivot;
-        var pos = frt.anchoredPosition;
-        var offMin = frt.offsetMin;
-        var offMax = frt.offsetMax;
-        var sd = frt.sizeDelta;
-        var name = oldFill.gameObject.name;
-
-        oldFill.gameObject.SetActive(false);
-        if (Application.isPlaying) Object.Destroy(oldFill.gameObject);
-        else Object.DestroyImmediate(oldFill.gameObject);
-
-        var fill = BuildVerticalFill(host, name);
-        var nrt = fill.rectTransform;
-        nrt.anchorMin = amin;
-        nrt.anchorMax = amax;
-        nrt.pivot = pivot;
-        nrt.anchoredPosition = pos;
-        nrt.offsetMin = offMin;
-        nrt.offsetMax = offMax;
-        nrt.sizeDelta = sd;
-
-        if (host != null)
-        {
-            var trackImg = host.GetComponent<Image>();
-            var knobT = host.Find("Marker");
-            var knobImg = knobT != null ? knobT.GetComponent<Image>() : null;
-            BindVertical(host.gameObject, trackImg, fill, knobImg);
-        }
-        return fill;
     }
 
     public static void ApplyToSlider(Slider slider, float trackThicknessNorm = 0.12f)

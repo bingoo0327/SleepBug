@@ -4,7 +4,7 @@ using System.Collections.Generic;
 
 /// <summary>
 /// 深度奇观导演：订阅 DriftSystem.Ascended，掷骰选奇观后：
-/// ① 先播描述弹窗（写图鉴 / 水滴 / L5 解锁）；② 弹窗结束后在角色下方渐现单片剪影。
+/// ① 先播描述弹窗（写图鉴 / 水滴 / L5 解锁）；② 同一帧在角色下方生成单片剪影，两者同步渐入。
 /// </summary>
 public class WonderDirector : MonoBehaviour
 {
@@ -14,7 +14,8 @@ public class WonderDirector : MonoBehaviour
     public float PClick = 0.025f; // 原 5%，缩小 50% → 2.5%
     public int MinClicksBetween = 3;
     public float MinSecondsBetween = 8f;
-    [Tooltip("弹窗播完到剪影渐现的间隔（秒）")]
+    // 已废弃：剪影改为与文字卡同帧生成，不再等待弹窗播完；字段保留仅为兼容旧序列化数据。
+    [Tooltip("已废弃：剪影与文字卡同帧渐入，不再使用")]
     public float AfterToastGap = 0.4f;
 
     DriftSystem _drift;
@@ -100,20 +101,15 @@ public class WonderDirector : MonoBehaviour
         // ① 图鉴 + 水滴 + 弹窗（含 L5 解锁提示入队）
         GrantAndToast(e);
 
-        // 等弹窗与队列播完
-        yield return null;
-        while (SurfaceWonder.IsBusy)
-            yield return null;
-
-        if (AfterToastGap > 0f)
-            yield return new WaitForSecondsRealtime(AfterToastGap);
-
-        // ② 角色下方渐现剪影
+        // ② 立即生成剪影：与文字卡同帧开始渐入（两者 FadeIn 均 1.4s，正好同步）
         if (_follow != null)
         {
             var wf = WonderSilhouetteField.CreateBelow(_follow, e);
             _activeWonder = wf != null ? wf.gameObject : null;
         }
+
+        // 保留一帧挂起：让 StartCoroutine 先拿到句柄，下一帧再复位 _busy/_run
+        yield return null;
 
         _busy = false;
         _run = null;

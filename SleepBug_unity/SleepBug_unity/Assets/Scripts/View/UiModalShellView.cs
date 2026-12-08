@@ -42,9 +42,9 @@ public class UiModalShellView : MonoBehaviour
 
     [Header("内容槽留白（设计稿像素；运行时按是否有 Tab/底栏选用）")]
     [Tooltip("无 Tab 时 Content 顶边距")]
-    public float contentTopDesign = 118f;
+    public float contentTopDesign = 78f;
     [Tooltip("有 Tab 时 Content 顶边距")]
-    public float contentTopWithTabsDesign = 172f;
+    public float contentTopWithTabsDesign = 100f;
     [Tooltip("无底栏时 Content 底边距")]
     public float contentBottomDesign = 100f;
     [Tooltip("有底栏时：底栏中心 Y（设计稿），用于推算 Content 底边")]

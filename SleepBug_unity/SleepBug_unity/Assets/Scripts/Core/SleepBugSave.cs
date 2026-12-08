@@ -28,8 +28,8 @@ public class SleepBugSave : MonoBehaviour
     public const int TideStaminaSeconds = 2 * 3600;
     /// <summary>旧版体力上限，仅用于「损坏存档是否仍可保留」的宽松判定；迁移/Clamp 会收敛到 TideStaminaMax。</summary>
     const int TideStaminaLegacyMax = 5;
-    /// <summary>潮涌井底栏解锁所需水滴（生涯累计获得，约点 3 件垃圾）。</summary>
-    public const int TideUnlockDrops = 10;
+    /// <summary>潮涌井底栏解锁所需水滴（生涯累计获得，约点 50–65 件垃圾，按每件 3–4 滴估算）。2026-12-03 10→50→200。</summary>
+    public const int TideUnlockDrops = 200;
     /// <summary>排行奖杯解锁：已上浮进度达到此比例。</summary>
     public const float RankUnlockProgress = 0.05f;
 
@@ -357,7 +357,6 @@ public class SleepBugSave : MonoBehaviour
         _data.totalRisenM = _drift.TotalRisen;
         _data.clearCount = _drift.ClearCount;
         _dirty = true;
-        NewbieGuide.I?.OnRiseProgress(_drift.Rose / DriftSystem.TotalSpan);
     }
 
     /// <summary>水滴变化后调用（收集 / 消费 / 调试）。</summary>

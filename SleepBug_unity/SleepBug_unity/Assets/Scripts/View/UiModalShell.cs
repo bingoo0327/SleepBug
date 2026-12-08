@@ -20,13 +20,13 @@ public static class UiModalShell
     public const float DesignH = 844f;
     const float BackCenterY = 72f;
     const float BackLeftX = 28f;
-    const float TitleCenterY = 72f;
+    const float TitleCenterY = 56f;
     const float OrnW = 90f, OrnH = 48f; // S_OrnTitle 228×122 → 设计稿约 90×48
-    const float ContentTop = 118f;
+    const float ContentTop = 102f;
     const float ContentBottom = 100f;
-    const float TabCenterY = 118f;
-    /// <summary>有 Tab 时 Content 顶边：Tab 中心 + 半高 + 间距，避免与「形态/图鉴」字重叠。</summary>
-    const float ContentTopWithTabs = 172f;
+    const float TabCenterY = 102f;
+    /// <summary>有 Tab 时 Content 顶边：Tab 字底 + 间距，避免与「形态/图鉴」字重叠。</summary>
+    const float ContentTopWithTabs = 124f;
     const float FooterCenterY = 780f;
     const float ContentPadX = 24f;
 
@@ -42,7 +42,7 @@ public static class UiModalShell
         public System.Action OnTab0;
         public System.Action OnTab1;
         public bool ShowFooter;
-        /// <summary>为 true 时隐藏左上角返回（升级确认等用「取消」代替）。</summary>
+        /// <summary>为 true 时隐藏左上角返回；UiModalHost 现已统一传 true（弹窗一律点空白退出）。</summary>
         public bool HideBack;
         public System.Action OnBack;
         public System.Action OnDim;
@@ -99,6 +99,7 @@ public static class UiModalShell
             var go = Object.Instantiate(prefab);
             go.name = "UiModalShell";
             view = go.GetComponent<UiModalShellView>();
+            UiSafeArea.Ensure(go);
         }
 
         if (view == null)
@@ -155,11 +156,13 @@ public static class UiModalShell
         var scaler = root.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = UiSlices.RefRes;
-        scaler.matchWidthOrHeight = 0.5f;
+        scaler.matchWidthOrHeight = 1f;   // 高度优先：纵向按屏高缩放，iPad 竖屏不裁上下
         root.AddComponent<GraphicRaycaster>();
+        root.AddComponent<UiSafeArea>();
 
         var rootRt = root.GetComponent<RectTransform>() ?? root.AddComponent<RectTransform>();
-        StretchFull(rootRt);
+        // 根 Canvas 无父 RectTransform，统一走安全区组件提供的整屏写法，避免 stretch 解析成 0 尺寸。
+        UiSafeArea.StretchFull(rootRt);
 
         var group = root.AddComponent<CanvasGroup>();
         group.alpha = 1f;
@@ -230,11 +233,11 @@ public static class UiModalShell
         tabBar.transform.SetParent(root.transform, false);
         var tabRt = tabBar.AddComponent<RectTransform>();
         PlaceCenterY(tabRt, TabCenterY, 280f, 36f);
-        var tab0 = MakeText(tabBar.transform, "Tab0", 15f, FontStyle.Normal, TextAnchor.MiddleCenter, Ink);
+        var tab0 = MakeText(tabBar.transform, "Tab0", 16f, FontStyle.Bold, TextAnchor.MiddleCenter, Ink);
         UiSlices.Anchor(tab0.rectTransform, new Vector2(0.25f, 0.5f), new Vector2(0.25f, 0.5f),
             new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(120f, 32f));
         tab0.text = "海洋生物";
-        var tab1 = MakeText(tabBar.transform, "Tab1", 15f, FontStyle.Normal, TextAnchor.MiddleCenter, InkQuiet);
+        var tab1 = MakeText(tabBar.transform, "Tab1", 16f, FontStyle.Bold, TextAnchor.MiddleCenter, InkQuiet);
         UiSlices.Anchor(tab1.rectTransform, new Vector2(0.75f, 0.5f), new Vector2(0.75f, 0.5f),
             new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(120f, 32f));
         tab1.text = "事件图鉴";
@@ -259,7 +262,11 @@ public static class UiModalShell
         var footer = new GameObject("Footer");
         footer.transform.SetParent(root.transform, false);
         var fRt = footer.AddComponent<RectTransform>();
-        PlaceCenterY(fRt, FooterCenterY, 120f, 72f);
+        // 底栏改底边锚定（原底距 28 设计稿 px < 40），安全区上移根底后跟随根底。
+        UiSlices.Anchor(fRt,
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(0f, UiSlices.D(DesignH - FooterCenterY - 36f)),
+            UiSlices.Ds(120f, 72f));
         RectTransform dropIconRt = null;
         DropIconAnim dropAnim = null;
         {
@@ -330,6 +337,12 @@ public static class UiModalShell
 
         if (view.footer != null)
             view.footer.SetActive(opt.ShowFooter);
+
+        // Prefab 与代码构建根统一：底栏改底边锚定（原底距 28 设计稿 px < 40）。
+        PinFooterBottom(view);
+
+        // 遮罩铺到物理屏幕，避免安全区根缩进后上下留未遮罩条。
+        UiSafeArea.StretchToScreen(view.dimButton != null ? view.dimButton.transform as RectTransform : null);
 
         EnsureFooterDropAnim(view);
 
@@ -652,6 +665,24 @@ public static class UiModalShell
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f),
             new Vector2(0f, -UiSlices.D(designCenterY)),
             UiSlices.Ds(designW, designH));
+    }
+
+    /// <summary>
+    /// 底栏改底边锚定：按 footerCenterYDesign 反推同一位置，无安全区时观感不变；
+    /// 安全区把根底上移后，底栏随根底留在安全区内。
+    /// </summary>
+    static void PinFooterBottom(UiModalShellView view)
+    {
+        if (view == null || view.footer == null) return;
+        var rt = view.footer.transform as RectTransform;
+        if (rt == null) return;
+        float footerY = view.footerCenterYDesign > 1f ? view.footerCenterYDesign : FooterCenterY;
+        float heightDesign = UiSlices.K > 0f ? rt.sizeDelta.y / UiSlices.K : 72f;
+        float bottomDesign = DesignH - footerY - heightDesign * 0.5f;
+        rt.anchorMin = new Vector2(0.5f, 0f);
+        rt.anchorMax = new Vector2(0.5f, 0f);
+        rt.pivot = new Vector2(0.5f, 0f);
+        rt.anchoredPosition = new Vector2(0f, UiSlices.D(bottomDesign));
     }
 
     static void PlaceTopLeft(RectTransform rt, float designCenterX, float designCenterY,
