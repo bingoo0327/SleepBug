@@ -13,7 +13,42 @@ public class SleepBugSave : MonoBehaviour
 {
     public const int Version = 10;
     const string FileName = "save.json";
+    const string TempFileName = "save.json.tmp";
+    const string BackupFileName = "save.json.bak";
     const string PrefLegacyDrops = "sb_drops";
+    /// <summary>深度镜像兜底（仅 PlayerPrefs，不进 JSON / checksum），与 sb_drops 对称。</summary>
+    const string PrefDepth = "sb_depth";
+    const string PrefRisen = "sb_risen";
+    const string PrefClear = "sb_clear";
+    // 引导/解锁标记镜像（0/1，仅 PlayerPrefs 兜底，不进 JSON / checksum）
+    const string PrefGuideDone = "sb_guide_done";
+    const string PrefFirstTrashToast = "sb_first_trash_toast";
+    const string PrefFirstXiaToast = "sb_first_xia_toast";
+    const string PrefTideUnlockToast = "sb_tide_unlock_toast";
+    const string PrefRankUnlockToast = "sb_rank_unlock_toast";
+    const string PrefTideStartGuide = "sb_tide_start_guide";
+    // 图鉴/生涯计数镜像
+    const string PrefTrashBottle = "sb_trash_bottle";
+    const string PrefTrashCan = "sb_trash_can";
+    const string PrefTrashBag = "sb_trash_bag";
+    const string PrefTrashDrift = "sb_trash_drift";
+    const string PrefXiaMeet = "sb_xia_meet";
+    const string PrefXiaRareMeet = "sb_xia_rare_meet";
+    const string PrefCleanupTotal = "sb_cleanup_total";
+    // 潮涌技能等级镜像
+    const string PrefSkBoost = "sb_sk_boost";
+    const string PrefSkSplit = "sb_sk_split";
+    const string PrefSkMagnet = "sb_sk_magnet";
+    const string PrefSkBuoy = "sb_sk_buoy";
+    const string PrefSkDrop = "sb_sk_drop";
+    const string PrefSkExplosion = "sb_sk_explosion";
+    // 潮涌体力与广告计数镜像（时间戳用 string 存 long，避免 int 溢出）
+    const string PrefTideStamina = "sb_tide_stamina";
+    const string PrefTideStaminaAt = "sb_tide_stamina_at";
+    const string PrefTideStaminaVideoUsed = "sb_tide_stamina_video_used";
+    const string PrefTideStaminaVideoDay = "sb_tide_stamina_video_day";
+    /// <summary>老档标记推断一次性 latch：已推断过则不再覆盖玩家当前标记。</summary>
+    const string PrefMarkMigrated = "sb_mark_migrated";
     const float AutoSaveSeconds = 10f;
     const int MaxDroplets = 999999;
     /// <summary>生涯累计清理量上限（与余额解耦，防溢出护栏）。</summary>
@@ -25,7 +60,8 @@ public class SleepBugSave : MonoBehaviour
     public const int OfflineTrashMax = 6;
     /// <summary>潮涌体力上限（可玩次数）；2026-12-01 由 5 回落到 3，回到 doc18/35 的稀缺设计。</summary>
     public const int TideStaminaMax = 3;
-    public const int TideStaminaSeconds = 2 * 3600;
+    /// <summary>自然恢复 1 点潮涌体力所需秒数：5 分钟（300 秒）。2026-12-08 由 2 小时（7200 秒）下调。</summary>
+    public const int TideStaminaSeconds = 5 * 60;
     /// <summary>旧版体力上限，仅用于「损坏存档是否仍可保留」的宽松判定；迁移/Clamp 会收敛到 TideStaminaMax。</summary>
     const int TideStaminaLegacyMax = 5;
     /// <summary>潮涌井底栏解锁所需水滴（生涯累计获得，约点 50–65 件垃圾，按每件 3–4 滴估算）。2026-12-03 10→50→200。</summary>
@@ -50,6 +86,8 @@ public class SleepBugSave : MonoBehaviour
         public int trashDrift;
         /// <summary>点击荧光小虾累计次数（事件图鉴）。</summary>
         public int xiaMeet;
+        /// <summary>点击七彩小虾累计次数（事件图鉴）。旧存档无此字段时默认 0。</summary>
+        public int xiaRareMeet;
         /// <summary>生涯累计获得水滴（清理总量榜，消费不扣）。</summary>
         public int cleanupTotal;
         /// <summary>潮涌体力 0–TideStaminaMax（可玩次数）。</summary>
@@ -83,15 +121,24 @@ public class SleepBugSave : MonoBehaviour
 
     public static SleepBugSave I { get; private set; }
 
+    /// <summary>读档三态：文件不存在 / 文件存在但读取或解析失败 / 成功。</summary>
+    enum LoadState { Missing, Failed, Ok }
+
     SaveData _data;
     DriftSystem _drift;
     TrashSpawner _trash;
     float _autoTimer;
     bool _dirty;
     bool _bound;
+    /// <summary>坏档保护：本局禁止覆盖主档（防止起点数据把唯一副本永久固化）。</summary>
+    bool _writeBlocked;
+    /// <summary>本次读档得到的深度是否可信（主档/备份/镜像恢复）；false 时运行深度不回写。</summary>
+    bool _depthTrusted;
 
     public SaveData Data => _data;
     public bool HasLoaded { get; private set; }
+    /// <summary>深度已从存档（或镜像兜底）灌入运行时后才允许回写，与 DropsHydrated 对称。</summary>
+    public bool DepthHydrated { get; private set; }
 
     public static SleepBugSave Ensure()
     {
@@ -104,7 +151,8 @@ public class SleepBugSave : MonoBehaviour
         }
         var save = host.GetComponent<SleepBugSave>();
         if (save == null) save = host.AddComponent<SleepBugSave>();
-        save.LoadOrCreate();
+        // Awake/AddComponent 已读过档时不再重读，避免二次读盘覆盖已加载状态
+        if (!save.HasLoaded) save.LoadOrCreate();
         return save;
     }
 
@@ -143,40 +191,366 @@ public class SleepBugSave : MonoBehaviour
 
     public void LoadOrCreate()
     {
-        _data = TryReadFile();
-        if (_data == null)
+        if (HasLoaded) return;
+
+        LoadState state;
+        var loaded = TryReadFile(out state);
+        Debug.Log("[Save] 读档结果 state=" + state);
+
+        if (state == LoadState.Ok && loaded != null && AcceptLoadedData(loaded, "主档"))
         {
-            _data = NewDefault();
-            MigrateLegacyDrops(_data);
+            _data = loaded;
+            _depthTrusted = true;
+            bool inferred = TryInferLegacyMarkersOnce(_data);
             HasLoaded = true;
-            _dirty = true;
+            // JSON 主档成功：以主档为准，镜像只刷新不覆盖
+            WritePrefsMirror();
+            if (inferred) _dirty = true;
+            Debug.Log("[Save] 读档 Ok depthM=" + _data.depthM.ToString("0.##") +
+                      " drops=" + _data.droplet + " clear=" + _data.clearCount +
+                      " guideDone=" + _data.guideDone);
             return;
         }
 
-        if (!Validate(_data))
+        if (state == LoadState.Missing)
         {
-            // v1→v2 加了图鉴字段：旧校验和不匹配时重签，避免误清档
-            if (LooksSane(_data))
-            {
-                Debug.LogWarning("存档校验与当前版本不一致，已保留进度并重签。");
-                Migrate(_data);
-                Clamp(ref _data);
-                _dirty = true;
-            }
-            else
-            {
-                Debug.LogWarning("存档校验失败，已重置。");
-                _data = NewDefault();
-                MigrateLegacyDrops(_data);
-                _dirty = true;
-            }
-        }
-        else
-        {
-            Migrate(_data);
+            // 新玩家（或主档被删）：允许本局正常写档，深度可再从镜像兜底
+            _data = NewDefault();
+            MigrateLegacyDrops(_data);
+            bool mirror = TryRestoreMirror(_data);
+            TryInferLegacyMarkersOnce(_data);
+            RestorePrefsMirror(_data);
             Clamp(ref _data);
+            _depthTrusted = true;
+            HasLoaded = true;
+            _dirty = true;
+            WritePrefsMirror();
+            Debug.Log("[Save] 读档 Missing → NewDefault mirror=" + mirror +
+                      " depthM=" + _data.depthM.ToString("0.##") + " drops=" + _data.droplet +
+                      " guideDone=" + _data.guideDone + " cleanupTotal=" + _data.cleanupTotal);
+            return;
         }
+
+        // 文件存在但读取/解析失败（或解析成功但数据不可信）：先尝试 .bak，再进保护模式
+        Debug.LogWarning("[Save] 主档不可用，尝试 save.json.bak 恢复…");
+        var backup = TryReadBackup();
+        if (backup != null && AcceptLoadedData(backup, ".bak"))
+        {
+            if (PreserveBadMain())
+            {
+                _data = backup;
+                _depthTrusted = true;
+                // .bak 恢复成功视同 JSON 可用：以备份为准，不用镜像覆盖
+                TryInferLegacyMarkersOnce(_data);
+                _writeBlocked = false;
+                HasLoaded = true;
+                _dirty = true;
+                WriteRaw("recover-bak");
+                Debug.Log("[Save] 已从 .bak 恢复 depthM=" + _data.depthM.ToString("0.##") +
+                          " drops=" + _data.droplet + " clear=" + _data.clearCount +
+                          " guideDone=" + _data.guideDone);
+                return;
+            }
+            Debug.LogWarning("[Save] 坏档重命名失败，无法安全重写主档，本局进入保护模式。");
+        }
+
+        // .bak 也不可用：保留坏档副本，本局禁止再覆盖主档
+        _writeBlocked = true;
+        _data = NewDefault();
+        MigrateLegacyDrops(_data);
+        bool mirrorRestored = TryRestoreMirror(_data);
+        _depthTrusted = mirrorRestored; // 镜像也没恢复时，运行深度不可信、禁止回写
+        TryInferLegacyMarkersOnce(_data);
+        RestorePrefsMirror(_data);
+        Clamp(ref _data);
+        PreserveBadMain();
         HasLoaded = true;
+        _dirty = true;
+        // 保护模式不写主档，但镜像仍要更新为当前可信值作为最后兜底
+        WritePrefsMirror();
+        Debug.LogWarning("[Save] 保护模式开启：本局不写主档，mirror=" + mirrorRestored +
+                         " depthM=" + _data.depthM.ToString("0.##") + " drops=" + _data.droplet +
+                         " guideDone=" + _data.guideDone);
+    }
+
+    /// <summary>校验并迁移已解析存档；解析成功但数据明显损坏时返回 false（走保护流程）。</summary>
+    bool AcceptLoadedData(SaveData d, string source)
+    {
+        if (d == null)
+        {
+            Debug.LogWarning("[Save] " + source + " 解析结果为空");
+            return false;
+        }
+
+        bool checksumOk = Validate(d);
+        bool sane = LooksSane(d);
+        if (checksumOk)
+        {
+            Debug.Log("[Save] " + source + " Validate=Ok LooksSane=" + sane);
+            Migrate(d);
+            Clamp(ref d);
+            return true;
+        }
+
+        Debug.LogWarning("[Save] " + source + " Validate=失败 LooksSane=" + sane);
+        if (!sane) return false;
+
+        // v1→v2 加了图鉴字段：旧校验和不匹配时重签，避免误清档
+        Debug.LogWarning("[Save] " + source + " 校验与当前版本不一致，已保留进度并重签。");
+        Migrate(d);
+        Clamp(ref d);
+        _dirty = true;
+        return true;
+    }
+
+    static SaveData TryReadBackup()
+    {
+        var path = Path.Combine(Application.persistentDataPath, BackupFileName);
+        try
+        {
+            if (!File.Exists(path))
+            {
+                Debug.LogWarning("[Save] .bak 不存在");
+                return null;
+            }
+            long len = new FileInfo(path).Length;
+            var json = File.ReadAllText(path, Encoding.UTF8);
+            Debug.Log("[Save] 读取 .bak path=" + path + " len=" + len);
+            if (!LooksLikeCompleteJson(json))
+            {
+                Debug.LogWarning("[Save] .bak 为空或 JSON 结构不完整");
+                return null;
+            }
+            return JsonUtility.FromJson<SaveData>(json);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[Save] .bak 读取/解析失败：" + e.Message);
+            return null;
+        }
+    }
+
+    /// <summary>把坏主档改名为 save.json.bad-yyyyMMddHHmmss 保留；失败返回 false。</summary>
+    static bool PreserveBadMain()
+    {
+        var path = Path.Combine(Application.persistentDataPath, FileName);
+        if (!File.Exists(path)) return true;
+        string bad = path + ".bad-" + DateTime.Now.ToString("yyyyMMddHHmmss");
+        try
+        {
+            File.Move(path, bad);
+            Debug.LogWarning("[Save] 坏档已保留：" + bad);
+            return true;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[Save] 坏档保留失败：" + e.Message);
+            return false;
+        }
+    }
+
+    /// <summary>JSON 主档缺失/不可用时，从 PlayerPrefs 镜像兜底恢复深度/累计上浮/通关数。</summary>
+    static bool TryRestoreMirror(SaveData d)
+    {
+        if (d == null) return false;
+        bool any = false;
+
+        if (PlayerPrefs.HasKey(PrefDepth))
+        {
+            float v = PlayerPrefs.GetFloat(PrefDepth, DriftSystem.StartDepth);
+            if (float.IsNaN(v) || float.IsInfinity(v)) v = DriftSystem.StartDepth;
+            d.depthM = Mathf.Clamp(v, DriftSystem.StartDepth, DriftSystem.EndDepth);
+            any = true;
+        }
+        if (PlayerPrefs.HasKey(PrefRisen))
+        {
+            float v = PlayerPrefs.GetFloat(PrefRisen, 0f);
+            if (float.IsNaN(v) || float.IsInfinity(v)) v = 0f;
+            d.totalRisenM = Mathf.Max(0f, v);
+            any = true;
+        }
+        if (PlayerPrefs.HasKey(PrefClear))
+        {
+            d.clearCount = Mathf.Max(0, PlayerPrefs.GetInt(PrefClear, 0));
+            any = true;
+        }
+
+        Debug.Log("[Save] 镜像兜底 restored=" + any + " depthM=" + d.depthM.ToString("0.##"));
+        return any;
+    }
+
+    /// <summary>
+    /// 老档一次性标记推断：仅在从未迁移过时执行一次（sb_mark_migrated latch）。
+    /// 只从当前档已有的进度反推标记，不修改任何计数。返回是否改动了字段。
+    /// </summary>
+    static bool TryInferLegacyMarkersOnce(SaveData d)
+    {
+        if (d == null) return false;
+        if (PlayerPrefs.GetInt(PrefMarkMigrated, 0) != 0) return false;
+
+        bool changed = false;
+        bool hasProgress = d.cleanupTotal > 0 || d.droplet > 0 || d.clearCount > 0
+                           || d.totalRisenM > 10f
+                           || d.trashBottle > 0 || d.trashCan > 0 || d.trashBag > 0 || d.trashDrift > 0
+                           || d.xiaMeet > 0;
+        if (hasProgress)
+        {
+            changed |= SetMarker(ref d.guideDone);
+            changed |= SetMarker(ref d.firstTrashToast);
+            changed |= SetMarker(ref d.tideStartGuideDone);
+        }
+        if (d.cleanupTotal >= TideUnlockDrops || d.droplet >= TideUnlockDrops)
+            changed |= SetMarker(ref d.tideUnlockToast);
+        // 保守：微信端 xiaMeet 随 JSON 丢失时允许多播一次，接受一次性代价
+        if (d.xiaMeet > 0)
+            changed |= SetMarker(ref d.firstXiaToast);
+
+        PlayerPrefs.SetInt(PrefMarkMigrated, 1);
+        if (changed) Debug.Log("[Save] 老档标记一次性推断已应用");
+        return changed;
+    }
+
+    static bool SetMarker(ref int field)
+    {
+        if (field != 0) return false;
+        field = 1;
+        return true;
+    }
+
+    /// <summary>
+    /// JSON 主档 Missing / Failed / 保护模式 时，用 PlayerPrefs 镜像回填引导标记、图鉴计数、
+    /// 技能等级、潮涌体力与广告计数。深度/累计上浮/通关数仍由 TryRestoreMirror 负责，二者互不混用。
+    /// JSON 为 Ok（含 .bak 恢复成功）时不调用，保证主档优先。
+    /// </summary>
+    static void RestorePrefsMirror(SaveData d)
+    {
+        if (d == null) return;
+        int restored = 0;
+
+        if (PlayerPrefs.HasKey(PrefGuideDone))
+        {
+            d.guideDone = PlayerPrefs.GetInt(PrefGuideDone, 0) != 0 ? 1 : 0;
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefFirstTrashToast))
+        {
+            d.firstTrashToast = PlayerPrefs.GetInt(PrefFirstTrashToast, 0) != 0 ? 1 : 0;
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefFirstXiaToast))
+        {
+            d.firstXiaToast = PlayerPrefs.GetInt(PrefFirstXiaToast, 0) != 0 ? 1 : 0;
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefTideUnlockToast))
+        {
+            d.tideUnlockToast = PlayerPrefs.GetInt(PrefTideUnlockToast, 0) != 0 ? 1 : 0;
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefRankUnlockToast))
+        {
+            d.rankUnlockToast = PlayerPrefs.GetInt(PrefRankUnlockToast, 0) != 0 ? 1 : 0;
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefTideStartGuide))
+        {
+            d.tideStartGuideDone = PlayerPrefs.GetInt(PrefTideStartGuide, 0) != 0 ? 1 : 0;
+            restored++;
+        }
+
+        if (PlayerPrefs.HasKey(PrefTrashBottle))
+        {
+            d.trashBottle = Mathf.Max(0, PlayerPrefs.GetInt(PrefTrashBottle, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefTrashCan))
+        {
+            d.trashCan = Mathf.Max(0, PlayerPrefs.GetInt(PrefTrashCan, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefTrashBag))
+        {
+            d.trashBag = Mathf.Max(0, PlayerPrefs.GetInt(PrefTrashBag, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefTrashDrift))
+        {
+            d.trashDrift = Mathf.Max(0, PlayerPrefs.GetInt(PrefTrashDrift, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefXiaMeet))
+        {
+            d.xiaMeet = Mathf.Max(0, PlayerPrefs.GetInt(PrefXiaMeet, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefXiaRareMeet))
+        {
+            d.xiaRareMeet = Mathf.Max(0, PlayerPrefs.GetInt(PrefXiaRareMeet, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefCleanupTotal))
+        {
+            d.cleanupTotal = Mathf.Clamp(PlayerPrefs.GetInt(PrefCleanupTotal, 0), 0, MaxCleanupTotal);
+            restored++;
+        }
+
+        if (PlayerPrefs.HasKey(PrefSkBoost))
+        {
+            d.skBoost = Mathf.Clamp(PlayerPrefs.GetInt(PrefSkBoost, 1), 1, TideSkillPanel.MaxLevel);
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSkSplit))
+        {
+            d.skSplit = Mathf.Clamp(PlayerPrefs.GetInt(PrefSkSplit, 1), 1, TideSkillPanel.MaxLevel);
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSkMagnet))
+        {
+            d.skMagnet = Mathf.Clamp(PlayerPrefs.GetInt(PrefSkMagnet, 1), 1, TideSkillPanel.MaxLevel);
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSkBuoy))
+        {
+            d.skBuoy = Mathf.Clamp(PlayerPrefs.GetInt(PrefSkBuoy, 1), 1, TideSkillPanel.MaxLevel);
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSkDrop))
+        {
+            d.skDrop = Mathf.Clamp(PlayerPrefs.GetInt(PrefSkDrop, 1), 1, TideSkillPanel.MaxLevel);
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSkExplosion))
+        {
+            d.skExplosion = Mathf.Clamp(PlayerPrefs.GetInt(PrefSkExplosion, 1), 1, TideSkillPanel.MaxLevel);
+            restored++;
+        }
+
+        if (PlayerPrefs.HasKey(PrefTideStamina))
+        {
+            d.tideStamina = Mathf.Clamp(PlayerPrefs.GetInt(PrefTideStamina, TideStaminaMax), 0, TideStaminaMax);
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefTideStaminaAt))
+        {
+            long at;
+            if (long.TryParse(PlayerPrefs.GetString(PrefTideStaminaAt, "0"), out at))
+            {
+                d.tideStaminaAt = at < 0 ? 0 : at;
+                restored++;
+            }
+        }
+        if (PlayerPrefs.HasKey(PrefTideStaminaVideoUsed))
+        {
+            d.tideStaminaVideoUsed = Mathf.Max(0, PlayerPrefs.GetInt(PrefTideStaminaVideoUsed, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefTideStaminaVideoDay))
+        {
+            d.tideStaminaVideoDay = Mathf.Max(0, PlayerPrefs.GetInt(PrefTideStaminaVideoDay, 0));
+            restored++;
+        }
+
+        Debug.Log("[Save] 关键状态镜像兜底 restoredFields=" + restored);
     }
 
     static SaveData NewDefault()
@@ -339,6 +713,16 @@ public class SleepBugSave : MonoBehaviour
         if (d.trashBottle < 0 || d.trashCan < 0 || d.trashBag < 0 || d.trashDrift < 0) return false;
         if (d.cleanupTotal < 0 || d.cleanupTotal > MaxCleanupTotal) return false;
         if (d.tideStamina < 0 || d.tideStamina > TideStaminaLegacyMax) return false;
+
+        // 深度仅告警，不触发整档重置（NaN/Inf/越界由 Clamp 兜底）
+        if (float.IsNaN(d.depthM) || float.IsInfinity(d.depthM))
+            Debug.LogWarning("[Save] LooksSane: depth 非有限值 " + d.depthM);
+        else if (d.depthM < DriftSystem.StartDepth - 1f || d.depthM > DriftSystem.EndDepth + 1f)
+            Debug.LogWarning("[Save] LooksSane: depth 超出区间 " + d.depthM);
+        if (float.IsNaN(d.totalRisenM) || float.IsInfinity(d.totalRisenM))
+            Debug.LogWarning("[Save] LooksSane: totalRisen 非有限值 " + d.totalRisenM);
+        else if (d.totalRisenM < 0f)
+            Debug.LogWarning("[Save] LooksSane: totalRisen 为负 " + d.totalRisenM);
         return true;
     }
 
@@ -347,12 +731,19 @@ public class SleepBugSave : MonoBehaviour
         if (_data == null) return;
         // 水滴在 Trash.Bind 之后再灌；这里先恢复深度
         if (_drift != null)
+        {
             _drift.ApplySavedProgress(_data.depthM, _data.totalRisenM, _data.clearCount);
+            DepthHydrated = _depthTrusted;
+            Debug.Log("[Save] Bind 后 DriftSystem.Depth=" + _drift.Depth.ToString("0.##") +
+                      " risen=" + _drift.TotalRisen.ToString("0.##") +
+                      " clear=" + _drift.ClearCount + " hydrated=" + DepthHydrated);
+        }
     }
 
     void OnDepthChanged(float depth)
     {
-        if (_data == null || _drift == null) return;
+        // 深度未从存档灌入前不回写，避免起点深度覆盖真实进度
+        if (_data == null || _drift == null || !DepthHydrated) return;
         _data.depthM = _drift.Depth;
         _data.totalRisenM = _drift.TotalRisen;
         _data.clearCount = _drift.ClearCount;
@@ -529,6 +920,20 @@ public class SleepBugSave : MonoBehaviour
         Flush("codex-xia");
     }
 
+    public int GetXiaRareMeetCount()
+    {
+        if (_data == null) return 0;
+        return Mathf.Max(0, _data.xiaRareMeet);
+    }
+
+    public void NotifyXiaRareCollected(int amount = 1)
+    {
+        if (_data == null || amount <= 0) return;
+        _data.xiaRareMeet = SafeAdd(_data.xiaRareMeet, amount);
+        _dirty = true;
+        Flush("codex-xia-rare");
+    }
+
     /// <summary>黄金悬念格：通关次数 &gt; 0 后揭晓。</summary>
     public bool IsGoldenRevealed()
     {
@@ -580,6 +985,12 @@ public class SleepBugSave : MonoBehaviour
         else if (_data != null) _data.lastOnlineAt = NowUnix();
     }
 
+    void OnApplicationFocus(bool focus)
+    {
+        // 与 pause 对称：失焦时也落一次盘
+        if (!focus) Flush("focus-lost");
+    }
+
     void OnApplicationQuit()
     {
         Flush("quit");
@@ -592,25 +1003,136 @@ public class SleepBugSave : MonoBehaviour
         _data.lastSaveAt = NowUnix();
         _data.lastOnlineAt = _data.lastSaveAt;
         _data.checksum = ComputeChecksum(_data);
+
+        // 镜像无条件先写：即使主档受保护/写失败，关键状态仍有 PlayerPrefs 兜底
+        WritePrefsMirror();
+
+        if (_writeBlocked)
+        {
+            // 保护模式：主档已保留为 .bad，本局不再覆盖
+            _dirty = false;
+            if (reason != "auto")
+                Debug.LogWarning("[Save] 保护模式：跳过写主档 (" + reason + ") depth=" +
+                                 _data.depthM.ToString("0.##") + " drops=" + _data.droplet);
+            return;
+        }
+
+        if (!WriteFileAtomic(_data)) return; // 写失败保留 _dirty，下次自动存档重试
+
+        _dirty = false;
+
+        Debug.Log("[Save] Flush(" + reason + ") depth=" + _data.depthM.ToString("0.##") +
+                  " rose=" + (DriftSystem.TotalSpan + _data.depthM).ToString("0.##") +
+                  " drops=" + _data.droplet + " clear=" + _data.clearCount);
+    }
+
+    /// <summary>原子写盘：先写 .tmp，再备份主档为 .bak，最后替换主档；任一步失败保留旧档。</summary>
+    static bool WriteFileAtomic(SaveData data)
+    {
+        var dir = Application.persistentDataPath;
+        var path = Path.Combine(dir, FileName);
+        var tmp = Path.Combine(dir, TempFileName);
+        var bak = Path.Combine(dir, BackupFileName);
         try
         {
-            var path = Path.Combine(Application.persistentDataPath, FileName);
-            File.WriteAllText(path, JsonUtility.ToJson(_data, true), Encoding.UTF8);
-            // 兼容旧键：同步水滴，便于旧逻辑/排查
-            PlayerPrefs.SetInt(PrefLegacyDrops, _data.droplet);
-            PlayerPrefs.Save();
-            _dirty = false;
-#if UNITY_EDITOR
-            if (reason != "auto")
-                Debug.Log("存档已写 (" + reason + ") depth=" + _data.depthM.ToString("0.##") +
-                          " rose=" + (DriftSystem.TotalSpan + _data.depthM).ToString("0.##") +
-                          " drops=" + _data.droplet + " → " + path);
-#endif
+            var json = JsonUtility.ToJson(data, true);
+            File.WriteAllText(tmp, json, Encoding.UTF8);
+            if (File.Exists(path))
+                File.Copy(path, bak, true);   // 备份现有主档
+            File.Copy(tmp, path, true);       // 用临时文件替换主档
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            Debug.Log("[Save] 原子写盘 Ok → " + path + " len=" + json.Length);
+            return true;
         }
         catch (Exception e)
         {
-            Debug.LogWarning("存档写入失败：" + e.Message);
+            Debug.LogWarning("[Save] 原子写盘失败，已保留旧档：" + e.Message);
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            return false;
         }
+    }
+
+    /// <summary>
+    /// 同步写 PlayerPrefs 镜像（深度 + 关键状态，仅兜底，优先级低于 JSON 主档）。
+    /// 不参与 JSON / checksum；每次写完立即 PlayerPrefs.Save()。
+    /// </summary>
+    void WritePrefsMirror()
+    {
+        if (_data == null) return;
+        var d = _data;
+
+        float depth = d.depthM;
+        if (float.IsNaN(depth) || float.IsInfinity(depth)) depth = DriftSystem.StartDepth;
+        float risen = d.totalRisenM;
+        if (float.IsNaN(risen) || float.IsInfinity(risen)) risen = 0f;
+        PlayerPrefs.SetFloat(PrefDepth, depth);
+        PlayerPrefs.SetFloat(PrefRisen, risen);
+        PlayerPrefs.SetInt(PrefClear, Mathf.Max(0, d.clearCount));
+        PlayerPrefs.SetInt(PrefLegacyDrops, Mathf.Clamp(d.droplet, 0, MaxDroplets));
+
+        PlayerPrefs.SetInt(PrefGuideDone, d.guideDone != 0 ? 1 : 0);
+        PlayerPrefs.SetInt(PrefFirstTrashToast, d.firstTrashToast != 0 ? 1 : 0);
+        PlayerPrefs.SetInt(PrefFirstXiaToast, d.firstXiaToast != 0 ? 1 : 0);
+        PlayerPrefs.SetInt(PrefTideUnlockToast, d.tideUnlockToast != 0 ? 1 : 0);
+        PlayerPrefs.SetInt(PrefRankUnlockToast, d.rankUnlockToast != 0 ? 1 : 0);
+        PlayerPrefs.SetInt(PrefTideStartGuide, d.tideStartGuideDone != 0 ? 1 : 0);
+
+        PlayerPrefs.SetInt(PrefTrashBottle, Mathf.Max(0, d.trashBottle));
+        PlayerPrefs.SetInt(PrefTrashCan, Mathf.Max(0, d.trashCan));
+        PlayerPrefs.SetInt(PrefTrashBag, Mathf.Max(0, d.trashBag));
+        PlayerPrefs.SetInt(PrefTrashDrift, Mathf.Max(0, d.trashDrift));
+        PlayerPrefs.SetInt(PrefXiaMeet, Mathf.Max(0, d.xiaMeet));
+        PlayerPrefs.SetInt(PrefXiaRareMeet, Mathf.Max(0, d.xiaRareMeet));
+        PlayerPrefs.SetInt(PrefCleanupTotal, Mathf.Clamp(d.cleanupTotal, 0, MaxCleanupTotal));
+
+        PlayerPrefs.SetInt(PrefSkBoost, Mathf.Clamp(d.skBoost < 1 ? 1 : d.skBoost, 1, TideSkillPanel.MaxLevel));
+        PlayerPrefs.SetInt(PrefSkSplit, Mathf.Clamp(d.skSplit < 1 ? 1 : d.skSplit, 1, TideSkillPanel.MaxLevel));
+        PlayerPrefs.SetInt(PrefSkMagnet, Mathf.Clamp(d.skMagnet < 1 ? 1 : d.skMagnet, 1, TideSkillPanel.MaxLevel));
+        PlayerPrefs.SetInt(PrefSkBuoy, Mathf.Clamp(d.skBuoy < 1 ? 1 : d.skBuoy, 1, TideSkillPanel.MaxLevel));
+        PlayerPrefs.SetInt(PrefSkDrop, Mathf.Clamp(d.skDrop < 1 ? 1 : d.skDrop, 1, TideSkillPanel.MaxLevel));
+        PlayerPrefs.SetInt(PrefSkExplosion, Mathf.Clamp(d.skExplosion < 1 ? 1 : d.skExplosion, 1, TideSkillPanel.MaxLevel));
+
+        PlayerPrefs.SetInt(PrefTideStamina, Mathf.Clamp(d.tideStamina, 0, TideStaminaMax));
+        long at = d.tideStaminaAt < 0 ? 0 : d.tideStaminaAt;
+        PlayerPrefs.SetString(PrefTideStaminaAt, at.ToString());
+        PlayerPrefs.SetInt(PrefTideStaminaVideoUsed, Mathf.Max(0, d.tideStaminaVideoUsed));
+        PlayerPrefs.SetInt(PrefTideStaminaVideoDay, Mathf.Max(0, d.tideStaminaVideoDay));
+
+        PlayerPrefs.Save();
+    }
+
+    /// <summary>清空全部存档镜像键（含迁移 latch）；重置进度时调用。</summary>
+    static void ClearPrefsMirror()
+    {
+        PlayerPrefs.DeleteKey(PrefLegacyDrops);
+        PlayerPrefs.DeleteKey(PrefDepth);
+        PlayerPrefs.DeleteKey(PrefRisen);
+        PlayerPrefs.DeleteKey(PrefClear);
+        PlayerPrefs.DeleteKey(PrefGuideDone);
+        PlayerPrefs.DeleteKey(PrefFirstTrashToast);
+        PlayerPrefs.DeleteKey(PrefFirstXiaToast);
+        PlayerPrefs.DeleteKey(PrefTideUnlockToast);
+        PlayerPrefs.DeleteKey(PrefRankUnlockToast);
+        PlayerPrefs.DeleteKey(PrefTideStartGuide);
+        PlayerPrefs.DeleteKey(PrefTrashBottle);
+        PlayerPrefs.DeleteKey(PrefTrashCan);
+        PlayerPrefs.DeleteKey(PrefTrashBag);
+        PlayerPrefs.DeleteKey(PrefTrashDrift);
+        PlayerPrefs.DeleteKey(PrefXiaMeet);
+        PlayerPrefs.DeleteKey(PrefXiaRareMeet);
+        PlayerPrefs.DeleteKey(PrefCleanupTotal);
+        PlayerPrefs.DeleteKey(PrefSkBoost);
+        PlayerPrefs.DeleteKey(PrefSkSplit);
+        PlayerPrefs.DeleteKey(PrefSkMagnet);
+        PlayerPrefs.DeleteKey(PrefSkBuoy);
+        PlayerPrefs.DeleteKey(PrefSkDrop);
+        PlayerPrefs.DeleteKey(PrefSkExplosion);
+        PlayerPrefs.DeleteKey(PrefTideStamina);
+        PlayerPrefs.DeleteKey(PrefTideStaminaAt);
+        PlayerPrefs.DeleteKey(PrefTideStaminaVideoUsed);
+        PlayerPrefs.DeleteKey(PrefTideStaminaVideoDay);
+        PlayerPrefs.DeleteKey(PrefMarkMigrated);
+        PlayerPrefs.Save();
     }
 
     /// <summary>调试：清空存档进度（深度、水滴、图鉴、通关、引导、奇观遇见），并重置形态解锁。</summary>
@@ -636,6 +1158,7 @@ public class SleepBugSave : MonoBehaviour
         _data.cleanupTotal = 0;
         _data.guideDone = 0;
         _data.xiaMeet = 0;
+        _data.xiaRareMeet = 0;
         _data.firstTrashToast = 0;
         _data.firstXiaToast = 0;
         _data.tideUnlockToast = 0;
@@ -649,38 +1172,42 @@ public class SleepBugSave : MonoBehaviour
         _data.tideStaminaAt = NowUnix();
         _data.tideStaminaVideoUsed = 0;
         _data.tideStaminaVideoDay = LocalDayKey();
+        // 显式重置：先清空全部镜像（含迁移 latch，重置后重新允许推断），再由 WriteRaw 写回默认值
+        ClearPrefsMirror();
+        _writeBlocked = false;
+        _depthTrusted = true;
+        DepthHydrated = true;
         WriteRaw("reset");
         Debug.Log("进度已重置（图鉴/形态/深度/水滴/引导/奇观） guideDone=0");
     }
 
-    /// <summary>直接写盘，不再 SyncFromRuntime（供重置后强制落档）。</summary>
+    /// <summary>直接写盘，不再 SyncFromRuntime（供重置 / 备份恢复后强制落档）。</summary>
     void WriteRaw(string reason)
     {
         if (_data == null) return;
         _data.lastSaveAt = NowUnix();
         _data.lastOnlineAt = _data.lastSaveAt;
         _data.checksum = ComputeChecksum(_data);
-        try
+
+        // 镜像无条件先写：即使主档受保护/写失败，关键状态仍有 PlayerPrefs 兜底
+        WritePrefsMirror();
+
+        if (_writeBlocked)
         {
-            var path = Path.Combine(Application.persistentDataPath, FileName);
-            File.WriteAllText(path, JsonUtility.ToJson(_data, true), Encoding.UTF8);
-            PlayerPrefs.SetInt(PrefLegacyDrops, _data.droplet);
-            PlayerPrefs.Save();
-            _dirty = false;
-#if UNITY_EDITOR
-            Debug.Log("存档已写 (" + reason + ") depth=" + _data.depthM.ToString("0.##") +
-                      " drops=" + _data.droplet + " guideDone=" + _data.guideDone + " → " + path);
-#endif
+            Debug.LogWarning("[Save] 保护模式：跳过写主档 (" + reason + ")");
+            return;
         }
-        catch (Exception e)
-        {
-            Debug.LogWarning("存档写入失败：" + e.Message);
-        }
+        if (!WriteFileAtomic(_data)) return;
+
+        _dirty = false;
+        Debug.Log("[Save] 写档(" + reason + ") depth=" + _data.depthM.ToString("0.##") +
+                  " drops=" + _data.droplet + " guideDone=" + _data.guideDone);
     }
 
     void SyncFromRuntime()
     {
-        if (_drift != null)
+        // 仅当深度已从存档/镜像灌入运行时，才允许回写（避免起点深度覆盖真实进度）
+        if (_drift != null && DepthHydrated)
         {
             _data.depthM = _drift.Depth;
             _data.totalRisenM = _drift.TotalRisen;
@@ -694,6 +1221,10 @@ public class SleepBugSave : MonoBehaviour
 
     static void Clamp(ref SaveData d)
     {
+        if (d == null) return;
+        // NaN/Infinity 兜底，避免非法浮点写进 JSON
+        if (float.IsNaN(d.depthM) || float.IsInfinity(d.depthM)) d.depthM = DriftSystem.StartDepth;
+        if (float.IsNaN(d.totalRisenM) || float.IsInfinity(d.totalRisenM)) d.totalRisenM = 0f;
         d.depthM = Mathf.Clamp(d.depthM, DriftSystem.StartDepth, DriftSystem.EndDepth);
         d.totalRisenM = Mathf.Max(0f, d.totalRisenM);
         d.droplet = Mathf.Clamp(d.droplet, 0, MaxDroplets);
@@ -713,6 +1244,7 @@ public class SleepBugSave : MonoBehaviour
         if (d.trashBag < 0) d.trashBag = 0;
         if (d.trashDrift < 0) d.trashDrift = 0;
         if (d.xiaMeet < 0) d.xiaMeet = 0;
+        if (d.xiaRareMeet < 0) d.xiaRareMeet = 0;
         if (d.guideDone != 0) d.guideDone = 1;
         if (d.firstTrashToast != 0) d.firstTrashToast = 1;
         if (d.firstXiaToast != 0) d.firstXiaToast = 1;
@@ -741,6 +1273,7 @@ public class SleepBugSave : MonoBehaviour
     {
         if (_data == null || _data.guideDone != 0) return;
         _data.guideDone = 1;
+        _dirty = true;
         Flush("guide-done");
     }
 
@@ -748,6 +1281,7 @@ public class SleepBugSave : MonoBehaviour
     {
         if (_data == null || _data.firstTrashToast != 0) return;
         _data.firstTrashToast = 1;
+        _dirty = true;
         Flush("guide-trash");
     }
 
@@ -755,6 +1289,7 @@ public class SleepBugSave : MonoBehaviour
     {
         if (_data == null || _data.firstXiaToast != 0) return;
         _data.firstXiaToast = 1;
+        _dirty = true;
         Flush("guide-xia");
     }
 
@@ -762,6 +1297,7 @@ public class SleepBugSave : MonoBehaviour
     {
         if (_data == null || _data.tideUnlockToast != 0) return;
         _data.tideUnlockToast = 1;
+        _dirty = true;
         Flush("guide-tide-unlock");
     }
 
@@ -769,6 +1305,7 @@ public class SleepBugSave : MonoBehaviour
     {
         if (_data == null || _data.rankUnlockToast != 0) return;
         _data.rankUnlockToast = 1;
+        _dirty = true;
         Flush("guide-rank-unlock");
     }
 
@@ -776,6 +1313,7 @@ public class SleepBugSave : MonoBehaviour
     {
         if (_data == null || _data.tideStartGuideDone != 0) return;
         _data.tideStartGuideDone = 1;
+        _dirty = true;
         Flush("guide-tide-start");
     }
 
@@ -878,19 +1416,57 @@ public class SleepBugSave : MonoBehaviour
         return BitConverter.ToInt32(BitConverter.GetBytes(v), 0);
     }
 
-    static SaveData TryReadFile()
+    /// <summary>
+    /// SaveData 是扁平 JSON 对象：完整内容必以 { 开头、} 结尾，且至少含 "version" 字段；
+    /// 截断档 / 空对象可据此提前拦截，避免 JsonUtility 宽松解析成默认档。
+    /// </summary>
+    static bool LooksLikeCompleteJson(string json)
     {
+        if (string.IsNullOrEmpty(json)) return false;
+        var trimmed = json.Trim();
+        return trimmed.Length >= 2
+            && trimmed[0] == '{'
+            && trimmed[trimmed.Length - 1] == '}'
+            && trimmed.IndexOf("\"version\"", StringComparison.Ordinal) >= 0;
+    }
+
+    static SaveData TryReadFile(out LoadState state)
+    {
+        state = LoadState.Missing;
+        var path = Path.Combine(Application.persistentDataPath, FileName);
+
+        bool exists = false;
+        try { exists = File.Exists(path); }
+        catch (Exception e) { Debug.LogWarning("[Save] File.Exists 失败：" + e.Message); }
+
+        long len = -1;
+        try { if (exists) len = new FileInfo(path).Length; } catch { }
+        Debug.Log("[Save] 读档 path=" + path + " exists=" + exists + " len=" + len);
+
+        if (!exists) return null;
+
+        state = LoadState.Failed;
         try
         {
-            var path = Path.Combine(Application.persistentDataPath, FileName);
-            if (!File.Exists(path)) return null;
             var json = File.ReadAllText(path, Encoding.UTF8);
-            if (string.IsNullOrEmpty(json)) return null;
-            return JsonUtility.FromJson<SaveData>(json);
+            if (!LooksLikeCompleteJson(json))
+            {
+                // 截断档 JsonUtility 可能宽松地解析成默认值，必须提前拦截
+                Debug.LogWarning("[Save] 主档为空或 JSON 结构不完整（疑似截断），len=" + (json != null ? json.Length : 0));
+                return null;
+            }
+            var d = JsonUtility.FromJson<SaveData>(json);
+            if (d == null)
+            {
+                Debug.LogWarning("[Save] 主档 JSON 解析为空");
+                return null;
+            }
+            state = LoadState.Ok;
+            return d;
         }
         catch (Exception e)
         {
-            Debug.LogWarning("存档读取失败：" + e.Message);
+            Debug.LogWarning("[Save] 主档读取/解析失败：" + e.Message);
             return null;
         }
     }

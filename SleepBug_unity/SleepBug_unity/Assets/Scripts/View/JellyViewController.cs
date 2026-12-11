@@ -736,11 +736,13 @@ public class JellyViewController : MonoBehaviour
         if (HasAnim) _anim.SetBool(HoldParam, v);
     }
 
-    /// <summary>单击：Idle 发 Go。Charge（0.25s 后）或 Up 中再点则停在当前高度并重开 Charge。</summary>
+    /// <summary>单击：Idle 发 Go。Charge（0.25s 后）再点重开蓄力；Up 中再点不回蓄力，直接续接一段上浮。</summary>
     public bool TryClick(Vector3 screenPos)
     {
         if (!CanAcceptClick()) return false;
-        if (_phase == Phase.Up || _phase == Phase.Charge || _interruptBlend)
+        if (_phase == Phase.Up && _upStarted)
+            return ChainRise(screenPos);
+        if (_phase == Phase.Charge || _interruptBlend)
             return RestartPulse(screenPos);
 
         _holding = false;
@@ -799,26 +801,81 @@ public class JellyViewController : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// Up 中再点：不回 Charge、不重新蓄力，以当前实时高度为起点再续接一段完整 Up。
+    /// 位移仍由 Update 的 Up 段余弦曲线推进，收尾仍走 FinishRise。
+    /// </summary>
+    bool ChainRise(Vector3 screenPos)
+    {
+        if (_instance == null || !_upStarted) return false;
+
+        var tr = _instance.transform;
+        // 当前位置即新起点；同步 _basePos 作为续接后的待机基准，避免结束时瞬移回旧基准
+        _basePos = tr.position;
+        _phase = Phase.Up;
+        _upStarted = true;
+        _idleHandoff = false;
+        _longRise = false;
+        _riseMul = 1f;
+        _riseFrom = _basePos;
+        _riseTo = _basePos + Vector3.up * RiseMeters; // 短按 1 倍，不走长按 3 倍
+        _riseT = 0f;
+        _riseDur = RiseDuration;
+        _bubbleTrailAcc = 0f;
+        _riseYawFrom = tr.eulerAngles.y;
+        _riseYawTo = _riseYawFrom + (Random.value < 0.5f ? -30f : 30f);
+
+        ReplayUpAnim();
+
+        // PlayUp 内部先 StopAnimSfx，不会与上一段 Up 音叠成爆音
+        SleepBugAudio.I?.PlayUp(RiseDuration);
+        if (_snow == null) _snow = FindObjectOfType<MarineSnow>();
+        _snow?.BeginRise();
+        PulseAt(ScreenToWorld(screenPos));
+        return true;
+    }
+
+    /// <summary>续接时让 Up 从第 0 帧重播；同状态 CrossFade 在 2022 上不重入，用 Play 强制。</summary>
+    void ReplayUpAnim()
+    {
+        if (!HasAnim) return;
+        _anim.ResetTrigger(GoParam);
+        _anim.Play("Up", 0, 0f);
+    }
+
     /// <summary>已废弃长按；保留接口以免旧调用报错，行为等同 TryClick。</summary>
     public bool TryBeginHold(Vector3 screenPos) => TryClick(screenPos);
 
-    /// <summary>按下：开始 Charge，并按住不自动进 Up。播放中再按则按短按打断规则重开。</summary>
+    /// <summary>
+    /// 按下：Idle 开始 Charge，按住不自动进 Up。Charge/融合中再按按短按规则重开蓄力；
+    /// Up 中再按不回蓄力，直接续接一段上浮。
+    /// </summary>
     public bool BeginHold(Vector3 screenPos)
     {
         if (_instance == null || _fingerDown) return _fingerDown;
-        bool busy = _phase == Phase.Up || _phase == Phase.Charge || _interruptBlend;
-        if (busy)
+
+        bool rising = _phase == Phase.Up && _upStarted;
+        if (rising)
         {
             if (!CanAcceptClick()) return false;
-            RestartPulse(screenPos);
+            if (!ChainRise(screenPos)) return false;
         }
         else
         {
-            if (!CanAcceptClick()) return false;
-            _pendingCharge = true;
-            _upStarted = false;
-            _chargeSfxPlayed = false;
-            PulseAt(ScreenToWorld(screenPos));
+            bool busy = _phase == Phase.Charge || _interruptBlend;
+            if (busy)
+            {
+                if (!CanAcceptClick()) return false;
+                RestartPulse(screenPos);
+            }
+            else
+            {
+                if (!CanAcceptClick()) return false;
+                _pendingCharge = true;
+                _upStarted = false;
+                _chargeSfxPlayed = false;
+                PulseAt(ScreenToWorld(screenPos));
+            }
         }
 
         _fingerDown = true;
@@ -827,13 +884,14 @@ public class JellyViewController : MonoBehaviour
         _pressAt = Time.time;
         _chargeFreezeAt = -1f;
         _riseMul = 1f;
-        _holding = true;
-        SetHold(true);
+        // 续接上浮期间不按住蓄力：不进蓄力形变、不改 Holding
+        _holding = !rising;
+        SetHold(!rising);
         return true;
     }
 
     /// <summary>
-    /// 松手：停蓄力粒子并进入 Up。
+    /// 松手：停蓄力粒子；Charge 播完由动画机自动进 Up（蓄满冻结时直接交棒）。
     /// 返回本次深度（米）。未蓄满 = 短按；Charge 结束后再按住 HoldGrace = 3 倍。
     /// </summary>
     public float ReleaseHold()
@@ -849,8 +907,10 @@ public class JellyViewController : MonoBehaviour
         _chargeFreezeAt = -1f;
         _riseMul = charged ? LongRiseMul : 1f;
 
-        bool chargeStillPlaying = _phase == Phase.Charge && !ChargeFrozen();
-        if (chargeStillPlaying || charged || _phase == Phase.Charge)
+        // 蓄力还没播完就松手不抢跑：等 clip 播完，由动画机 Charge→Up 自动进 Up。
+        // 只有蓄满冻结（长按满）时才立即交棒，避免 Holding=false 后多等一帧。
+        bool chargeDone = charged || (_phase == Phase.Charge && ChargeFrozen());
+        if (chargeDone)
             CrossFadeUp();
 
         float meters = DriftSystem.Instance != null ? DriftSystem.Instance.ShortTapMeters : 0.25f;
@@ -934,6 +994,8 @@ public class JellyViewController : MonoBehaviour
     void TickHold()
     {
         if (!_fingerDown) return;
+        // 长按海雪只服务蓄力；续接上浮的那次按下只用于计深度，不冒海雪
+        if (_phase != Phase.Charge) return;
         // 按住超过短按窗口就持续冒海雪；松手在 ReleaseHold 里停
         if (!_holdEmitting && _pressAt > 0f && Time.time >= _pressAt + HoldGrace)
         {

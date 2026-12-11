@@ -166,6 +166,19 @@ public class NewbieGuide : MonoBehaviour
         hud.SetTideWellVisible(showTide);
     }
 
+    /// <summary>
+    /// 调试重置：取消尚未播出的「揭开潮涌井」协程，
+    /// 避免重置后又被补显入口并重写 tideUnlockToast。
+    /// </summary>
+    public void CancelTideReveal()
+    {
+        if (_revealTide != null)
+        {
+            StopCoroutine(_revealTide);
+            _revealTide = null;
+        }
+    }
+
     IEnumerator EnterFloatTipRoutine(bool markDone)
     {
         float wait = 0f;

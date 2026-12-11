@@ -1,24 +1,58 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 #if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
 using WeChatWASM;
 #endif
 
 /// <summary>
-/// 微信激励视频统一封装：两个广告入口（门帘体力 / 结算双倍）都只走这里，View 层不直接碰 WX.*。
-/// 微信端按 <c>WX.CreateRewardedVideoAd</c> + <c>OnClose.isEnded</c> 判定是否看完；
-/// 编辑器 / 非微信 / adUnitId 仍是占位值时走 0.35s stub，保证 Play 里流程可跑通。
+/// 微信激励视频统一封装：三个广告入口（结算双倍 / 皮肤试用 / 门帘体力）都只走这里，View 层不直接碰 WX.*。
+/// 微信端按 reason 取正式广告位、按位缓存 <c>WXRewardedVideoAd</c>，并用 <c>OnClose.isEnded</c> 判定是否看完；
+/// 编辑器 / 非微信 / reason 未识别时走 0.35s stub，保证 Play 里流程可跑通。
 /// </summary>
 public static class SleepBugAd
 {
-    public const string RewardedAdUnitId = "adunit-0000000000000000"; // TODO 换成正式广告位
+    public const string ReasonTideDouble = "tide-double";
+    public const string ReasonMorphTrial = "morph-trial";
+    public const string ReasonTideStamina = "tide-stamina";
+
+    /// <summary>玩法结算双倍奖励。</summary>
+    public const string AdUnitTideDouble = "adunit-d70df4a0b00105df";
+
+    /// <summary>看视频获取试用皮肤。</summary>
+    public const string AdUnitMorphTrial = "adunit-2963692b017f1836";
+
+    /// <summary>体力恢复。</summary>
+    public const string AdUnitTideStamina = "adunit-a5b584e2ee1026fc";
 
     static bool _busy;
 
-    /// <summary>广告位是否已替换为正式值；占位值未替换时返回 false。</summary>
+    /// <summary>按 reason 查正式广告位；无法识别时返回 false。</summary>
+    public static bool TryGetAdUnitId(string reason, out string adUnitId)
+    {
+        switch (reason)
+        {
+            case ReasonTideDouble:
+                adUnitId = AdUnitTideDouble;
+                return true;
+            case ReasonMorphTrial:
+                adUnitId = AdUnitMorphTrial;
+                return true;
+            case ReasonTideStamina:
+                adUnitId = AdUnitTideStamina;
+                return true;
+            default:
+                adUnitId = null;
+                return false;
+        }
+    }
+
+    /// <summary>三个广告位均为正式 ID 时视为已接入。</summary>
     public static bool HasAdUnit =>
-        !string.IsNullOrEmpty(RewardedAdUnitId) && RewardedAdUnitId != "adunit-0000000000000000";
+        !string.IsNullOrEmpty(AdUnitTideDouble) &&
+        !string.IsNullOrEmpty(AdUnitMorphTrial) &&
+        !string.IsNullOrEmpty(AdUnitTideStamina);
 
     /// <summary>正在播广告（防重入）。</summary>
     public static bool Busy => _busy;
@@ -36,8 +70,11 @@ public static class SleepBugAd
         }
         if (!HasAdUnit)
         {
-            Debug.LogWarning("[SleepBugAd] adUnitId 仍是占位值（" + RewardedAdUnitId +
-                             "），本次走 stub；替换正式广告位后才可能真播。");
+            Debug.LogWarning("[SleepBugAd] 广告位未全部接入，本次走 stub；reason=" + reason);
+        }
+        if (!TryGetAdUnitId(reason, out _))
+        {
+            Debug.LogWarning("[SleepBugAd] 未识别的 reason（" + reason + "），本次走 stub。");
         }
 
         _busy = true;
@@ -71,7 +108,7 @@ public class SleepBugAdHost : MonoBehaviour
     bool _pendingOk;
 
 #if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
-    WXRewardedVideoAd _ad;
+    readonly Dictionary<string, WXRewardedVideoAd> _ads = new Dictionary<string, WXRewardedVideoAd>();
 #endif
 
     public static SleepBugAdHost I => _i;
@@ -105,11 +142,11 @@ public class SleepBugAdHost : MonoBehaviour
     {
         if (_i == this) _i = null;
 #if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
-        if (_ad != null)
+        foreach (var kv in _ads)
         {
-            _ad.Destroy();
-            _ad = null;
+            if (kv.Value != null) kv.Value.Destroy();
         }
+        _ads.Clear();
 #endif
     }
 
@@ -120,9 +157,9 @@ public class SleepBugAdHost : MonoBehaviour
         lock (_gate) { _hasPending = false; }
 
 #if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
-        if (SleepBugAd.HasAdUnit)
+        if (SleepBugAd.TryGetAdUnitId(reason, out var adUnitId))
         {
-            ShowWeChat(reason);
+            ShowWeChat(reason, adUnitId);
             return;
         }
 #endif
@@ -137,38 +174,43 @@ public class SleepBugAdHost : MonoBehaviour
     }
 
 #if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
-    void EnsureAd()
+    WXRewardedVideoAd EnsureAd(string reason, string adUnitId)
     {
-        if (_ad != null) return;
-        _ad = WX.CreateRewardedVideoAd(new WXCreateRewardedVideoAdParam
-        {
-            adUnitId = SleepBugAd.RewardedAdUnitId
-        });
-        if (_ad == null) return;
+        if (_ads.TryGetValue(reason, out var cached) && cached != null) return cached;
 
-        _ad.OnClose(res =>
+        var ad = WX.CreateRewardedVideoAd(new WXCreateRewardedVideoAdParam
+        {
+            adUnitId = adUnitId
+        });
+        if (ad == null) return null;
+
+        ad.OnClose(res =>
         {
             bool ended = res != null && res.isEnded;
-            Debug.Log("[SleepBugAd] OnClose isEnded=" + ended);
+            Debug.Log("[SleepBugAd] OnClose reason=" + reason + " isEnded=" + ended);
             QueueResult(ended);
         });
-        _ad.OnError(err =>
+        ad.OnError(err =>
         {
-            Debug.LogWarning("[SleepBugAd] OnError " + (err != null ? err.errMsg : "null"));
+            Debug.LogWarning("[SleepBugAd] OnError reason=" + reason +
+                             " " + (err != null ? err.errMsg : "null"));
             QueueResult(false);
         });
+
+        _ads[reason] = ad;
+        return ad;
     }
 
-    void ShowWeChat(string reason)
+    void ShowWeChat(string reason, string adUnitId)
     {
-        EnsureAd();
-        if (_ad == null)
+        var ad = EnsureAd(reason, adUnitId);
+        if (ad == null)
         {
-            Debug.LogWarning("[SleepBugAd] CreateRewardedVideoAd 失败");
+            Debug.LogWarning("[SleepBugAd] CreateRewardedVideoAd 失败 reason=" + reason);
             QueueResult(false);
             return;
         }
-        _ad.Show(
+        ad.Show(
             res => { Debug.Log("[SleepBugAd] Show 成功 reason=" + reason); },
             res =>
             {

@@ -97,6 +97,18 @@ public static class SleepBugBuild
             Debug.LogError("微信小游戏导出失败：" + err);
     }
 
+    /// <summary>
+    /// 调试面板版微信包：仅对本次编辑器会话注入 SLEEPBUG_DEV（不写回 ProjectSettings），
+    /// 复用 BuildWeChatMinigame 的全部导出/修补/统计逻辑。
+    /// </summary>
+    [MenuItem("SleepBug/打包/微信小游戏（调试面板）")]
+    public static void BuildWeChatMinigameWithDebug()
+    {
+        EnsureScriptingDefine(BuildTargetGroup.WebGL, "SLEEPBUG_DEV");
+        Debug.Log("[SleepBug] 调试面板版微信包：已注入 SLEEPBUG_DEV，开始构建…");
+        BuildWeChatMinigame();
+    }
+
     static bool EnsureMorphPipelineReady()
     {
         MoonJellyPrefabTool.EnsureAssets(true);

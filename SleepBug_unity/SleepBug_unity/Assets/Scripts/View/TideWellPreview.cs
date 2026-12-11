@@ -18,6 +18,12 @@ public class TideWellPreview : MonoBehaviour
     const int LayoutVersion = 34;
     const int AimDashCount = 12;
 
+    // 结算页双按钮下划线统一尺寸（设计 px）：不随文字字数缩放，保证左右等宽对称。
+    // 与 TideSettleHudView 的同名常量必须一致。
+    const float SettleUnderlineW = 105f;
+    const float SettleUnderlineH = 14f;
+    const float SettleUnderlineOffY = 2f;
+
     const float BallR = 0.229f; // 0.176×1.3，球放大 30%
     const float CylR = 0.065f;
     const float CylLen = 0.28f;
@@ -251,6 +257,8 @@ public class TideWellPreview : MonoBehaviour
 
     GameObject _pickRoot;
     TidePickHudView _pickHud;
+    Coroutine _pickFlipCo;
+    Coroutine _pickExitCo;
     Text _pickHint;
     Text _pickDescSplit;
     Text _pickDescExplosion;
@@ -1739,6 +1747,7 @@ public class TideWellPreview : MonoBehaviour
 
         if (hud.backButton != null)
         {
+            UiButtonPressSound.Attach(hud.backButton, PressSoundKind.Ui);
             hud.backButton.onClick.RemoveAllListeners();
             hud.backButton.onClick.AddListener(OnBackClicked);   // 弹「退出确认」，不再直接退出
             var backText = hud.backButton.GetComponentInChildren<Text>(true);
@@ -1746,6 +1755,7 @@ public class TideWellPreview : MonoBehaviour
         }
         if (hud.aimVideoButton != null)
         {
+            UiButtonPressSound.Attach(hud.aimVideoButton, PressSoundKind.Ui);
             hud.aimVideoButton.onClick.RemoveAllListeners();
             hud.aimVideoButton.onClick.AddListener(OnAimVideoPlus);
         }
@@ -1897,6 +1907,9 @@ public class TideWellPreview : MonoBehaviour
                 rt.offsetMin = Vector2.zero;
                 rt.offsetMax = Vector2.zero;
             }
+            // 烘焙期 StretchToScreen 取不到运行时屏幕，遮罩比例可能不准；运行时按真实安全区再刷一遍。
+            var dimRt = go.transform.Find("Dim") as RectTransform;
+            if (dimRt != null) UiSafeArea.StretchToScreen(dimRt);
             _pickHud = go.GetComponent<TidePickHudView>();
             _pickRoot = go;
         }
@@ -1928,6 +1941,7 @@ public class TideWellPreview : MonoBehaviour
     void BindPick(Button btn, PegSkill skill)
     {
         if (btn == null) return;
+        UiButtonPressSound.Attach(btn, PressSoundKind.Ui);
         btn.onClick.RemoveAllListeners();
         var sk = skill;
         btn.onClick.AddListener(() => OnPickSkill(sk));
@@ -1957,12 +1971,166 @@ public class TideWellPreview : MonoBehaviour
         SetPlayHudVisible(false);   // 三选一期间整棵局内 HUD 让位（退出/球数/倒计时/水滴）
         if (_aimVideoBtn != null) _aimVideoBtn.SetActive(false);
         RefreshPickDescs();
+        if (_pickFlipCo != null)
+        {
+            StopCoroutine(_pickFlipCo);
+            _pickFlipCo = null;
+        }
+        if (_pickExitCo != null)
+        {
+            StopCoroutine(_pickExitCo);
+            _pickExitCo = null;
+        }
+        ResetPickCards(true);   // 上一局可能停在翻牌中途：先归到侧面对镜头的初始态
         _pickRoot.SetActive(true);
-        EnsureAudio()?.Ui();
+        // 出场音改由 CoPickCardsFlipIn() 随三张卡的翻牌起始点各播一次。
+        _pickFlipCo = StartCoroutine(CoPickCardsFlipIn());
+    }
+
+    /// <summary>按钮挂在卡片 Plate 上，卡片根节点是它的父级（Pick_Split / Pick_Explosion / Pick_Drop）。</summary>
+    static Transform PickCardRoot(Button btn)
+    {
+        return btn != null ? btn.transform.parent : null;
+    }
+
+    /// <summary>三张卡片归位：true=翻牌初始态（Y 90° / 0.85），false=完全展开（无残留）。</summary>
+    void ResetPickCards(bool flipStart)
+    {
+        if (_pickHud == null) return;
+        SetPickCardState(PickCardRoot(_pickHud.splitButton), flipStart);
+        SetPickCardState(PickCardRoot(_pickHud.explosionButton), flipStart);
+        SetPickCardState(PickCardRoot(_pickHud.dropButton), flipStart);
+    }
+
+    static void SetPickCardState(Transform card, bool flipStart)
+    {
+        if (card == null) return;
+        card.localRotation = flipStart ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
+        card.localScale = flipStart ? Vector3.one * 0.85f : Vector3.one;
+    }
+
+    /// <summary>三选一卡片依次翻牌入场：左→中→右，每张错开 0.12s，单张 0.28s ease-out。</summary>
+    System.Collections.IEnumerator CoPickCardsFlipIn()
+    {
+        const float stagger = 0.12f;
+        const float dur = 0.28f;
+        const float sfxVol = 0.85f;
+        // 三张卡共用一条时间轴，保证起始点严格相差 0.12s（不是「前一张播完再等」）。
+        var cards = new Transform[3];
+        if (_pickHud != null)
+        {
+            cards[0] = PickCardRoot(_pickHud.splitButton);
+            cards[1] = PickCardRoot(_pickHud.explosionButton);
+            cards[2] = PickCardRoot(_pickHud.dropButton);
+        }
+
+        // 每张卡各自的「已播出场音」标记：随协程启动重新分配，
+        // StopCoroutine 后再 StartCoroutine 不会漏播/重播，停协程后也不残留状态。
+        var sounded = new bool[cards.Length];
+
+        float total = stagger * (cards.Length - 1) + dur;
+        float elapsed = 0f;
+        while (elapsed < total)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            for (int i = 0; i < cards.Length; i++)
+            {
+                var card = cards[i];
+                if (card == null) continue;
+                // 出场音与翻牌起始严格对齐：elapsed 越过 i*stagger 的那一帧播一次（0 / 0.12s / 0.24s）。
+                if (!sounded[i] && elapsed >= i * stagger)
+                {
+                    sounded[i] = true;
+                    EnsureAudio()?.PlaySfx(SleepBugAssets.SfxPickOpen, sfxVol);
+                }
+                float u = Mathf.Clamp01((elapsed - i * stagger) / dur);
+                float k = 1f - (1f - u) * (1f - u);   // ease-out quad
+                card.localRotation = Quaternion.Euler(0f, Mathf.Lerp(90f, 0f, k), 0f);
+                card.localScale = Vector3.one * Mathf.Lerp(0.85f, 1f, k);
+            }
+            yield return null;
+        }
+
+        for (int i = 0; i < cards.Length; i++)
+            SetPickCardState(cards[i], false);
+        _pickFlipCo = null;
+    }
+
+    /// <summary>
+    /// 选中后卡片依次翻回入场初始侧面态（左→中→右，错峰与入场一致），
+    /// 整场退场只播一次 SfxPickOpen；动画播完才收面板并进入摆放。
+    /// </summary>
+    System.Collections.IEnumerator CoPickCardsFlipOut()
+    {
+        const float stagger = 0.12f;
+        const float dur = 0.28f;
+        const float sfxVol = 0.85f;
+        var cards = new Transform[3];
+        if (_pickHud != null)
+        {
+            cards[0] = PickCardRoot(_pickHud.splitButton);
+            cards[1] = PickCardRoot(_pickHud.explosionButton);
+            cards[2] = PickCardRoot(_pickHud.dropButton);
+        }
+
+        // 从当前展开态起翻；若入场还没播完就点选，也能从当前姿势平滑接续，不跳变。
+        var fromRot = new Quaternion[cards.Length];
+        var fromScale = new Vector3[cards.Length];
+        for (int i = 0; i < cards.Length; i++)
+        {
+            if (cards[i] == null) continue;
+            fromRot[i] = cards[i].localRotation;
+            fromScale[i] = cards[i].localScale;
+        }
+
+        // 退场起始与第一张卡同帧只播一声，不按卡重复。
+        // 打断入场时（距上一声 < 0.05s 合并窗 / 0.18s 并发窗）也必须真正发出这一声，
+        // 走重要音通道绕过合并与衰减；音量仍为 sfxVol，不改并发抑制逻辑本身。
+        EnsureAudio()?.PlaySfx(SleepBugAssets.SfxPickOpen, sfxVol, 1f, priority: 1);
+
+        float total = stagger * (cards.Length - 1) + dur;
+        float elapsed = 0f;
+        while (elapsed < total)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            for (int i = 0; i < cards.Length; i++)
+            {
+                var card = cards[i];
+                if (card == null) continue;
+                float u = Mathf.Clamp01((elapsed - i * stagger) / dur);
+                float k = 1f - (1f - u) * (1f - u);   // ease-out quad（与入场一致）
+                card.localRotation = Quaternion.Lerp(fromRot[i], Quaternion.Euler(0f, 90f, 0f), k);
+                card.localScale = Vector3.Lerp(fromScale[i], Vector3.one * 0.85f, k);
+            }
+            yield return null;
+        }
+
+        for (int i = 0; i < cards.Length; i++)
+            SetPickCardState(cards[i], true);
+
+        _pickExitCo = null;
+        // 仅当仍处于选择态时收面板进摆放：被外部打断时 HidePickPanel 已停协程，
+        // 这里不会重复触发 BeginPlaceMode。
+        if (_picking && _pendingSkill != PegSkill.None)
+        {
+            HidePickPanel();
+            BeginPlaceMode();
+        }
     }
 
     void HidePickPanel()
     {
+        if (_pickFlipCo != null)
+        {
+            StopCoroutine(_pickFlipCo);
+            _pickFlipCo = null;
+        }
+        if (_pickExitCo != null)
+        {
+            StopCoroutine(_pickExitCo);
+            _pickExitCo = null;
+        }
+        ResetPickCards(false);
         if (_pickRoot != null) _pickRoot.SetActive(false);
         _picking = false;
         // 恢复局内 HUD：退出确认/结算仍打开时保持隐藏，避免把它们的显隐逻辑顶掉。
@@ -1973,11 +2141,16 @@ public class TideWellPreview : MonoBehaviour
 
     void OnPickSkill(PegSkill skill)
     {
-        if (!_picking || skill == PegSkill.None) return;
+        if (!_picking || skill == PegSkill.None || _pickExitCo != null) return;
         EnsureAudio()?.Ui();
         _pendingSkill = skill;
-        HidePickPanel();
-        BeginPlaceMode();
+        // 退场期间保持 _picking 与面板显示；翻回结束后由协程收面板并进入摆放。
+        if (_pickFlipCo != null)
+        {
+            StopCoroutine(_pickFlipCo);
+            _pickFlipCo = null;
+        }
+        _pickExitCo = StartCoroutine(CoPickCardsFlipOut());
     }
 
     void BeginPlaceMode()
@@ -2188,6 +2361,10 @@ public class TideWellPreview : MonoBehaviour
         var root = hud.transform as RectTransform;
         if (root == null) return;
 
+        // 遮罩就是根对象自身的 Image：外扩到物理屏幕，去掉刘海 / Home 条一侧的镂空。
+        if (hud.GetComponent<Image>() != null)
+            UiSafeArea.StretchToScreen(root);
+
         // 结算页不需要返回
         var back = root.Find("Back");
         if (back != null) back.gameObject.SetActive(false);
@@ -2199,14 +2376,14 @@ public class TideWellPreview : MonoBehaviour
         {
             drop.anchorMin = drop.anchorMax = drop.pivot = new Vector2(0.5f, 0.5f);
             drop.anchoredPosition = new Vector2(0f, 120f);
-            drop.sizeDelta = new Vector2(160f, 160f);
+            drop.sizeDelta = new Vector2(124f, 124f);
         }
         var glow = root.Find("DropGlow") as RectTransform;
         if (glow != null)
         {
             glow.anchorMin = glow.anchorMax = glow.pivot = new Vector2(0.5f, 0.5f);
             glow.anchoredPosition = new Vector2(0f, 120f);
-            glow.sizeDelta = new Vector2(280f, 280f);
+            glow.sizeDelta = new Vector2(216f, 216f);
         }
         var score = root.Find("Score") as RectTransform;
         if (score != null)
@@ -2215,42 +2392,32 @@ public class TideWellPreview : MonoBehaviour
             score.anchoredPosition = new Vector2(0f, -40f);
             score.sizeDelta = new Vector2(400f, 110f);
         }
-        // 红框位：分数下方中部（屏幕中线附近），不再贴底
-        PlaceSettleActionBtn(root.Find("Confirm") as RectTransform, new Vector2(-180f, -280f), new Vector2(280f, 120f));
-        PlaceSettleActionBtn(root.Find("Double") as RectTransform, new Vector2(200f, -280f), new Vector2(420f, 120f));
+        // 红框位：分数下方双按钮镜像并排（均 300×120，同一水平线）。
+        // 「确定」左位 X=-170，「看广告双倍」右位 X=+170（右位坐标由 EnsureSettleAdIcon 设定）。
+        PlaceSettleActionBtn(root.Find("Confirm") as RectTransform, new Vector2(-170f, -280f), new Vector2(300f, 120f));
+        var doubleRt = root.Find("Double") as RectTransform;
+        if (doubleRt != null) doubleRt.gameObject.SetActive(true);
+        if (hud.doubleButton != null) hud.doubleButton.gameObject.SetActive(true);
         if (hud.confirmLabel != null) hud.confirmLabel.fontSize = 52;
         if (hud.doubleLabel != null) hud.doubleLabel.fontSize = 52;
         // Prefab 路径可能未绑 label 引用
         var cT = root.Find("Confirm/T")?.GetComponent<Text>();
         if (cT != null) cT.fontSize = 52;
-        var dT = root.Find("Double/T")?.GetComponent<Text>();
-        if (dT != null) dT.fontSize = 52;
-
-        // 两道下划线等宽：统一取双倍文字 preferredWidth，高度 D(22) / 偏移 D(3) 一致
-        Canvas.ForceUpdateCanvases();
         var confirmText = hud.confirmLabel != null ? hud.confirmLabel : cT;
-        var doubleText = hud.doubleLabel != null ? hud.doubleLabel : dT;
-        float sharedW = doubleText != null ? doubleText.preferredWidth : 0f;
-        if (confirmText != null)
-        {
-            var line = confirmText.transform.Find("Underline") as RectTransform;
-            if (line != null)
-            {
-                if (sharedW > 1f)
-                    line.sizeDelta = new Vector2(sharedW, UiSlices.D(22f));
-                line.anchoredPosition = new Vector2(0f, -UiSlices.D(3f));
-            }
-        }
-        if (doubleText != null)
-        {
-            var line = doubleText.transform.Find("Underline") as RectTransform;
-            if (line != null)
-            {
-                if (sharedW > 1f)
-                    line.sizeDelta = new Vector2(sharedW, UiSlices.D(22f));
-                line.anchoredPosition = new Vector2(0f, -UiSlices.D(3f));
-            }
-        }
+        var doubleText = hud.doubleLabel;
+        if (doubleText == null)
+            doubleText = root.Find("Double/T")?.GetComponent<Text>();
+
+        // 标签 Rect 收窄到文字行高（=字号）并在按钮内垂直居中：
+        // 文字 MiddleCenter 的中心即矩形中心，矩形底边自然贴近文字下沿，下划线随底边贴字。
+        SettleLabelRect(confirmText, 52f);
+        SettleLabelRect(doubleText, 52f);
+
+        // 下划线统一固定宽高/偏移，不随各按钮文字字数缩放；左右按钮 X 对称，线等宽即整体居中对称。
+        // 取不到 Underline 节点时保持 Prefab 原值，勿压成 0。
+        Canvas.ForceUpdateCanvases();
+        PlaceSettleUnderline(confirmText);
+        PlaceSettleUnderline(doubleText);
 
         // 标题 + 左右装饰：放大并下移（勿贴顶）
         var title = root.Find("Title") as RectTransform;
@@ -2278,8 +2445,8 @@ public class TideWellPreview : MonoBehaviour
         var btnRt = hud.doubleButton.transform as RectTransform;
         if (btnRt == null) return;
 
-        btnRt.anchoredPosition = new Vector2(200f, -280f);
-        btnRt.sizeDelta = new Vector2(420f, 120f);
+        btnRt.anchoredPosition = new Vector2(170f, -280f);
+        btnRt.sizeDelta = new Vector2(300f, 120f);
 
         var label = hud.doubleLabel;
         if (label == null)
@@ -2310,9 +2477,13 @@ public class TideWellPreview : MonoBehaviour
             label.rectTransform.offsetMin = new Vector2(0f, bottom);
             label.rectTransform.offsetMax = new Vector2(0f, top);
             Canvas.ForceUpdateCanvases();
+            // 与「确定」下划线完全相同的统一固定宽高/偏移，不随文字字数缩放。
             var underline = label.rectTransform.Find("Underline") as RectTransform;
-            if (underline != null && label.preferredWidth > 1f)
-                underline.sizeDelta = new Vector2(label.preferredWidth, underline.sizeDelta.y);
+            if (underline != null)
+            {
+                underline.sizeDelta = UiSlices.Ds(SettleUnderlineW, SettleUnderlineH);
+                underline.anchoredPosition = new Vector2(0f, -UiSlices.D(SettleUnderlineOffY));
+            }
         }
     }
 
@@ -2343,6 +2514,29 @@ public class TideWellPreview : MonoBehaviour
         rt.sizeDelta = size;
     }
 
+    /// <summary>结算按钮标签：横向铺满按钮，纵向收窄到一行文字高度并在按钮内垂直居中。</summary>
+    static void SettleLabelRect(Text label, float fontSize)
+    {
+        if (label == null) return;
+        var rt = label.rectTransform;
+        rt.anchorMin = new Vector2(0f, 0.5f);
+        rt.anchorMax = new Vector2(1f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.offsetMin = new Vector2(0f, -fontSize * 0.5f);
+        rt.offsetMax = new Vector2(0f, fontSize * 0.5f);
+        label.alignment = TextAnchor.MiddleCenter;
+    }
+
+    /// <summary>结算按钮下划线：固定宽高、水平居中，紧随标签矩形底边（贴字）。</summary>
+    static void PlaceSettleUnderline(Text label)
+    {
+        if (label == null) return;
+        var line = label.transform.Find("Underline") as RectTransform;
+        if (line == null) return;
+        line.sizeDelta = UiSlices.Ds(SettleUnderlineW, SettleUnderlineH);
+        line.anchoredPosition = new Vector2(0f, -UiSlices.D(SettleUnderlineOffY));
+    }
+
     void WireSettleButtons(TideSettleHudView hud)
     {
         if (hud == null) return;
@@ -2354,6 +2548,7 @@ public class TideWellPreview : MonoBehaviour
     void BindSettle(Button btn, UnityEngine.Events.UnityAction action)
     {
         if (btn == null) return;
+        UiButtonPressSound.Attach(btn, PressSoundKind.Ui);
         btn.onClick.RemoveAllListeners();
         btn.onClick.AddListener(action);
     }
@@ -2444,6 +2639,7 @@ public class TideWellPreview : MonoBehaviour
         var dimBtn = dim.AddComponent<Button>();
         dimBtn.transition = Selectable.Transition.None;
         dimBtn.targetGraphic = dimImg;
+        UiButtonPressSound.Attach(dimBtn, PressSoundKind.Ui);
         dimBtn.onClick.AddListener(OnExitCancel);
 
         // 标题：居中偏上（主信息 α0.92）
@@ -2494,6 +2690,7 @@ public class TideWellPreview : MonoBehaviour
         var btn = go.AddComponent<Button>();
         btn.transition = Selectable.Transition.None;
         btn.targetGraphic = img;
+        UiButtonPressSound.Attach(btn, PressSoundKind.Ui);
         btn.onClick.AddListener(action);
 
         var t = MakeHudText(go.transform, "T", label, 32);
@@ -2834,7 +3031,7 @@ public class TideWellPreview : MonoBehaviour
                             // 炸弹专属音在 ExplodePegsInRadius；分裂/琥珀撞点走 TidePegHit（sfx_bubble 随机音高）；
                             // 爆炸柱 CD 中不爆炸，也给普通撞击音反馈（技能未触发的"闷撞"）
                             if (_pegs[i].Skill != PegSkill.Explosion || Time.time < _pegs[i].ExplosionCdUntil)
-                                EnsureAudio()?.TidePegHit(0.30f);
+                                EnsureAudio()?.TidePegHit(0.15f);
                             BurstHitSnow(new Vector3(p.x, p.y, 0f));
                             if (f.IsPrimary)
                                 PulseBallSquash(nJ, Mathf.Abs(vnJ), boost);
@@ -3155,7 +3352,7 @@ public class TideWellPreview : MonoBehaviour
         };
         if (flyer.Golden) RecolorFlyerGold(flyer);
         _flyers.Add(flyer);
-        EnsureAudio()?.PlaySfx(SleepBugAssets.SfxPeg, 0.34f, 1.2f);
+        EnsureAudio()?.PlaySfx(SleepBugAssets.SfxPeg, 0.17f, 1.2f);
         UpdateCargoLabels();
     }
 

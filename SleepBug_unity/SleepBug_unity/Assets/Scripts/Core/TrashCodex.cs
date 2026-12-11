@@ -18,7 +18,7 @@ public static class TrashCodex
         public string Id;
         public string Title;
         public string Desc;
-        public int KindIndex; // 0..3 对应 TrashSpawner；黄金为 -1；小虾为 -2
+        public int KindIndex; // 0..3 对应 TrashSpawner；黄金为 -1；小虾为 -2；七彩小虾为 -3
         public bool IsMystery;
         public Category Cat;
     }
@@ -72,6 +72,14 @@ public static class TrashCodex
             Title = "荧光小虾",
             Desc = "它自己会发光。你只是轻轻碰了一下，它就把一点光留给了你。",
             KindIndex = -2,
+            Cat = Category.Life,
+        },
+        new Entry
+        {
+            Id = "xiaRare",
+            Title = "七彩小虾",
+            Desc = "深海里难得一见的颜色。它游过时像藏起一小片彩虹；能遇见它，是很稀少的运气。",
+            KindIndex = -3,
             Cat = Category.Life,
         },
     };

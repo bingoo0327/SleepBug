@@ -39,8 +39,8 @@ public static class SleepBugAssets
     public const string SfxPick = "Audio/Sfx/sb_pick_soft";
     /// <summary>垃圾点中瞬间反馈（水晶叮）；缺失回退水滴音。</summary>
     public const string SfxTrashChime = "Audio/Sfx/sb_trash_chime";
-    /// <summary>潮涌弹球撞柱 / 分裂球生成。</summary>
-    public const string SfxPeg = "Audio/Sfx/sb_peg_bubble";
+    /// <summary>潮涌弹球撞柱 / 分裂球生成的撞击音。</summary>
+    public const string SfxPeg = "Audio/Sfx/sb_peg_btn";
     /// <summary>技能生成 / 贴柱。</summary>
     public const string SfxSkill = "Audio/Sfx/sb_skill_bloom";
     /// <summary>技能命中（分裂 / 琥珀落点）。</summary>
@@ -53,6 +53,8 @@ public static class SleepBugAssets
     public const string SfxScore = "Audio/Sfx/sb_score_soft";
     /// <summary>结算完成。</summary>
     public const string SfxComplete = "Audio/Sfx/sb_complete_soft";
+    /// <summary>三选一技能弹窗出场音（独立于通用 UI 音）。</summary>
+    public const string SfxPickOpen = "Audio/Sfx/sb_pick_open";
 
     /// <summary>旧场景点击库：sfx_click_01 …（点击光圈已改用 sfx_drop）。</summary>
     public const string SfxClickPrefix = "Audio/Sfx/sfx_click_";

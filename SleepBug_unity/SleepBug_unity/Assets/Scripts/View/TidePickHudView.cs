@@ -42,10 +42,20 @@ public class TidePickHudView : MonoBehaviour
         rt.offsetMin = Vector2.zero;
         rt.offsetMax = Vector2.zero;
 
-        var dim = root.AddComponent<Image>();
+        // 2026-12-08：遮罩拆成独立 Dim 子节点并外扩到物理屏幕。
+        // 挂在根上会随安全区根矩形只铺满安全区，刘海 / Home 指示条一带露出海底场景。
+        var dimGo = new GameObject("Dim");
+        dimGo.transform.SetParent(root.transform, false);
+        var dimRt = dimGo.AddComponent<RectTransform>();
+        dimRt.anchorMin = Vector2.zero;
+        dimRt.anchorMax = Vector2.one;
+        dimRt.offsetMin = Vector2.zero;
+        dimRt.offsetMax = Vector2.zero;
+        var dim = dimGo.AddComponent<Image>();
         dim.sprite = UiSlices.White();
         dim.color = UiSlices.ModalDim;
         dim.raycastTarget = true;
+        UiSafeArea.StretchToScreen(dimRt);
 
         // 竖屏口径：参考分辨率 750×1623（UiSlices.RefRes，高度优先缩放），
         // 20:9 手机上可用宽度约 730；三卡行宽 = 3×200 + 2×16 = 632，左右仍有余量。

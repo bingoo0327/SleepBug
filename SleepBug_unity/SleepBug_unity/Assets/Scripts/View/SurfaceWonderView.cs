@@ -10,6 +10,18 @@ public class SurfaceWonderView : MonoBehaviour
     public const string PrefabResource = "UI/Prefabs/SurfaceWonder";
     public const string PlayState = "Play";
 
+    /// <summary>
+    /// 描述正文的字距（相对字号 em），标题不加。0.12em ≈ 设计 18px 字号下 2.2px。
+    /// 调大更疏、调小更密；只改正文，不动字号/颜色/对齐/文案。
+    /// </summary>
+    public const float BodyTrackingEm = 0.12f;
+
+    /// <summary>
+    /// 描述正文行距乘数（1 = 标准行距）。1.25 ≈ 行距 +25%；标题不加。
+    /// 只改正文，不动字号/颜色/对齐/文案/字距。
+    /// </summary>
+    public const float BodyLineSpacing = 1.25f;
+
     public CanvasGroup group;
     public Animator animator;
     public Text titleText;
@@ -162,5 +174,93 @@ public class SurfaceWonderView : MonoBehaviour
         t.horizontalOverflow = HorizontalWrapMode.Wrap;
         t.verticalOverflow = VerticalWrapMode.Overflow;
         return t;
+    }
+}
+
+/// <summary>
+/// legacy Text 的字距补丁（项目用 UnityEngine.UI.Text，没有原生字距属性）。
+/// 项目字体 XiaolaiSC 不含 U+2009/U+200A 窄空格，且正文行宽已贴近 Body 框（再插空格会多断行），
+/// 因此改为网格层逐字平移：只挪顶点、不改 text 字符串 → 自动换行与居中都不受影响。
+/// 每行内第 k 个字右移 k*spacing，整行再左移总量的一半，行中心保持不变。
+/// 换行判定：字块左边界比上一个更靠左（MiddleCenter 下新行首字必然 < 上一行末字左边界）。
+/// </summary>
+[RequireComponent(typeof(Text))]
+public class SurfaceWonderLetterSpacing : BaseMeshEffect
+{
+    /// <summary>字距（相对字号 em）。0 = 不处理。</summary>
+    public float trackingEm = SurfaceWonderView.BodyTrackingEm;
+
+    /// <summary>
+    /// true（默认）= 原居中补偿：整行左移半量，行中心不变，供 MiddleCenter 正文使用。
+    /// false = 左上对齐模式：不做整行补偿，行首字保持原位，逐字仅右移。
+    /// </summary>
+    public bool centerAlign = true;
+
+    /// <summary>幂等地挂到正文上；标题传入 null 即可。单参版保持居中补偿行为。</summary>
+    public static void Ensure(Text body)
+    {
+        Ensure(body, SurfaceWonderView.BodyTrackingEm, true);
+    }
+
+    /// <summary>幂等地挂到正文上，并设置字距与对齐补偿模式。</summary>
+    public static void Ensure(Text body, float trackingEm, bool centerAlign)
+    {
+        if (body == null) return;
+        var fx = body.GetComponent<SurfaceWonderLetterSpacing>();
+        if (fx == null)
+            fx = body.gameObject.AddComponent<SurfaceWonderLetterSpacing>();
+        fx.trackingEm = trackingEm;
+        fx.centerAlign = centerAlign;
+    }
+
+    public override void ModifyMesh(VertexHelper vh)
+    {
+        if (!IsActive() || trackingEm <= 0f) return;
+        int quadCount = vh.currentVertCount / 4;   // Text 每字一个 quad（空格/换行不产生 quad）
+        if (quadCount < 2) return;
+
+        var text = GetComponent<Text>();
+        if (text == null || text.fontSize <= 0) return;
+        float spacing = text.fontSize * trackingEm; // 顶点与 fontSize 同为 canvas 单位
+        if (spacing < 0.01f) return;
+
+        var quadLeft = new float[quadCount];
+        UIVertex vert = default(UIVertex);
+        for (int q = 0; q < quadCount; q++)
+        {
+            float left = float.MaxValue;
+            for (int k = 0; k < 4; k++)
+            {
+                vh.PopulateUIVertex(ref vert, q * 4 + k);
+                if (vert.position.x < left) left = vert.position.x;
+            }
+            quadLeft[q] = left;
+        }
+
+        int lineStart = 0;
+        for (int q = 1; q <= quadCount; q++)
+        {
+            bool lineEnd = q == quadCount || quadLeft[q] < quadLeft[q - 1] - 0.01f;
+            if (!lineEnd) continue;
+
+            int n = q - lineStart;
+            if (n > 1)
+            {
+                // 居中：补偿前半行累计右移，保持行中心；左上对齐：不补偿，行首字不动
+                float shiftAll = centerAlign ? -(n - 1) * spacing * 0.5f : 0f;
+                for (int k = 0; k < n; k++)
+                {
+                    float dx = shiftAll + k * spacing;
+                    int i0 = (lineStart + k) * 4;
+                    for (int c = 0; c < 4; c++)
+                    {
+                        vh.PopulateUIVertex(ref vert, i0 + c);
+                        vert.position.x += dx;
+                        vh.SetUIVertex(vert, i0 + c);
+                    }
+                }
+            }
+            lineStart = q;
+        }
     }
 }

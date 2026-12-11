@@ -5,7 +5,7 @@ using System.Collections.Generic;
 
 /// <summary>
 /// 统一「到达提示」演出：深度带 / 破水面 / 离线 / 深度奇观 共用 Prefab + 动画，只换文案。
-/// 节奏：渐入 2s → 停留 3s → 渐出 2s；播放中冻结主玩法输入，避免叠播。
+/// 节奏：渐入 1.19s → 停留 1.79s → 渐出 1.19s；播放中冻结主玩法输入，避免叠播。
 /// ⚠️ 解锁陷阱：L5 奇观解锁走 entry.UnlockFormId → MorphShop.Unlock(formId)，
 ///    绝不可设 entry.UnlockGolden（那是黄金水母空桩，见 DeepSeaBootstrap:121）。
 /// </summary>
@@ -18,11 +18,11 @@ public class SurfaceWonder : MonoBehaviour
     public static bool IsBusy =>
         I != null && (I._playing || I._queue.Count > 0 || Time.unscaledTime < I._nextStartAt);
 
-    // 原 2/3/2=7s，总时长减 30% → 1.4/2.1/1.4=4.9s
-    const float FadeIn = 1.4f;
-    const float Hold = 2.1f;
-    const float FadeOut = 1.4f;
-    const float FallbackDuration = FadeIn + Hold + FadeOut; // 4.9s
+    // 原 2/3/2=7s → 1.4/2.1/1.4=4.9s（-30%）；再整体 -15%，三段等比缩减：1.19/1.79/1.19=4.17s
+    const float FadeIn = 1.19f;
+    const float Hold = 1.79f;
+    const float FadeOut = 1.19f;
+    const float FallbackDuration = FadeIn + Hold + FadeOut; // 4.17s
     const float QueueGap = 0.45f;
 
     DriftSystem _drift;
@@ -126,7 +126,7 @@ public class SurfaceWonder : MonoBehaviour
             _view.group.blocksRaycasts = true;
             _view.group.interactable = false;
         }
-        // 统一代码渐变（1.4/2.1/1.4），不用 Animator 短曲线，避免报幕生硬/叠播
+        // 统一代码渐变（1.19/1.79/1.19），不用 Animator 短曲线，避免报幕生硬/叠播
         if (_view.animator != null)
             _view.animator.enabled = false;
 
@@ -212,6 +212,11 @@ public class SurfaceWonder : MonoBehaviour
             _view.group = _view.GetComponent<CanvasGroup>();
         if (_view.animator == null)
             _view.animator = _view.GetComponent<Animator>();
+
+        // 描述正文拉开字距（标题不动）。legacy Text 无字距属性：网格层逐字平移，换行/居中不变。
+        SurfaceWonderLetterSpacing.Ensure(_view.bodyText);
+        // 正文行距加大（标题不动）；与字距同一处收口，Prefab / BuildCode 两条路径都生效。
+        if (_view.bodyText != null) _view.bodyText.lineSpacing = SurfaceWonderView.BodyLineSpacing;
 
         _view.gameObject.SetActive(false);
     }

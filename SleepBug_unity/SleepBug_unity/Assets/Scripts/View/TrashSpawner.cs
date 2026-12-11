@@ -30,7 +30,7 @@ public class TrashSpawner : MonoBehaviour
     }
 
     public static readonly string[] Names = { "bottle", "can", "bag", "driftBottle" };
-    static readonly int[] Drops = { 3, 5, 8, 15 };
+    static readonly int[] Drops = { 1, 2, 1, 2 };
     /// <summary>相对权重：塑料瓶 50 / 罐 30 / 袋 15 / 漂流瓶 5。</summary>
     static readonly int[] Weights = { 50, 30, 15, 5 };
 

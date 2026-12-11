@@ -38,6 +38,10 @@ public class SleepBugAudio : MonoBehaviour
     AudioClip[] _clicks;
     readonly System.Collections.Generic.Dictionary<string, AudioClip> _sfxCache =
         new System.Collections.Generic.Dictionary<string, AudioClip>(32);
+    // 起音对齐后的派生 clip（仅 sb_pick_open）：原素材前 ~0.19s 是低电平预扫，
+    // 原样播放听感会比三选一翻牌晚半拍；这里缓存裁掉预扫的版本，尾部与音色不动。
+    readonly System.Collections.Generic.Dictionary<string, AudioClip> _sfxAlignedCache =
+        new System.Collections.Generic.Dictionary<string, AudioClip>(2);
 
     float _master = 1f;
     float _sfxVol = 0.7f;
@@ -53,8 +57,22 @@ public class SleepBugAudio : MonoBehaviour
     const int SfxVoiceCount = 6;
     const float SfxCoalesceSec = 0.05f;
     const int MaxOneShotsPerFrame = 6;
+    // 同 clip 短窗并发抑制：密集撞击时第 2 声起衰减、超限丢弃，避免多轨线性叠加发炸
+    const float SfxBurstWindowSec = 0.18f;
+    const float SfxBurstDecay = 0.7f;
+    const int SfxBurstMaxVoices = 2;
+    // 资源路径前缀 / 缓存键统一：预热用裸名，调用点用 SleepBugAssets 全路径，必须映射到同一条缓存。
+    const string SfxResPrefix = "Audio/Sfx/";
+    // sb_pick_open：主起音在 ~0.19s、能量峰值在 ~0.22s；按峰值比例找起音点，再保留少量预卷。
+    const string PickOpenSfxKey = "sb_pick_open";
+    const float PickOpenOnsetPeakRatio = 0.18f;
+    const float PickOpenPreRollSec = 0.006f;
+    const float PickOpenFadeInSec = 0.003f;
     AudioClip _lastSfxClip;
     float _lastSfxAt = -999f;
+    struct SfxBurstState { public float Start; public int Count; }
+    readonly System.Collections.Generic.Dictionary<AudioClip, SfxBurstState> _sfxBurst =
+        new System.Collections.Generic.Dictionary<AudioClip, SfxBurstState>(8);
     int _oneShotFrame = -1;
     int _oneShotsThisFrame;
     float _listenerCheckAt;
@@ -100,12 +118,12 @@ public class SleepBugAudio : MonoBehaviour
         if (_ui != null)
         {
             EnsureClipDecoded(_ui);
-            _sfxCache[SleepBugAssets.SfxUi] = _ui;
+            _sfxCache[NormalizeSfxKey(SleepBugAssets.SfxUi)] = _ui;
         }
         if (_drop != null)
         {
             EnsureClipDecoded(_drop);
-            _sfxCache[SleepBugAssets.SfxDrop] = _drop;
+            _sfxCache[NormalizeSfxKey(SleepBugAssets.SfxDrop)] = _drop;
         }
         _charge = Load(SleepBugAssets.SfxCharge) ?? Load("Audio/Sfx/sfx_pulse_long");
         _up = Load(SleepBugAssets.SfxUp) ?? Load("Audio/Sfx/sfx_up") ?? Load("Audio/Sfx/sfx_pulse");
@@ -129,8 +147,6 @@ public class SleepBugAudio : MonoBehaviour
 
         if (bgmClip == null)
             Debug.LogError("BGM 缺失：" + SleepBugAssets.AmbWhispers);
-        if (_tideBgmClip == null)
-            Debug.LogWarning("潮涌井 BGM 缺失：" + SleepBugAssets.AmbTide);
 
         _ambBgm = MakeSource(bgmClip, EffectiveAmb() * _master, true, 16);
         EnsureSfxVoices();
@@ -165,9 +181,9 @@ public class SleepBugAudio : MonoBehaviour
     {
         string[] names =
         {
-            "sb_water_drop", "sb_pick_soft", "sb_peg_bubble", "sb_skill_bloom",
+            "sb_water_drop", "sb_pick_soft", "sb_peg_btn", "sb_skill_bloom",
             "sb_hit_soft", "sb_burst_soft", "sb_merge_soft", "sb_score_soft",
-            "sb_complete_soft", "sb_trash_chime"
+            "sb_complete_soft", "sb_trash_chime", "sb_pick_open"
         };
         for (int i = 0; i < names.Length; i++)
             LoadSfxCached(names[i]);
@@ -354,12 +370,10 @@ public class SleepBugAudio : MonoBehaviour
             ?? Load(SleepBugAssets.AmbWater);
     }
 
+    /// <summary>潮涌井复用主 BGM：直接返回主 BGM clip，不再加载 amb_tide。</summary>
     static AudioClip LoadTideBgm(AudioClip mainFallback)
     {
-        return Load(SleepBugAssets.AmbTide)
-            ?? Load(SleepBugAssets.AmbWhispers)
-            ?? Load(SleepBugAssets.AmbWhispersFallback)
-            ?? mainFallback;
+        return mainFallback;
     }
 
     AudioSource MakeSource(AudioClip clip, float vol, bool loop, int priority)
@@ -458,6 +472,7 @@ public class SleepBugAudio : MonoBehaviour
         }
         _sfxVoices = null;
         _sfx = null;
+        _sfxBurst.Clear(); // 重建/切场景时清空短窗计数，避免陈旧 clip 条目残留
         EnsureSfxVoices();
         EnsureListener();
         AudioListener.pause = false;
@@ -571,10 +586,11 @@ public class SleepBugAudio : MonoBehaviour
             PlayDrop(vol);
     }
 
+    /// <summary>界面进入/关闭及面板按钮：统一用 sb_ui_tap；素材缺失回退水滴音。</summary>
     public void Ui()
     {
-        // 游戏内按钮点击统一用 sfx_drop
-        PlayDrop(0.45f);
+        // 界面进入/关闭及面板按钮统一用 sb_ui_tap；素材缺失回退水滴音
+        OneShot(_ui != null ? _ui : _drop, 0.45f, 1f);
     }
 
     /// <summary>按钮点击：专门 UI tap 音（sb_ui_tap）；素材缺失回退水滴音。</summary>
@@ -584,7 +600,7 @@ public class SleepBugAudio : MonoBehaviour
     }
 
     /// <summary>潮涌弹球撞柱：柔和水泡音，随机音高避免连击时同一亮音重复。</summary>
-    public void TidePegHit(float vol = 0.30f)
+    public void TidePegHit(float vol = 0.15f)
     {
         float pitch = UnityEngine.Random.Range(0.94f, 1.12f);
         PlaySfx(SleepBugAssets.SfxPeg, vol, pitch);
@@ -641,17 +657,116 @@ public class SleepBugAudio : MonoBehaviour
 
     AudioClip LoadSfxCached(string name)
     {
-        if (_sfxCache.TryGetValue(name, out var hit) && hit != null) return hit;
+        // 预热用裸名、调用点用完整 Resources 路径：统一成裸名键，保证真正命中同一条已解码缓存。
+        string key = NormalizeSfxKey(name);
+        if (_sfxCache.TryGetValue(key, out var hit) && hit != null)
+            return AlignPickOpenClip(key, hit);
         // 兼容两种写法：SleepBugAssets 的完整 Resources 路径，或 Audio/Sfx/ 下的裸文件名
-        string path = name.StartsWith("Audio/Sfx/", System.StringComparison.Ordinal)
+        string path = name.StartsWith(SfxResPrefix, System.StringComparison.Ordinal)
             ? name
-            : "Audio/Sfx/" + name;
+            : SfxResPrefix + name;
         var clip = Load(path);
         if (clip != null)
         {
             EnsureClipDecoded(clip);
-            _sfxCache[name] = clip;
+            _sfxCache[key] = clip;
         }
+        return clip != null ? AlignPickOpenClip(key, clip) : null;
+    }
+
+    static string NormalizeSfxKey(string name)
+    {
+        return name.StartsWith(SfxResPrefix, System.StringComparison.Ordinal)
+            ? name.Substring(SfxResPrefix.Length)
+            : name;
+    }
+
+    /// <summary>
+    /// sb_pick_open 专用：命中已解码源 clip 后返回起音对齐版本（首次构建后常驻）。
+    /// 若音频数据还没就绪，本次先返回源 clip，下次再试，不阻塞播放。
+    /// </summary>
+    AudioClip AlignPickOpenClip(string key, AudioClip src)
+    {
+        if (key != PickOpenSfxKey || src == null) return src;
+        if (_sfxAlignedCache.TryGetValue(key, out var aligned) && aligned != null)
+            return aligned;
+        var made = BuildOnsetAlignedClip(src);
+        if (made != null && made != src)
+        {
+            _sfxAlignedCache[key] = made;
+            Debug.Log("[SleepBugAudio] sb_pick_open 起音对齐：" + src.length.ToString("F3")
+                      + "s -> " + made.length.ToString("F3") + "s");
+        }
+        return made ?? src;
+    }
+
+    /// <summary>
+    /// 裁掉起音前的低电平预扫：相对峰值取阈值找到主起音，保留少量预卷并落到零交叉，
+    /// 避免裁切爆音；正片与尾部样本原样保留。
+    /// </summary>
+    static AudioClip BuildOnsetAlignedClip(AudioClip src)
+    {
+        if (src == null) return null;
+        if (src.loadState == AudioDataLoadState.Unloaded)
+            src.LoadAudioData();
+        if (src.loadState != AudioDataLoadState.Loaded)
+            return src; // 数据未就绪（WebGL 异步解码中）：本次照常播放，下次重试
+
+        int ch = Mathf.Max(1, src.channels);
+        int freq = Mathf.Max(1, src.frequency);
+        int frames = src.samples;
+        if (frames <= 1) return src;
+
+        var data = new float[frames * ch];
+        if (!src.GetData(data, 0)) return src;
+
+        float peak = 0f;
+        for (int i = 0; i < data.Length; i++)
+        {
+            float a = data[i] < 0f ? -data[i] : data[i];
+            if (a > peak) peak = a;
+        }
+        if (peak < 0.001f) return src;
+
+        float threshold = peak * PickOpenOnsetPeakRatio;
+        int onset = -1;
+        for (int f = 0; f < frames && onset < 0; f++)
+        {
+            int b = f * ch;
+            for (int c = 0; c < ch; c++)
+            {
+                float a = data[b + c] < 0f ? -data[b + c] : data[b + c];
+                if (a >= threshold) { onset = f; break; }
+            }
+        }
+        if (onset <= 0) return src;
+
+        int preRoll = Mathf.RoundToInt(freq * PickOpenPreRollSec);
+        int start = Mathf.Max(0, onset - preRoll);
+        // 起音前就近找零交叉，从过零点开始不产生咔哒声
+        for (int f = onset; f > start && f > 0; f--)
+        {
+            bool prevNeg = data[(f - 1) * ch] < 0f;
+            bool curNeg = data[f * ch] < 0f;
+            if (prevNeg != curNeg) { start = f; break; }
+        }
+        if (start <= 0) return src;
+
+        int newFrames = frames - start;
+        if (newFrames <= 1) return src;
+        var trimmed = new float[newFrames * ch];
+        System.Array.Copy(data, start * ch, trimmed, 0, trimmed.Length);
+        // 素材在起音点仍有少量直流/低频摆幅：补 3ms 线性淡入，避免裁口爆音；不触碰正片与尾部
+        int fade = Mathf.Min(Mathf.RoundToInt(freq * PickOpenFadeInSec), newFrames);
+        for (int f = 0; f < fade; f++)
+        {
+            float g = f / (float)fade;
+            int b = f * ch;
+            for (int c = 0; c < ch; c++) trimmed[b + c] *= g;
+        }
+
+        var clip = AudioClip.Create(src.name + "_onset", newFrames, ch, freq, false);
+        if (clip == null || !clip.SetData(trimmed, 0)) return src;
         return clip;
     }
 
@@ -662,7 +777,7 @@ public class SleepBugAudio : MonoBehaviour
             clip.LoadAudioData();
     }
 
-    /// <summary>潮涌井小玩法：切到 amb_tide；每次进场重建 SFX 分轨（防上一局微信轨哑火带到第二局）。</summary>
+    /// <summary>潮涌井小玩法：复用主 BGM（与主玩法同一首，不切歌、不重置进度）；每次进场重建 SFX 分轨（防上一局微信轨哑火带到第二局）。</summary>
     public void EnterTideBgm()
     {
         BootstrapCover.Suspending = false;
@@ -790,6 +905,12 @@ public class SleepBugAudio : MonoBehaviour
         // 重要音即使触顶也尽量挤进去
         if (_oneShotsThisFrame >= MaxOneShotsPerFrame + 2)
             return;
+
+        // 普通音同 clip 短窗并发抑制：首声原音量，次声衰减，超限丢弃
+        float burstScale = 1f;
+        if (priority <= 0 && !AcceptSameClipBurst(clip, now, out burstScale))
+            return;
+
         _oneShotsThisFrame++;
 
         EnsureClipDecoded(clip);
@@ -803,12 +924,34 @@ public class SleepBugAudio : MonoBehaviour
         src.mute = false;
         src.ignoreListenerPause = true;
         src.pitch = pitch <= 0.01f ? 1f : pitch;
-        src.PlayOneShot(clip, Mathf.Clamp01(vol * _sfxVol * _master));
+        src.PlayOneShot(clip, Mathf.Clamp01(vol * burstScale * _sfxVol * _master));
         src.pitch = 1f; // 立刻复位，避免影响同轨后续 OneShot
 
         _lastSfxClip = clip;
         _lastSfxAt = now;
         _sfxPlayedSinceHealth++;
+    }
+
+    /// <summary>
+    /// 普通音同 clip 短窗并发配额：窗口内首声原音量；次声按 SfxBurstDecay 衰减；
+    /// 达到 SfxBurstMaxVoices 后返回 false（丢弃），避免同刻多撞击线性叠加。
+    /// 仅作用于普通音，重要音（爆炸/结算等）不参与。
+    /// </summary>
+    bool AcceptSameClipBurst(AudioClip clip, float now, out float volScale)
+    {
+        volScale = 1f;
+        _sfxBurst.TryGetValue(clip, out var st);
+        if (st.Count == 0 || now - st.Start >= SfxBurstWindowSec)
+        {
+            _sfxBurst[clip] = new SfxBurstState { Start = now, Count = 1 };
+            return true;
+        }
+        if (st.Count >= SfxBurstMaxVoices)
+            return false;
+        st.Count++;
+        _sfxBurst[clip] = st;
+        volScale = SfxBurstDecay;
+        return true;
     }
 
     void OnApplicationPause(bool pause)
@@ -832,6 +975,8 @@ public class SleepBugAudio : MonoBehaviour
 
     void OnDestroy()
     {
+        _sfxBurst.Clear();
+        _sfxAlignedCache.Clear();
         if (I == this) I = null;
     }
 }

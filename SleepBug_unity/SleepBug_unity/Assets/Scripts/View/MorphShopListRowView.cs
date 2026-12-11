@@ -39,6 +39,12 @@ public class MorphShopListRowView : MonoBehaviour
     /// <summary>折叠时最多显示的汉字约数（超过则显示「展开」）。</summary>
     const int CollapseMaxChars = 36;
 
+    /// <summary>事件行描述字距（相对字号 em）。0.10em ≈ 12px 字号下 1.2px；调大更疏。</summary>
+    const float DescTrackingEm = 0.10f;
+
+    /// <summary>事件行描述行距乘数。1 = 标准行距；1.3 ≈ 两行上下间距加大 30%。</summary>
+    const float DescLineSpacing = 1.3f;
+
     static readonly Color NameOn = new Color(0.91f, 0.957f, 1f, 0.92f);
     static readonly Color NameOff = new Color(0.45f, 0.5f, 0.55f, 0.75f);
     static readonly Color DescOn = new Color(0.72f, 0.83f, 0.89f, 0.88f);
@@ -52,6 +58,10 @@ public class MorphShopListRowView : MonoBehaviour
     public void BindBio(string title, string desc, Sprite icon, bool revealed,
         string actionLabelText, bool actionInteractable, bool equipped, System.Action onClick)
     {
+        // 行复用兜底：生物行不加字距，销毁事件行残留的字距组件
+        var spacingFx = descText != null ? descText.GetComponent<SurfaceWonderLetterSpacing>() : null;
+        if (spacingFx != null) Destroy(spacingFx);
+
         _isEvent = false;
         _foldable = false;
         _expanded = false;
@@ -78,13 +88,13 @@ public class MorphShopListRowView : MonoBehaviour
 
         if (actionButton != null)
         {
+            UiButtonPressSound.Attach(actionButton, PressSoundKind.Ui);
             actionButton.onClick.RemoveAllListeners();
             actionButton.interactable = actionInteractable;
             if (actionInteractable && onClick != null)
             {
                 actionButton.onClick.AddListener(() =>
                 {
-                    SleepBugAudio.I?.Ui();
                     onClick();
                 });
             }
@@ -179,7 +189,11 @@ public class MorphShopListRowView : MonoBehaviour
         descText.horizontalOverflow = HorizontalWrapMode.Wrap;
         descText.verticalOverflow = VerticalWrapMode.Overflow;
         descText.alignment = TextAnchor.UpperLeft;
+        descText.lineSpacing = DescLineSpacing;
         descText.text = body;
+
+        // 左上对齐：逐字右移、不做整行补偿，行首字保持原位
+        SurfaceWonderLetterSpacing.Ensure(descText, DescTrackingEm, false);
 
         float left = UiSlices.D(14f);
         // 右侧让出状态列 D(110) + 间隙 D(12)，描述止步于状态列左侧并自然换行
@@ -213,7 +227,6 @@ public class MorphShopListRowView : MonoBehaviour
     void ToggleExpand()
     {
         if (!_foldable) return;
-        SleepBugAudio.I?.Ui();
         _expanded = !_expanded;
         RefreshEventDesc();
         _onHeightChanged?.Invoke();
@@ -241,6 +254,7 @@ public class MorphShopListRowView : MonoBehaviour
         _rowButton.onClick.RemoveAllListeners();
         _rowButton.onClick.AddListener(ToggleExpand);
         _rowButton.interactable = true;
+        UiButtonPressSound.Attach(_rowButton, PressSoundKind.Ui);
     }
 
     void ClearRowClick()
@@ -354,17 +368,29 @@ public class MorphShopListRowView : MonoBehaviour
             }
         }
 
-        // Action 尺寸/字号（prefab 行也保证生效）
+        // Action 尺寸/字号（prefab 行也保证生效）：宽度铺满名称/描述列右缘到行右缘的 66 设计 px，
+        // 13 号字下价格两行（数字 / 水滴）放得下；关闭自动换行，仅按 \n 分行，整体居中。
         if (actionRoot != null)
         {
             var art = actionRoot.transform as RectTransform;
             if (art != null)
             {
-                art.anchoredPosition = new Vector2(-UiSlices.D(6f), 0f);
-                art.sizeDelta = UiSlices.Ds(52f, 28f);
+                art.anchoredPosition = Vector2.zero;
+                art.sizeDelta = UiSlices.Ds(66f, 40f);
             }
         }
-        if (actionLabel != null) actionLabel.fontSize = Mathf.RoundToInt(UiSlices.D(16f));
+        if (actionLabel != null)
+        {
+            actionLabel.fontSize = Mathf.RoundToInt(UiSlices.D(13f));
+            actionLabel.alignment = TextAnchor.MiddleCenter;
+            actionLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+            actionLabel.verticalOverflow = VerticalWrapMode.Overflow;
+            var lrt = actionLabel.rectTransform;
+            lrt.anchorMin = new Vector2(0.5f, 0.5f);
+            lrt.anchorMax = new Vector2(0.5f, 0.5f);
+            lrt.anchoredPosition = Vector2.zero;
+            lrt.sizeDelta = UiSlices.Ds(66f, 38f);
+        }
 
         // 分隔线居中收窄
         if (root != null)

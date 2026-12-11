@@ -43,6 +43,7 @@ public static class UiSlices
     public const string Logo        = "logo";           // 启动页标题「深海助眠」
     public const string DropDot     = "S_DropDot";      // 28×28  无切点
     public const string BubbleDot   = "S_BubbleDot";    // 28×28  无切点（水泡/球数）
+    public const string Bubble      = "S_Bubble";       // 试用皮肤入口 · 圆形气泡底托
     public const string ArrowTri    = "S_ArrowTri";     // 24×28  无切点
     public const string IconGear    = "S_IconGear";     // 设置齿轮（主玩法.psd）
     public const string IconBack    = "S_IconBack";     // 28×28  无切点

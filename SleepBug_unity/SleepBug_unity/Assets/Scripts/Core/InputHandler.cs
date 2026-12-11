@@ -13,6 +13,7 @@ public class InputHandler : MonoBehaviour
     DriftSystem _drift;
     JellyViewController _jelly;
     TrashSpawner _trash;
+    TrialBubbleSpawner _trialBubble;
     bool _pressing;
     bool _onTrash;
     bool _jellyStarted;
@@ -30,6 +31,7 @@ public class InputHandler : MonoBehaviour
     void Update()
     {
         if (_drift == null) return;
+        if (_trialBubble == null) _trialBubble = FindObjectOfType<TrialBubbleSpawner>();
         if (SettingsPanel.IsOpen || MorphShopPanel.IsOpen
             || SurfaceWonder.IsBlocking || TideSession.BlocksMain
             || BootstrapCover.IsVisible || BootstrapLoading.IsVisible) return;
@@ -158,6 +160,8 @@ public class InputHandler : MonoBehaviour
 
     bool HitsCollectable(Vector3 screenPos)
     {
+        if (_trialBubble != null && _trialBubble.HitsAt(screenPos))
+            return true;
         if (_trash != null && _trash.HitsAt(screenPos))
             return true;
         var xia = FindObjectOfType<XiaSwimmerField>();
@@ -166,6 +170,8 @@ public class InputHandler : MonoBehaviour
 
     bool TryCollect(Vector3 screenPos)
     {
+        if (_trialBubble != null && _trialBubble.TryTapAt(screenPos))
+            return true;
         if (_trash != null && _trash.TryCollectAt(screenPos))
             return true;
         var xia = FindObjectOfType<XiaSwimmerField>();

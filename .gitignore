@@ -85,3 +85,13 @@ desktop.ini
 
 # 软著申请：含签名/身份证等个人信息，严禁入库
 软署/申请签章*.pdf
+
+# ---------- Python 工具缓存 ----------
+__pycache__/
+*.pyc
+
+# ---------- 字体全量源文件（运行时仅用 Resources/Font 子集，全量源本地留档）----------
+SleepBug_unity/SleepBug_unity/Tools/FontSource/
+
+# ---------- 根目录临时日志 ----------
+*.log

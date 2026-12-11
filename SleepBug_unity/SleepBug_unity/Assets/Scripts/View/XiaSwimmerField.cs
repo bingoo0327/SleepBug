@@ -30,8 +30,8 @@ public class XiaSwimmerField : MonoBehaviour
     /// <summary>点中七彩稀有小虾获得的水滴。</summary>
     public const int RareDropReward = 8;
     /// <summary>七彩稀有小虾出现间隔（秒），可调。</summary>
-    const float RareSpawnIntervalMin = 90f;
-    const float RareSpawnIntervalMax = 150f;
+    const float RareSpawnIntervalMin = 180f;
+    const float RareSpawnIntervalMax = 300f;
     /// <summary>FindHitIndex 中代表稀有槽位的哨兵下标（普通池下标 >= 0）。</summary>
     const int RareHitIndex = -2;
 
@@ -72,6 +72,8 @@ public class XiaSwimmerField : MonoBehaviour
         public bool Flashed;
         /// <summary>到达水滴图标后入账的奖励；普通虾 2、七彩虾 8。</summary>
         public int Reward;
+        /// <summary>是否为七彩稀有虾；决定图鉴入账走哪条计数。</summary>
+        public bool Rare;
     }
 
     readonly System.Collections.Generic.List<FlyXia> _flying =
@@ -191,7 +193,7 @@ public class XiaSwimmerField : MonoBehaviour
             if (_rare.T == null) return false;
             var rareT = _rare.T;
             Vector3 rarePos = rareT.position;
-            AddFlying(rareT, rarePos, RareDropReward);
+            AddFlying(rareT, rarePos, RareDropReward, rare: true);
             _rare = default;
             ScheduleNextRare();
             PlayClickFx(rarePos);
@@ -210,7 +212,7 @@ public class XiaSwimmerField : MonoBehaviour
         return true;
     }
 
-    void AddFlying(Transform t, Vector3 pos, int reward)
+    void AddFlying(Transform t, Vector3 pos, int reward, bool rare = false)
     {
         _flying.Add(new FlyXia
         {
@@ -218,7 +220,8 @@ public class XiaSwimmerField : MonoBehaviour
             From = pos,
             Scale0 = t.localScale,
             StartTime = Time.time,
-            Reward = reward
+            Reward = reward,
+            Rare = rare
         });
     }
 
@@ -276,12 +279,14 @@ public class XiaSwimmerField : MonoBehaviour
             if (u >= 1f)
             {
                 var trash = FindObjectOfType<TrashSpawner>();
-                bool firstXia = SleepBugSave.I != null
+                bool firstXia = !f.Rare
+                    && SleepBugSave.I != null
                     && SleepBugSave.I.GetXiaMeetCount() <= 0
                     && !SleepBugSave.I.IsFirstXiaToastDone;
 
                 trash?.AddDrops(f.Reward);
-                SleepBugSave.I?.NotifyXiaCollected(1);
+                if (f.Rare) SleepBugSave.I?.NotifyXiaRareCollected(1);
+                else SleepBugSave.I?.NotifyXiaCollected(1);
                 if (hud == null) hud = FindObjectOfType<DepthHUD>();
                 hud?.OnCollected(f.Reward);
                 SleepBugAudio.I?.Collect();

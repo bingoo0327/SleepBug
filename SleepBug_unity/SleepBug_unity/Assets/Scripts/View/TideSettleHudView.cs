@@ -9,6 +9,11 @@ public class TideSettleHudView : MonoBehaviour
 {
     public const string PrefabResource = "UI/Prefabs/TideSettleHud";
 
+    // 结算双按钮下划线统一尺寸（设计 px）；与 TideWellPreview 结算下划线/水滴尺寸必须一致。
+    const float SettleUnderlineW = 105f;
+    const float SettleUnderlineH = 14f;
+    const float SettleUnderlineOffY = 2f;
+
     public Button backButton;
     public Button confirmButton;
     public Button doubleButton;
@@ -48,6 +53,8 @@ public class TideSettleHudView : MonoBehaviour
         dim.sprite = UiSlices.White();
         dim.color = UiSlices.ModalDim;
         dim.raycastTarget = true;
+        // 遮罩即根对象自身 Image：外扩到物理屏幕，避免刘海 / Home 条一侧露出未遮罩条。
+        UiSafeArea.StretchToScreen(rt);
 
         // —— 标题「结算」+ 两侧花边（放大、下移，勿贴顶）——
         var title = MakeLabel(rt, "Title", "结算", 72, FontStyle.Bold);
@@ -84,7 +91,7 @@ public class TideSettleHudView : MonoBehaviour
         dropRt.anchorMin = dropRt.anchorMax = new Vector2(0.5f, 0.5f);
         dropRt.pivot = new Vector2(0.5f, 0.5f);
         dropRt.anchoredPosition = new Vector2(0f, 120f);
-        dropRt.sizeDelta = new Vector2(160f, 160f);
+        dropRt.sizeDelta = new Vector2(124f, 124f);
         var dropImg = dropGo.AddComponent<Image>();
         dropImg.color = Color.white;
         dropImg.preserveAspect = true;
@@ -101,7 +108,7 @@ public class TideSettleHudView : MonoBehaviour
             grt.anchorMin = grt.anchorMax = new Vector2(0.5f, 0.5f);
             grt.pivot = new Vector2(0.5f, 0.5f);
             grt.anchoredPosition = new Vector2(0f, 120f);
-            grt.sizeDelta = new Vector2(280f, 280f);
+            grt.sizeDelta = new Vector2(216f, 216f);
             glow.transform.SetSiblingIndex(dropGo.transform.GetSiblingIndex());
         }
 
@@ -113,28 +120,18 @@ public class TideSettleHudView : MonoBehaviour
         sr.anchoredPosition = new Vector2(0f, -40f);
         sr.sizeDelta = new Vector2(400f, 110f);
 
-        // —— 操作按钮：分数下方中部（红框位），两侧统一字号 52 ——
+        // —— 操作按钮：分数下方中部（红框位），「确定」单按钮水平居中，字号 52 ——
+        // 看广告双倍入口暂隐藏（广告位未就绪），构建与双倍链路保留，待接回时恢复镜像排布。
         Text confirmLabel, doubleLabel;
         var confirmBtn = MakeOpenBtn(rt, "Confirm", "确定",
-            new Vector2(-180f, -280f), new Vector2(280f, 120f), 52, out confirmLabel);
+            new Vector2(0f, -280f), new Vector2(300f, 120f), 52, out confirmLabel);
         var doubleBtn = MakeOpenBtn(rt, "Double", "看广告双倍",
-            new Vector2(200f, -280f), new Vector2(420f, 120f), 52, out doubleLabel);
+            new Vector2(170f, -280f), new Vector2(300f, 120f), 52, out doubleLabel);
+        doubleBtn.gameObject.SetActive(false);
 
-        // 双倍文字两侧边距归零：与「确定」按钮内标签左右 0 对齐
-        var doubleLabelRt = doubleLabel.rectTransform;
+        // 双倍文字与「确定」按钮内标签同一 Rect（MakeOpenBtn 已统一居中），保证同一基线。
         doubleLabel.alignment = TextAnchor.MiddleCenter;
-        // 纵向与「确定」按钮同一 Rect（MakeOpenBtn：bottom 16 / top 0），保证同一基线
-        doubleLabelRt.offsetMin = new Vector2(0f, 16f);
-        doubleLabelRt.offsetMax = new Vector2(0f, 0f);
-        Canvas.ForceUpdateCanvases();
-        // 两道下划线等宽：统一取双倍文字 preferredWidth，高度 = D(22)
-        float sharedW = doubleLabel.preferredWidth;
-        var confirmUnderline = confirmLabel.rectTransform.Find("Underline") as RectTransform;
-        if (confirmUnderline != null && sharedW > 1f)
-            confirmUnderline.sizeDelta = new Vector2(sharedW, UiSlices.D(22f));
-        var doubleUnderline = doubleLabelRt.Find("Underline") as RectTransform;
-        if (doubleUnderline != null && sharedW > 1f)
-            doubleUnderline.sizeDelta = new Vector2(sharedW, UiSlices.D(22f));
+        // 两条下划线均由 MakeOpenBtn 统一设为同宽/同高/同偏移，不随各按钮文字 preferredWidth 缩放。
 
         // 底角花边（设计稿）
         if (UiSlices.Has(UiSlices.OrnTitle))
@@ -196,13 +193,17 @@ public class TideSettleHudView : MonoBehaviour
 
         labelText = MakeLabel(rt, "T", label, fontSize, FontStyle.Bold);
         labelText.alignment = TextAnchor.MiddleCenter;
+        // 标签 Rect 收窄到文字行高（=字号）并在按钮内垂直居中：
+        // MiddleCenter 文字中心即矩形中心，矩形底边自然贴近文字下沿，下划线随底边贴字。
         var lrt = labelText.rectTransform;
-        lrt.anchorMin = Vector2.zero;
-        lrt.anchorMax = Vector2.one;
-        lrt.offsetMin = new Vector2(0f, 16f);
-        lrt.offsetMax = Vector2.zero;
+        lrt.anchorMin = new Vector2(0f, 0.5f);
+        lrt.anchorMax = new Vector2(1f, 0.5f);
+        lrt.pivot = new Vector2(0.5f, 0.5f);
+        lrt.offsetMin = new Vector2(0f, -fontSize * 0.5f);
+        lrt.offsetMax = new Vector2(0f, fontSize * 0.5f);
 
-        UiOpenStyle.AddOrnDepthUnderline(labelText.transform, size.x * 0.72f, 22f, 3f);
+        UiOpenStyle.AddOrnDepthUnderline(labelText.transform,
+            SettleUnderlineW, SettleUnderlineH, SettleUnderlineOffY);
         return btn;
     }
 

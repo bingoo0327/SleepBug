@@ -48,7 +48,6 @@ public class TideCurtainPanel : MonoBehaviour
             HideBack = true, // 点空白即退出，不要左上角返回
             OnDim = () =>
             {
-                SleepBugAudio.I?.Ui();
                 Close();
             },
             Build = parent =>
@@ -224,30 +223,33 @@ public class TideCurtainPanel : MonoBehaviour
     void WireContent(TideWellContentView c)
     {
         if (c == null) return;
-        // 面板体力数字统一思源宋体（prefab 烘焙的是 NotoSansSC）
+        // 面板体力数字统一小赖简体（prefab 可能烘焙旧字体）
         DepthHUD.ApplyUiFont(c.staminaText);
         EnsureBlankExitCatcher(c);
         EnsureRegenAndStaminaHit(c);
         EnsureAdHint(c);
         EnsureHint(c);
+        // 正式广告位已就绪：「（看广告恢复1点体力）」文字 + 透明热区常驻，
+        // 点击走 EnsureAdHint 里已绑的 ShowAdConfirm（tide-stamina）。
+        if (c.adHint != null) c.adHint.gameObject.SetActive(true);
         // 非功能区不拦点击，让空白退出热区 / 遮罩接到
         DisableDecorativeRaycasts(c);
         if (c.playButton != null)
         {
+            UiButtonPressSound.Attach(c.playButton, PressSoundKind.Ui);
             c.playButton.onClick.RemoveAllListeners();
             c.playButton.onClick.AddListener(() =>
             {
-                SleepBugAudio.I?.Ui();
                 TryEnterPlay();
             });
             c.playButton.transform.SetAsLastSibling();
         }
         if (c.skillsButton != null)
         {
+            UiButtonPressSound.Attach(c.skillsButton, PressSoundKind.Ui);
             c.skillsButton.onClick.RemoveAllListeners();
             c.skillsButton.onClick.AddListener(() =>
             {
-                SleepBugAudio.I?.Ui();
                 TideSkillPanel.Open();
             });
             c.skillsButton.transform.SetAsLastSibling();
@@ -288,10 +290,10 @@ public class TideCurtainPanel : MonoBehaviour
         var catchBtn = go.GetComponent<Button>();
         if (catchBtn != null)
         {
+            UiButtonPressSound.Attach(catchBtn, PressSoundKind.Ui);
             catchBtn.onClick.RemoveAllListeners();
             catchBtn.onClick.AddListener(() =>
             {
-                SleepBugAudio.I?.Ui();
                 Hide();
             });
         }
@@ -445,6 +447,7 @@ public class TideCurtainPanel : MonoBehaviour
             b.onClick.AddListener(ShowAdConfirm);
         }
         c.adHintButton = c.adHint.GetComponentInChildren<Button>(true);
+        UiButtonPressSound.Attach(c.adHintButton, PressSoundKind.Ui);
     }
 
     /// <summary>旧 Prefab 没有 Hint 节点：补一个提示行，供「看广告恢复了 1 点体力。」等文案使用。</summary>
@@ -509,6 +512,7 @@ public class TideCurtainPanel : MonoBehaviour
         var dimBtn = dimGo.AddComponent<Button>();
         dimBtn.transition = Selectable.Transition.None;
         dimBtn.targetGraphic = dimImg;
+        UiButtonPressSound.Attach(dimBtn, PressSoundKind.Ui);
         dimBtn.onClick.AddListener(CancelAdConfirm);
 
         // Msg + 取消/确定 落在「白天潮涌已开」与「开始游戏」之间的空白带；Msg 保持两行
@@ -528,13 +532,11 @@ public class TideCurtainPanel : MonoBehaviour
 
     void CancelAdConfirm()
     {
-        SleepBugAudio.I?.Ui();
         DestroyAdConfirm();
     }
 
     void ConfirmAdConfirm()
     {
-        SleepBugAudio.I?.Ui();
         DestroyAdConfirm();
         SleepBugAd.ShowRewarded("tide-stamina", ok =>
         {
@@ -581,6 +583,7 @@ public class TideCurtainPanel : MonoBehaviour
         var btn = go.AddComponent<Button>();
         btn.transition = Selectable.Transition.None;
         btn.targetGraphic = img;
+        UiButtonPressSound.Attach(btn, PressSoundKind.Ui);
         btn.onClick.AddListener(() => onClick());
 
         var t = MakeAdText(rt, "T", label, 52, color, Vector2.zero, new Vector2(260f, 100f));
@@ -647,7 +650,7 @@ public class TideCurtainPanel : MonoBehaviour
         var save = SleepBugSave.Ensure();
         if (save == null || save.TideStamina < 1)
         {
-            SetStickyHint("体力不足。点下方「看广告恢复1点体力」恢复。", 3f);
+            SetStickyHint("体力不足，稍后再来。", 3f);
             RefreshLabels();
             return;
         }
@@ -776,6 +779,7 @@ public class TideCurtainPanel : MonoBehaviour
         btn = hit.AddComponent<Button>();
         btn.transition = Selectable.Transition.None;
         btn.targetGraphic = hitImg;
+        UiButtonPressSound.Attach(btn, PressSoundKind.Ui);
         return y - UiSlices.D(72f);
     }
 

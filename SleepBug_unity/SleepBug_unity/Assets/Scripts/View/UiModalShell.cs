@@ -370,6 +370,7 @@ public static class UiModalShell
 
         if (view.backButton != null)
         {
+            UiButtonPressSound.Attach(view.backButton, PressSoundKind.Ui);
             view.backButton.gameObject.SetActive(!opt.HideBack);
             view.backButton.onClick.RemoveAllListeners();
             if (!opt.HideBack)
@@ -377,7 +378,6 @@ public static class UiModalShell
                 var cb = opt.OnBack;
                 view.backButton.onClick.AddListener(() =>
                 {
-                    SleepBugAudio.I?.Ui();
                     cb?.Invoke();
                 });
             }
@@ -385,6 +385,7 @@ public static class UiModalShell
 
         if (view.dimButton != null)
         {
+            UiButtonPressSound.Attach(view.dimButton, PressSoundKind.Ui);
             var dimImg = view.dimButton.targetGraphic as Image
                          ?? view.dimButton.GetComponent<Image>();
             if (dimImg != null) dimImg.color = UiSlices.ModalDim;
@@ -507,12 +508,12 @@ public static class UiModalShell
         }
         if (btn != null)
         {
+            UiButtonPressSound.Attach(btn, PressSoundKind.Ui);
             btn.onClick.RemoveAllListeners();
             if (onClick != null)
             {
                 btn.onClick.AddListener(() =>
                 {
-                    SleepBugAudio.I?.Ui();
                     onClick.Invoke();
                 });
             }

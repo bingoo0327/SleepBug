@@ -1,6 +1,7 @@
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
@@ -524,6 +525,8 @@ public class SleepBugDebugHud : MonoBehaviour
     {
         SleepBugAudio.I?.Ui();
         var save = SleepBugSave.Ensure();
+        // 先取消待播的「揭开潮涌井」：否则它可能在重置后补显入口并重写 tideUnlockToast
+        NewbieGuide.Ensure().CancelTideReveal();
         if (save != null)
             save.ResetProgress();
 
@@ -536,12 +539,50 @@ public class SleepBugDebugHud : MonoBehaviour
         if (SettingsPanel.IsOpen)
             SettingsPanel.Close();
 
+        ResetTideRuntime();
+
         if (_hud != null)
             _hud.Refresh(_drift, _zones, _trash);
 
+        // 按新存档重算底栏门控：水滴/生涯归零 → 潮涌入口隐藏（不得残留重置前的可见状态）
+        NewbieGuide.Ensure().ApplyHudGates();
+
         NewbieGuide.Ensure().Replay();
-        Debug.Log("调试重置进度完成 → 已重播引导；guideDone=" +
+        Debug.Log("调试重置进度完成 → 已关闭潮涌并重播引导；guideDone=" +
                   (SleepBugSave.I != null && SleepBugSave.I.IsGuideDone ? 1 : 0));
+    }
+
+    /// <summary>
+    /// 调试重置：收掉潮涌模态与局内状态；若正处于潮涌局场景则回退主场景。
+    /// 只做关闭/回退，不改任何玩法判定。
+    /// </summary>
+    static void ResetTideRuntime()
+    {
+        // 2D 回退潮涌局（主场景内的叠加层）：复用 Abort → EndRun 停掉本局并收起局内 HUD。
+        // EndRun 会顺手拉起门帘，下面的统一 CloseAll 会一并收掉。
+        if (TidePegPlay.IsPlaying)
+            TidePegPlay.Abort();
+
+        // 潮涌门帘 / 技能库 / 升级确认与商城、设置共用 UiModalHost：
+        // 先用各自的公开 Close 收页，再由 CloseAll 兜底清栈（升级确认等子页不是根页）。
+        if (TideCurtainPanel.IsOpen)
+            TideCurtainPanel.Close();
+        if (TideSkillPanel.IsOpen)
+            TideSkillPanel.Close();
+        if (UiModalHost.HasShell)
+            UiModalHost.CloseAll(restoreHud: true);
+
+        // 3D 潮涌局场景：回主场景；局内得分/体力显示、三选一选中技能、结算 HUD 都是场景对象，
+        // 随场景卸载一起复位，无需额外静态状态。
+        if (SceneManager.GetActiveScene().name != TideWellPreview.SceneName)
+            return;
+
+        SleepBugAudio.I?.ExitTideBgm();
+        DeepSeaBootstrap.SkipCoverOnce = true;
+        if (Application.CanStreamedLevelBeLoaded("SleepBug_Main"))
+            SceneManager.LoadScene("SleepBug_Main");
+        else
+            Debug.LogWarning("[调试] Build Settings 缺 SleepBug_Main，无法退出潮涌场景");
     }
 
     void DebugReplayGuide()

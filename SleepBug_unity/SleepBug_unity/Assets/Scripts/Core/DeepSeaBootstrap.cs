@@ -15,6 +15,7 @@ public class DeepSeaBootstrap : MonoBehaviour
     DriftSystem _drift;
     DepthZoneSystem _zones;
     TrashSpawner _trash;
+    TrialBubbleSpawner _trialBubble;
     DepthHUD _hud;
     JellyViewController _jelly;
     BootstrapLoading _loading;
@@ -59,6 +60,8 @@ public class DeepSeaBootstrap : MonoBehaviour
         _hud = gameObject.AddComponent<DepthHUD>();
         _trash = gameObject.AddComponent<TrashSpawner>();
         _trash.SpawningEnabled = false; // 展示期不刷垃圾
+        _trialBubble = gameObject.AddComponent<TrialBubbleSpawner>();
+        _trialBubble.SpawningEnabled = false; // 展示期不刷试用气泡（与垃圾同开）
         var input = gameObject.AddComponent<InputHandler>();
         var snow = gameObject.AddComponent<MarineSnow>();
         var rays = gameObject.AddComponent<GodRayRig>();
@@ -93,6 +96,7 @@ public class DeepSeaBootstrap : MonoBehaviour
         SafeStep(ref failed, () =>
         {
             _trash.Bind(scroll.WorldRoot, _drift, _hud);
+            _trialBubble.Bind(scroll.WorldRoot, _drift, _hud);
             if (save.Data != null)
                 _trash.ApplySavedDrops(save.Data.droplet);
             // 离线补给件数先记下，等点击进入后再刷
@@ -186,6 +190,9 @@ public class DeepSeaBootstrap : MonoBehaviour
 
         int offlineSpawned = 0;
         bool hasOffline = false;
+        if (_trialBubble != null)
+            _trialBubble.SpawningEnabled = true;
+
         if (_trash != null)
         {
             _trash.SpawningEnabled = true;

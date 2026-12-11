@@ -45,7 +45,11 @@ public static class WonderFadeB
     }
 
     // 与 WonderPrefabGenerator 完全一致：直接写 0–255 归一化值，不做 sRGB/Linear 转换。
-    static readonly Color BaseColor = new Color(0.121569f, 0.121569f, 0.121569f, 1f);
+    // 深蓝黑 #0A0A1E（RGB 10/10/30），alpha 固定 1；透明只走 _Opacity 通道。
+    static readonly Color BaseColor = new Color(0.039216f, 0.039216f, 0.117647f, 1f);
+
+    // 整体不透明度 0.75，对应编辑器拾色器 A190。
+    const float Opacity = 0.75f;
 
     static string ShapePath(string id) => ShapeDir + "/wonder_" + id + "_shape.png";
     static string MatPathB(string id) => MatDirB + "/M_wonder_" + id + "_B.mat";
@@ -116,7 +120,7 @@ public static class WonderFadeB
         mat.SetFloat("_FadeStart", 0f);
         mat.SetFloat("_FadeEnd", 1f);
         mat.SetFloat("_FadePower", 1f);
-        mat.SetFloat("_Opacity", 1f);
+        mat.SetFloat("_Opacity", Opacity);
         mat.SetFloat("_AlphaCut", 0.025f);
 
         // 照现有 M_wonder_*.mat 的透明设置显式写入。

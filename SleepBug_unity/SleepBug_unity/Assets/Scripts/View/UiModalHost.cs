@@ -139,7 +139,6 @@ public static class UiModalHost
     /// <summary>默认遮罩行为：点空白即退出当前页（有历史则返回上一页，无历史则关整个 Shell）。</summary>
     static void DefaultDimClose()
     {
-        SleepBugAudio.I?.Ui();
         Back();
     }
 

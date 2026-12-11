@@ -19,8 +19,9 @@ public class MorphShopPanel : MonoBehaviour
     MorphShopListRowView _rowPrefab;
 
     // 广告随机试用：确认遮罩 + 倒计时节流
-    GameObject _trialAdConfirm;
-    string _trialPickId;
+    // 确认窗是静态的：HUD 可在图鉴面板未打开（_instance == null）时直接发起试用。
+    static GameObject _trialAdConfirm;
+    static string _trialPickId;
     float _nextTrialUiAt;
 
     public static bool IsOpen => UiModalHost.CurrentId == "morph";
@@ -321,12 +322,13 @@ public class MorphShopPanel : MonoBehaviour
             new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(100f, 28f));
         statusT.color = new Color(0.4f, 0.45f, 0.5f, 0.7f);
 
-        // Action (生物图鉴)
+        // Action (生物图鉴)：占名称/描述列右缘（92+152=244）到行右缘（310）的整段 66 宽，
+        // 不侵入左侧名称/描述区；价格拆两行（数字 / 水滴），13 号字下 6 位数字单行放得下。
         var actionGo = new GameObject("Action");
         actionGo.transform.SetParent(rowRt, false);
         var actionRt = actionGo.AddComponent<RectTransform>();
         UiSlices.Anchor(actionRt, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(-UiSlices.D(6f), 0f), UiSlices.Ds(52f, 28f));
+            Vector2.zero, UiSlices.Ds(66f, 40f));
         var actionHit = actionGo.AddComponent<Image>();
         actionHit.sprite = UiSlices.White();
         actionHit.color = new Color(1f, 1f, 1f, 0f);
@@ -334,9 +336,12 @@ public class MorphShopPanel : MonoBehaviour
         var actionBtn = actionGo.AddComponent<Button>();
         actionBtn.transition = Selectable.Transition.None;
         actionBtn.targetGraphic = actionHit;
-        var actionLabel = MakeLabel(actionRt, "T", "装备", 16, FontStyle.Bold, TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(52f, 26f));
+        var actionLabel = MakeLabel(actionRt, "T", "装备", 13, FontStyle.Bold, TextAnchor.MiddleCenter,
+            new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(66f, 38f));
         actionLabel.color = new Color(0.8f, 0.95f, 1f, 0.92f);
+        // 关闭自动换行，仅按文案里的 \n 分成两行：数字行不折行，整体 MiddleCenter 居中
+        actionLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
+        actionLabel.verticalOverflow = VerticalWrapMode.Overflow;
 
         var div = new GameObject("Divider");
         div.transform.SetParent(rowRt, false);
@@ -444,7 +449,7 @@ public class MorphShopPanel : MonoBehaviour
         else if (owned) btnText = "装备";
         else if (!unlocked) btnText = "遇见后解锁";
         else if (form.Cost < 0) btnText = "奇迹";
-        else btnText = form.Cost <= 0 ? "领取" : form.Cost + " 水滴";
+        else btnText = form.Cost <= 0 ? "领取" : form.Cost + "\n水滴";
 
         bool canClick = !equipped && unlocked && (owned || form.Cost >= 0);
         string id = form.Id;
@@ -549,7 +554,12 @@ public class MorphShopPanel : MonoBehaviour
         }
         else if (entry.Cat == TrashCodex.Category.Life)
         {
-            count = save != null ? save.GetXiaMeetCount() : 0;
+            if (entry.Id == "xia")
+                count = save != null ? save.GetXiaMeetCount() : 0;
+            else if (entry.Id == "xiaRare")
+                count = save != null ? save.GetXiaRareMeetCount() : 0;
+            else
+                count = save != null ? save.GetXiaMeetCount() : 0;
             unlocked = count > 0;
             title = unlocked ? entry.Title : "???";
             desc = unlocked ? entry.Desc : "尚未遇见";
@@ -659,28 +669,51 @@ public class MorphShopPanel : MonoBehaviour
         _instance.RefreshTrialBanner();
     }
 
+    /// <summary>横幅按钮入口（面板内）保留原调用点。</summary>
     void OnTrialButton()
+    {
+        StartTrialFlow();
+    }
+
+    /// <summary>
+    /// 公开静态试用入口：主界面 HUD 气泡与面板内横幅共用。
+    /// 面板未打开时 _instance/_content 为空，确认窗挂到 Shell/当前 Canvas，提示走 Debug.Log，不抛空引用。
+    /// </summary>
+    public static void StartTrialFlow()
     {
         if (SleepBugAd.Busy) return;
 
         if (MorphShop.IsTrialActive)
         {
-            SetHint("试用中：" + MorphShop.Find(MorphShop.TrialFormId).Name + " · 剩余 " +
-                    SleepBugSave.FormatTideStaminaRegen(MorphShop.TrialRemainSeconds()));
+            var form = MorphShop.Find(MorphShop.TrialFormId);
+            HintOrLog("试用中：" + (string.IsNullOrEmpty(form.Name) ? MorphShop.TrialFormId : form.Name)
+                      + " · 剩余 " +
+                      SleepBugSave.FormatTideStaminaRegen(MorphShop.TrialRemainSeconds()));
             return;
         }
 
         var pick = MorphShop.PickRandomTrial();
         if (string.IsNullOrEmpty(pick.Id))
         {
-            SetHint("已全部拥有，无需试用。");
+            HintOrLog("已全部拥有，无需试用。");
             return;
         }
         ShowTrialAdConfirm(pick);
     }
 
+    /// <summary>有面板就写面板 Hint；无面板（HUD 直连）退回 Debug.Log，不做任何实例解引用。</summary>
+    static void HintOrLog(string msg)
+    {
+        if (_instance != null && _instance._content != null && _instance._content.hintText != null)
+        {
+            _instance._content.hintText.text = msg ?? "";
+            return;
+        }
+        Debug.Log("[MorphShop] " + (msg ?? ""));
+    }
+
     /// <summary>看广告确认窗（黑 92% 遮罩 + 取消/看广告文字按钮），参照潮涌井广告确认窗。</summary>
-    void ShowTrialAdConfirm(MorphShop.Form pick)
+    static void ShowTrialAdConfirm(MorphShop.Form pick)
     {
         if (SleepBugAd.Busy) return;
         if (_trialAdConfirm != null)
@@ -688,11 +721,15 @@ public class MorphShopPanel : MonoBehaviour
             _trialAdConfirm.transform.SetAsLastSibling();
             return;
         }
+
+        Transform parent = ResolveTrialOverlayParent();
+        if (parent == null)
+        {
+            Debug.LogWarning("[MorphShop] 没有可用的 Canvas，试用确认窗无法显示。");
+            return;
+        }
         _trialPickId = pick.Id;
 
-        Transform parent = UiModalHost.Shell != null && UiModalHost.Shell.canvas != null
-            ? UiModalHost.Shell.canvas.transform
-            : (_content != null ? _content.transform : transform);
         var go = new GameObject("TrialAdConfirmOverlay");
         go.transform.SetParent(parent, false);
         var rt = go.AddComponent<RectTransform>();
@@ -710,6 +747,7 @@ public class MorphShopPanel : MonoBehaviour
         var dimBtn = dimGo.AddComponent<Button>();
         dimBtn.transition = Selectable.Transition.None;
         dimBtn.targetGraphic = dimImg;
+        UiButtonPressSound.Attach(dimBtn, PressSoundKind.Ui);
         dimBtn.onClick.AddListener(CancelTrialAdConfirm);
 
         string msg = "随机抽到「" + pick.Name + "」\n看完广告可试用 15 分钟";
@@ -729,26 +767,23 @@ public class MorphShopPanel : MonoBehaviour
         _trialAdConfirm = go;
     }
 
-    void CancelTrialAdConfirm()
+    static void CancelTrialAdConfirm()
     {
-        SleepBugAudio.I?.Ui();
         DestroyTrialAdConfirm();
     }
 
-    void ConfirmTrialAd()
+    static void ConfirmTrialAd()
     {
-        SleepBugAudio.I?.Ui();
         string id = _trialPickId;
         DestroyTrialAdConfirm();
         if (string.IsNullOrEmpty(id)) return;
 
         SleepBugAd.ShowRewarded("morph-trial", ok =>
         {
-            if (this == null) return;
             if (!ok)
             {
-                SetHint("需要看完整支广告才能试用。");
-                RefreshTrialBanner();
+                HintOrLog("需要看完整支广告才能试用。");
+                if (_instance != null) _instance.RefreshTrialBanner();
                 return;
             }
 
@@ -759,19 +794,55 @@ public class MorphShopPanel : MonoBehaviour
                 jelly.Spawn(id);
                 RebindFollowers(jelly);
             }
-            SetHint("试用开始：" + MorphShop.Find(id).Name + " · 15 分钟");
-            RebuildList();
-            RefreshTrialBanner();
+            var form = MorphShop.Find(id);
+            HintOrLog("试用开始：" + (string.IsNullOrEmpty(form.Name) ? id : form.Name) + " · 15 分钟");
+            if (_instance != null)
+            {
+                _instance.RebuildList();
+                _instance.RefreshTrialBanner();
+            }
         });
     }
 
-    void DestroyTrialAdConfirm()
+    static void DestroyTrialAdConfirm()
     {
         if (_trialAdConfirm == null) return;
         if (Application.isPlaying) Object.Destroy(_trialAdConfirm);
         else Object.DestroyImmediate(_trialAdConfirm);
         _trialAdConfirm = null;
         _trialPickId = null;
+    }
+
+    /// <summary>
+    /// 确认窗父节点：优先模态 Shell Canvas；面板打开时用内容根；否则回退当前可用 Canvas（HUD 根）。
+    /// </summary>
+    static Transform ResolveTrialOverlayParent()
+    {
+        if (UiModalHost.Shell != null && UiModalHost.Shell.canvas != null)
+            return UiModalHost.Shell.canvas.transform;
+
+        if (_instance != null && _instance._content != null)
+            return _instance._content.transform;
+
+        // HUD 根 Canvas（无 Shell / 无面板时由主界面直连发起）
+        var hudGroup = DepthHUD.TryGetRootCanvasGroup();
+        if (hudGroup != null)
+        {
+            var hudCanvas = hudGroup.GetComponent<Canvas>();
+            if (hudCanvas != null) return hudCanvas.transform;
+        }
+
+        // 最后回退：任意可用的屏幕空间 Canvas
+        var canvases = Object.FindObjectsOfType<Canvas>();
+        Canvas best = null;
+        for (int i = 0; i < canvases.Length; i++)
+        {
+            var c = canvases[i];
+            if (c == null || c.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+            if (!c.isActiveAndEnabled || c.GetComponent<GraphicRaycaster>() == null) continue;
+            if (best == null || c.sortingOrder > best.sortingOrder) best = c;
+        }
+        return best != null ? best.transform : null;
     }
 
     static void MakeTrialAdButton(RectTransform parent, string name, string label,
@@ -792,6 +863,7 @@ public class MorphShopPanel : MonoBehaviour
         var btn = go.AddComponent<Button>();
         btn.transition = Selectable.Transition.None;
         btn.targetGraphic = img;
+        UiButtonPressSound.Attach(btn, PressSoundKind.Ui);
         btn.onClick.AddListener(() => onClick());
 
         var t = MakeLabel(rt, "T", label, 18, FontStyle.Bold, TextAnchor.MiddleCenter,
@@ -861,6 +933,7 @@ public class MorphShopPanel : MonoBehaviour
         var btn = hitGo.AddComponent<Button>();
         btn.transition = Selectable.Transition.None;
         btn.targetGraphic = hitImg;
+        UiButtonPressSound.Attach(btn, PressSoundKind.Ui);
         btn.onClick.AddListener(() =>
         {
             if (_instance != null) _instance.OnTrialButton();
@@ -934,7 +1007,10 @@ public class MorphShopPanel : MonoBehaviour
 
     void OnDestroy()
     {
-        if (_instance == this) _instance = null;
+        if (_instance != this) return;
+        _instance = null;
+        // 确认窗是静态的：面板宿主销毁时一并收掉，避免留下无主遮罩。
+        DestroyTrialAdConfirm();
     }
 
     static void Stretch(RectTransform rt)

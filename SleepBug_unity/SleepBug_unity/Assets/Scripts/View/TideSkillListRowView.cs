@@ -100,7 +100,6 @@ public class TideSkillListRowView : MonoBehaviour
             {
                 _rowButton.onClick.AddListener(() =>
                 {
-                    SleepBugAudio.I?.Ui();
                     onUpgrade();
                 });
             }
@@ -144,6 +143,9 @@ public class TideSkillListRowView : MonoBehaviour
         _rowHit.transform.SetAsLastSibling();
         _rowHit.raycastTarget = true;
         if (_rowButton != null)
+        {
             _rowButton.targetGraphic = _rowHit;
+            UiButtonPressSound.Attach(_rowButton, PressSoundKind.Ui);
+        }
     }
 }

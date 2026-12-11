@@ -60,7 +60,7 @@ public class TideSkillPanel : MonoBehaviour
 
     static TideSkillPanel _instance;
 
-    /// <summary>升级确认弹窗字体：思源宋体 SC Heavy（单字重）。加载失败回退到全局无衬线。</summary>
+    /// <summary>升级确认弹窗字体：小赖简体（单字重）。加载失败回退到全局 UI 字体。</summary>
     static Font _serifFont;
 
     public static Font SerifFont
@@ -68,7 +68,7 @@ public class TideSkillPanel : MonoBehaviour
         get
         {
             if (_serifFont == null)
-                _serifFont = Resources.Load<Font>("Font/SourceHanSerifSC-Heavy");
+                _serifFont = Resources.Load<Font>("Font/XiaolaiSC-Regular");
             return _serifFont != null ? _serifFont : DepthHUD.UiFont;
         }
     }
@@ -746,7 +746,6 @@ public class TideSkillPanel : MonoBehaviour
         MakeConfirmTextBtn(rt, "Cancel", "取消",
             new Vector2(-UiSlices.D(88f), UiSlices.D(64f)), false, () =>
             {
-                SleepBugAudio.I?.Ui();
                 UiModalHost.Back();
             });
         string captureId = id;
@@ -838,6 +837,7 @@ public class TideSkillPanel : MonoBehaviour
         var btn = go.AddComponent<Button>();
         btn.transition = Selectable.Transition.None;
         btn.targetGraphic = img;
+        UiButtonPressSound.Attach(btn, PressSoundKind.Ui);
         if (onClick != null)
             btn.onClick.AddListener(() => onClick());
 
@@ -853,7 +853,6 @@ public class TideSkillPanel : MonoBehaviour
         var trash = Object.FindObjectOfType<TrashSpawner>();
         if (trash == null || !trash.TrySpend(cost))
         {
-            SleepBugAudio.I?.Ui();
             RefreshFooterDrops();
             return false;
         }
@@ -867,7 +866,6 @@ public class TideSkillPanel : MonoBehaviour
             PlayerPrefs.SetInt(PrefPrefix + id, lv);
             PlayerPrefs.Save();
         }
-        SleepBugAudio.I?.Ui();
         // 列表在 Back 回技能页时会重新 Build → RebuildList
         RefreshFooterDrops();
         return true;
@@ -880,7 +878,7 @@ public class TideSkillPanel : MonoBehaviour
         UiModalHost.RefreshFooterDrops(n);
     }
 
-    /// <param name="serif">true 时走思源宋体（升级确认弹窗）；默认 false 保持列表页 Noto Sans SC。</param>
+    /// <param name="serif">true 时走小赖简体（升级确认弹窗）；默认 false 也走小赖简体。</param>
     static Text MakeLabel(Transform parent, string name, string text, int designSize, FontStyle style,
         TextAnchor align, Vector2 anchor, Vector2 pos, Vector2 size, bool serif = false)
     {
@@ -897,7 +895,7 @@ public class TideSkillPanel : MonoBehaviour
         var t = go.AddComponent<Text>();
         if (serif)
         {
-            // 宋体 Heavy 本身已是粗字重，不再叠 Unity 伪粗
+            // 小赖简体为单字重，不再叠 Unity 伪粗
             var f = SerifFont;
             t.font = f != null ? f : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             t.fontStyle = FontStyle.Normal;

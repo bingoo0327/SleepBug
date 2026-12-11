@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: b0ca8867c3b34b7da0b6c087b1536533
+guid: b6d1c886f5bcf1c4d9704d1136af935e
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
@@ -8,9 +8,8 @@ TrueTypeFontImporter:
   characterSpacing: 0
   characterPadding: 1
   includeFontData: 1
-  fontName: Noto Sans SC
   fontNames:
-  - Noto Sans SC
+  - Xiaolai
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 0

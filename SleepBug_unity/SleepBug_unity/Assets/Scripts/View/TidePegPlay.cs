@@ -130,9 +130,10 @@ public class TidePegPlay : MonoBehaviour
         var bi = UiSlices.NewImage(back.rectTransform, "I", UiSlices.IconBack, false);
         UiSlices.Anchor(bi.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(22f, 22f));
-        back.gameObject.AddComponent<Button>().onClick.AddListener(() =>
+        var backBtn = back.gameObject.AddComponent<Button>();
+        UiButtonPressSound.Attach(backBtn, PressSoundKind.Ui);
+        backBtn.onClick.AddListener(() =>
         {
-            SleepBugAudio.I?.Ui();
             EndRun(false);
         });
 
@@ -207,6 +208,7 @@ public class TidePegPlay : MonoBehaviour
             UiSlices.Anchor(_pickLabels[i].rectTransform, new Vector2(0f, 0f), new Vector2(1f, 1f),
                 new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             _pickBtns[i] = card.gameObject.AddComponent<Button>();
+            UiButtonPressSound.Attach(_pickBtns[i], PressSoundKind.Ui);
             _pickBtns[i].onClick.AddListener(() => ChoosePick(idx));
         }
         _pickRoot.SetActive(false);
@@ -531,7 +533,6 @@ public class TidePegPlay : MonoBehaviour
         string sid = TideSkillPanel.Ids[id];
         _build.Add(sid);
         ApplySkill(sid);
-        SleepBugAudio.I?.Ui();
         _pickRoot.SetActive(false);
 
         if (!_pickEndsRound)

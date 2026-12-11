@@ -19,10 +19,10 @@ public class DepthHUD : MonoBehaviour
 {
     // —— 设计稿坐标（390×844 · 主玩法.psd）——
     const float DesignH      = 844f;
-    const float DepthCenterY = 42.0f;
+    const float DepthCenterY = 67.0f;
     const float DepthSize    = 28f;   // 对照 PSD「90000.00M」字高 ~26
-    const float OrnCenterY   = 68.0f;
-    const float OrnW         = 176f, OrnH = 20f;
+    const float OrnCenterY   = 93.0f;
+    const float OrnW         = 158.4f, OrnH = 20f;
 
     const float BarInsetR    = 45f;   // 竖轨中心距右
     const float BarW         = 2f;    // 细窄竖轨
@@ -46,14 +46,14 @@ public class DepthHUD : MonoBehaviour
     const float HitSize = 68f;
 
     const float MsTop         = 452f;
-    /// <summary>全局 UI 字体：思源宋体 SC Heavy（单字重）；加载失败兜底 LegacyRuntime。</summary>
+    /// <summary>全局 UI 字体：小赖简体（单字重）；加载失败兜底 LegacyRuntime。</summary>
     public static Font UiFont
     {
         get
         {
             if (_uiFont == null)
             {
-                _uiFont = Resources.Load<Font>("Font/SourceHanSerifSC-Heavy");
+                _uiFont = Resources.Load<Font>("Font/XiaolaiSC-Regular");
                 if (_uiFont == null) _uiFont = FallbackFont();
             }
             return _uiFont;
@@ -61,12 +61,12 @@ public class DepthHUD : MonoBehaviour
         set { _uiFont = value; }
     }
 
-    /// <summary>全局 UI 字体：思源宋体 SC Heavy（单字重，粗体与常规同一款，不叠加 Unity 伪粗）。</summary>
+    /// <summary>全局 UI 字体：小赖简体（单字重，粗体与常规同一款，不叠加 Unity 伪粗）。</summary>
     public static Font UiFontBold
     {
         get
         {
-            if (_uiFontBold == null) _uiFontBold = Resources.Load<Font>("Font/SourceHanSerifSC-Heavy");
+            if (_uiFontBold == null) _uiFontBold = Resources.Load<Font>("Font/XiaolaiSC-Regular");
             if (_uiFontBold == null) _uiFontBold = FallbackFont();
             return _uiFontBold;
         }
@@ -264,7 +264,7 @@ public class DepthHUD : MonoBehaviour
         if (_msRoot != null)
             _msRoot.gameObject.SetActive(false);
 
-        // prefab 烘焙的是 NotoSansSC：水滴数字 / 潮涌井体力数字统一改思源宋体
+        // prefab 可能烘焙旧字体：水滴数字 / 潮涌井体力数字统一改小赖简体
         ApplyUiFont(_drops);
         ApplyUiFont(_wellStamina);
         EnsureGearLabel();
@@ -294,10 +294,9 @@ public class DepthHUD : MonoBehaviour
         BindClick(_gearBtn, () => OnHudTap(_gearIcon, () => SettingsPanel.Open()));
     }
 
-    /// <summary>底栏按钮统一反馈：tap 音 + 图标放大回弹 + 原打开逻辑。</summary>
+    /// <summary>底栏按钮统一反馈：图标放大回弹 + 原打开逻辑；点击音由 UiButtonPressSound 在 PointerDown 播。</summary>
     void OnHudTap(RectTransform icon, UnityEngine.Events.UnityAction action)
     {
-        SleepBugAudio.I?.Tap();
         if (icon != null) StartCoroutine(IconPunch(icon));
         action?.Invoke();
     }
@@ -327,6 +326,7 @@ public class DepthHUD : MonoBehaviour
     static void BindClick(Button btn, UnityEngine.Events.UnityAction action)
     {
         if (btn == null) return;
+        UiButtonPressSound.Attach(btn, PressSoundKind.Tap);
         btn.onClick.RemoveAllListeners();
         btn.onClick.AddListener(action);
     }
@@ -791,8 +791,8 @@ public class DepthHUD : MonoBehaviour
     }
 
     // ——————————————————— 工具 ———————————————————
-    /// <summary>把已存在的 Text 统一到思源宋体（单字重，不叠伪粗）。
-    /// 用途：prefab 里烘焙了 NotoSansSC 的文本，运行时改字体不改字号/颜色/对齐。
+    /// <summary>把已存在的 Text 统一到小赖简体（单字重，不叠伪粗）。
+    /// 用途：prefab 里烘焙了旧字体的文本，运行时改字体不改字号/颜色/对齐。
     /// 字重口径与 <see cref="NewText"/> 一致：原 Bold → UiFontBold 且 fontStyle 归 Normal（不叠 Unity 伪粗）；
     /// 其余保留原 fontStyle（通常 Normal），只换字体。</summary>
     public static void ApplyUiFont(Text t)
@@ -811,7 +811,7 @@ public class DepthHUD : MonoBehaviour
         go.transform.SetParent(parent, false);
         go.AddComponent<RectTransform>();
         var t = go.AddComponent<Text>();
-        // 全局 UI 字体为思源宋体 SC Heavy（单字重）：粗体与常规共用同一款，不让 Unity 做伪粗
+        // 全局 UI 字体为小赖简体（单字重）：粗体与常规共用同一款，不让 Unity 做伪粗
         bool wantBold = style == FontStyle.Bold;
         Font bf = UiFontBold;
         if (wantBold && bf != null)
@@ -845,7 +845,7 @@ public class DepthHUD : MonoBehaviour
     ///    更会忽略该设置、强制把字体数据内嵌进包 —— 等于分发雅黑，属侵权。
     ///
     ///    LegacyRuntime 只有拉丁字形（中文会缺），但它是 Unity 官方允许随 build 分发的。
-    ///    正常流程不会走到这里：UiFont 会优先加载打进包的思源宋体 SC Heavy（TTF，OFL 1.1）。
+    ///    正常流程不会走到这里：UiFont 会优先加载打进包的小赖简体（TTF，OFL 1.1）。
     /// </summary>
     static Font FallbackFont()
     {
