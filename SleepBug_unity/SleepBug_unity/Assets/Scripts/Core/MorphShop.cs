@@ -2,7 +2,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Morph shop. Forms: ShuiMu / Zhangyu / Pangxie / CannonJelly / CrownJelly.
+/// Morph shop. Forms: ShuiMu / Zhangyu / Pangxie / CannonJelly / CrownJelly / Mofang / Turtle.
+/// Mofang / Turtle 为签到第 7 天赠送形态（IsGift = true），不走水滴购买、不进广告随机试用池。
+/// Turtle 已恢复上架（Shelved = false，新素材已回导，商城/装备/解锁全渠道可见）。
 /// Spot / FriedEgg / Golden Ids stay reserved for later; old saves that equipped them fall back to ShuiMu.
 /// </summary>
 public static class MorphShop
@@ -19,10 +21,19 @@ public static class MorphShop
         public string ChargeClip;
         /// <summary>相对 VisualScale 的额外倍率；0 或未填视为 1。</summary>
         public float ScaleMul;
+        /// <summary>相对全局 FaceYaw 的额外偏航角（度，绕 Y 轴）；0 表示沿用全局基准。仅用于修正个别模型自身朝向偏差。</summary>
+        public float YawOffset;
         /// <summary>true=半透明凝胶 JellyGel；false=普通不透明 Lit（如小章鱼）。</summary>
         public bool UseGel;
         /// <summary>需先遇见的奇观 Id（深度奇观 L5 解锁前置）；空串=无前置。</summary>
         public string RequiresWonder;
+        /// <summary>
+        /// 奖励/赠送形态标记：true 表示该形态不可用水滴购买（TryBuy 拒绝，商城卡片不显示购买按钮/价格），
+        /// 由外部系统直接授予并写入 owned（目前仅 Mofang：签到第 7 天永久赠送）。Cost 字段对赠送形态无意义。
+        /// </summary>
+        public bool IsGift;
+        /// <summary>true=本版不对外可见（全渠道下架），资源保留挂起；商城/试用/装备均跳过，后续接回去掉即可。</summary>
+        public bool Shelved;
     }
 
     const string PrefEquip = "sb_morph_equip";
@@ -105,6 +116,38 @@ public static class MorphShop
             UseGel = true,
             RequiresWonder = "wonder_mn_atlantis",
         },
+        new Form
+        {
+            Id = "Mofang",
+            Name = "深海魔方",
+            Desc = "一九八〇年，男孩在轮船甲板上失手滑落了魔方。它沉进幽暗深海，六面色块被洋流泡得半透明，转起来还带着甲板上的一点光。",
+            Cost = 0,
+            Prefab = "Characters/Mofang/Mofang",
+            Controller = "Characters/Mofang/Mofang",
+            UpClip = "Mofang_Up",
+            ChargeClip = "Mofang_Charge",
+            ScaleMul = 1f,
+            UseGel = true,
+            RequiresWonder = "",
+            IsGift = true,
+        },
+        new Form
+        {
+            Id = "Turtle",
+            Name = "小海龟",
+            Desc = "桨状前鳍划水，深海里慢吞吞的小航海家。",
+            Cost = 0,
+            Prefab = "Characters/Turtle/Turtle",
+            Controller = "Characters/Turtle/Turtle",
+            UpClip = "Turtle_Up",
+            ChargeClip = "Turtle_Charge",
+            ScaleMul = 0.78f,
+            YawOffset = -90f,
+            UseGel = false,
+            RequiresWonder = "",
+            IsGift = true,
+            Shelved = false,
+        },
     };
 
     static string _equipped;
@@ -118,24 +161,33 @@ public static class MorphShop
 
     const string PrefUnlocked = "sb_morph_unlocked";
 
-    /// <summary>永久装备形态 Id；不被临时试用污染。</summary>
+    /// <summary>永久装备形态 Id；不被临时试用污染。已下架/未知形态回退默认 ShuiMu。</summary>
     public static string EquippedId
     {
         get
         {
             EnsureLoaded();
-            return _equipped;
+            return SanitizeFormId(_equipped);
         }
     }
 
-    /// <summary>当前生效形态 Id：试用中返回试用形态，否则返回永久装备。</summary>
+    /// <summary>当前生效形态 Id：试用中返回试用形态，否则返回永久装备。已下架/未知形态回退默认 ShuiMu。</summary>
     public static string EffectiveId
     {
         get
         {
             EnsureLoaded();
-            return IsTrialActive ? _trialId : _equipped;
+            if (IsTrialActive) return _trialId;
+            return SanitizeFormId(_equipped);
         }
+    }
+
+    const string DefaultFormId = "ShuiMu";
+
+    /// <summary>形态 Id 若已下架或不在本版 Forms 中（FindIndex &lt; 0），回退默认 ShuiMu。</summary>
+    public static string SanitizeFormId(string id)
+    {
+        return FindIndex(id) >= 0 ? id : DefaultFormId;
     }
 
     /// <summary>展示 / 装配用生效形态；试用中即为试用形态。</summary>
@@ -154,7 +206,7 @@ public static class MorphShop
         get
         {
             EnsureLoaded();
-            return !string.IsNullOrEmpty(_trialId) && _trialExpireAt > NowUnix();
+            return !string.IsNullOrEmpty(_trialId) && FindIndex(_trialId) >= 0 && _trialExpireAt > NowUnix();
         }
     }
 
@@ -248,22 +300,24 @@ public static class MorphShop
         return System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     }
 
-    /// <summary>本版是否在商城上架。</summary>
+    /// <summary>本版是否在商城上架（Shelved 形态视为未上架）。</summary>
     public static bool IsReleased(string id)
     {
         return FindIndex(id) >= 0;
     }
 
+    /// <summary>按 Id 查形态；已下架或未知 Id 回退默认 Forms[0]（ShuiMu）。</summary>
     public static Form Find(string id)
     {
         int i = FindIndex(id);
         return i >= 0 ? Forms[i] : Forms[0];
     }
 
+    /// <summary>按 Id 查 Forms 下标；Shelved 形态按未上架口径返回 -1。</summary>
     public static int FindIndex(string id)
     {
         for (int i = 0; i < Forms.Length; i++)
-            if (Forms[i].Id == id) return i;
+            if (Forms[i].Id == id && !Forms[i].Shelved) return i;
         return -1;
     }
 
@@ -304,6 +358,54 @@ public static class MorphShop
         return _equipped == id;
     }
 
+    /// <summary>确保 PrefUnlocked 持久化包含形态 Id（兜底：内存合并自 owned 但磁盘未写时）。</summary>
+    static bool EnsureUnlockedPersisted(string id)
+    {
+        var raw = PlayerPrefs.GetString(PrefUnlocked, "");
+        if (string.IsNullOrEmpty(raw)) return true;
+        var parts = raw.Split(',');
+        for (int i = 0; i < parts.Length; i++)
+            if (parts[i].Trim() == id) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// 外部系统（签到 D3 深海魔方等）幂等永久授予：同步写入 owned + unlocked 并立即落盘。
+    /// 不扣水滴、不查奇观前置、不自动装备；返回 true 表示本次新增了拥有/解锁记录。
+    /// </summary>
+    public static bool GrantPermanent(string id, out bool newlyOwned)
+    {
+        newlyOwned = false;
+        if (string.IsNullOrEmpty(id)) return false;
+        EnsureLoaded();
+        if (FindIndex(id) < 0) return false;
+        bool changed = false;
+        if (_owned == null) _owned = new HashSet<string>();
+        if (!_owned.Contains(id))
+        {
+            _owned.Add(id);
+            newlyOwned = true;
+            changed = true;
+        }
+        if (_unlocked == null) _unlocked = new HashSet<string>();
+        if (!_unlocked.Contains(id))
+        {
+            _unlocked.Add(id);
+            changed = true;
+        }
+        if (changed)
+        {
+            SaveOwned();
+            SaveUnlocked();
+            Debug.Log("[MorphShop] 永久授予形态：" + id + "（不自动装备，当前装备=" + _equipped + "）");
+        }
+        else if (_unlocked.Contains(id) && EnsureUnlockedPersisted(id))
+        {
+            SaveUnlocked();
+        }
+        return changed;
+    }
+
     public static bool TryBuy(string id, TrashSpawner trash, out string err)
     {
         err = null;
@@ -311,6 +413,8 @@ public static class MorphShop
         int idx = FindIndex(id);
         if (idx < 0) { err = "\u672a\u77e5\u5f62\u6001"; return false; }
         var form = Forms[idx];
+        // 赠送形态不卖水滴：由签到等外部系统授予，商城购买入口一律拒绝
+        if (form.IsGift) { err = "签到获取"; return false; }
         // 深度奇观解锁前置：Unlock() 写入的是形态 Id（见 SurfaceWonder → UnlockFormId）
         if (!string.IsNullOrEmpty(form.RequiresWonder) && !IsUnlocked(form.Id))
         { err = "\u9700\u5148\u9047\u89c1\u5bf9\u5e94\u5947\u89c2"; return false; }
@@ -350,7 +454,9 @@ public static class MorphShop
         for (int i = 0; i < Forms.Length; i++)
         {
             var form = Forms[i];
+            if (form.Shelved) continue; // 本版下架形态不进试用池
             if (!IsReleased(form.Id)) continue;
+            if (form.IsGift) continue; // 赠送形态不进广告随机试用池
             if (IsOwned(form.Id)) continue;
             pool.Add(form);
         }
@@ -423,16 +529,19 @@ public static class MorphShop
         PlayerPrefs.Save();
     }
 
-    /// <summary>调试：解锁并拥有本版全部上架形态（跳过水滴/奇观前置）。</summary>
+    /// <summary>调试：解锁并拥有本版全部上架形态（跳过 Shelved 形态与水滴/奇观前置）。</summary>
     public static int DebugUnlockAll()
     {
         EnsureLoaded();
         if (_unlocked == null) _unlocked = new HashSet<string>();
         int n = 0;
+        int releasedCount = 0;
         for (int i = 0; i < Forms.Length; i++)
         {
+            if (Forms[i].Shelved) continue;
             var id = Forms[i].Id;
             if (string.IsNullOrEmpty(id)) continue;
+            releasedCount++;
             if (!_unlocked.Contains(id))
             {
                 _unlocked.Add(id);
@@ -446,7 +555,7 @@ public static class MorphShop
         }
         SaveOwned();
         SaveUnlocked();
-        Debug.Log("[MorphShop] 调试解锁全部形态 ×" + Forms.Length);
-        return Forms.Length;
+        Debug.Log("[MorphShop] 调试解锁全部形态 ×" + releasedCount);
+        return releasedCount;
     }
 }

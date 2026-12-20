@@ -28,6 +28,11 @@ public class DepthHudView : MonoBehaviour
     public Button gearButton;
     public RectTransform gearIcon;
 
+    [Header("顶部入口（运行时补建亦可）")]
+    public Button signInButton;
+    public Button rankButton;
+    public Image signInDot;
+
     [Header("里程碑")]
     public RectTransform milestoneRoot;
     public CanvasGroup milestoneGroup;

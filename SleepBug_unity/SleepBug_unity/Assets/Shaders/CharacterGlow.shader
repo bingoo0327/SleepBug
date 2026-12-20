@@ -11,6 +11,8 @@ Shader "SleepBug/CharacterGlow"
         _FresnelPower ("Fresnel Power", Float) = 5
         _FresnelIntensity ("Fresnel Intensity", Float) = 0.45
         _BloomCarry ("Bloom Carry (HDR)", Range(0, 3)) = 0.85
+        _Saturation ("Saturation", Range(0.5, 2.0)) = 1.4
+        _BlackPoint ("Black Point", Range(0.0, 0.2)) = 0.045
     }
     SubShader
     {
@@ -47,6 +49,8 @@ Shader "SleepBug/CharacterGlow"
                 float _FresnelPower;
                 float _FresnelIntensity;
                 float _BloomCarry;
+                float _Saturation;
+                float _BlackPoint;
             CBUFFER_END
 
             struct Attributes
@@ -82,6 +86,17 @@ Shader "SleepBug/CharacterGlow"
             {
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb * _BaseColor.rgb;
 
+                // 饱和度：围绕亮度把色差拉开，色块更鲜艳
+                float al = dot(albedo, half3(0.2126, 0.7152, 0.0722));
+                albedo = saturate(al + (albedo - al) * _Saturation);
+
+                // 压黑：黑点以下归零，其余线性重映射到 0-1，暗部更沉
+                albedo = saturate((albedo - _BlackPoint) / max(0.001, 1.0 - _BlackPoint));
+
+                // 亮度遮罩：暗块基本不参与自发光/菲涅尔/泛光，避免再把黑抬成灰
+                float litLuma = dot(albedo, half3(0.2126, 0.7152, 0.0722));
+                float litMask = 0.08 + 0.92 * saturate(litLuma * 6.0);
+
                 float3 n = normalize(i.normalWS);
                 float3 v = normalize(i.viewWS);
                 float ndv = saturate(dot(n, v));
@@ -95,7 +110,7 @@ Shader "SleepBug/CharacterGlow"
                 // 边缘只做薄亮，避免大面积抬亮度过 Bloom 阈值
                 fres = min(fres, half3(0.45, 0.45, 0.45));
 
-                half3 rgb = albedo + glow * 0.5 + fres * 0.22;
+                half3 rgb = albedo + (glow * 0.5 + fres * 0.22) * litMask;
 
                 // Bloom 只吃自发光（Emission=0 时不应再出白团）
                 float emitLuma = dot(max(glow, 0.0), float3(0.2126, 0.7152, 0.0722));
@@ -103,7 +118,7 @@ Shader "SleepBug/CharacterGlow"
                 half3 bloomAdd = glow * max(0.0, _BloomCarry) * lumaFix;
                 float addLuma = dot(bloomAdd, float3(0.2126, 0.7152, 0.0722));
                 bloomAdd *= min(1.0, 1.15 / max(0.2, addLuma));
-                rgb += bloomAdd;
+                rgb += bloomAdd * litMask;
 
                 return half4(rgb, 1);
             }

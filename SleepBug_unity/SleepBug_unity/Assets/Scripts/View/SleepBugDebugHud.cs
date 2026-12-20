@@ -15,6 +15,8 @@ public class SleepBugDebugHud : MonoBehaviour
     DepthHUD _hud;
     TrashSpawner _trash;
     XiaSwimmerField _xia;
+    TrialBubbleSpawner _trialBubble;
+    RewardBoxSpawner _rewardBox;
 
     GameObject _panel;
     Text _info;
@@ -104,6 +106,12 @@ public class SleepBugDebugHud : MonoBehaviour
         AddTrigger(se, EventTriggerType.PointerUp, () => _sliderDrag = false);
         y -= 40f;
 
+        // 置顶：紧贴「已上浮」滑块，首屏即可点，不用滚过 79 条奇观序号表
+        MakeButton(_panel.transform, "解锁全部角色",
+            new Vector2(10f, y), new Vector2(320f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugUnlockAllForms);
+        y -= 44f;
+
         // 快捷 ±
         y = AddRow(y, "+100m", () => Nudge(100f), "+1km", () => Nudge(1000f), "+5km", () => Nudge(5000f));
         y = AddRow(y, "-100m", () => Nudge(-100f), "-1km", () => Nudge(-1000f), "-5km", () => Nudge(-5000f));
@@ -175,6 +183,17 @@ public class SleepBugDebugHud : MonoBehaviour
         MakeButton(_panel.transform, "刷出七彩稀有虾",
             new Vector2(10f, y), new Vector2(320f, 36f),
             new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugSpawnRareXia);
+        y -= 40f;
+
+        MakeLabel(_panel.transform, "AdFloatTitle", 16, TextAnchor.MiddleLeft,
+            new Vector2(10f, y), new Vector2(300f, 24f)).text = "漂浮广告物";
+        y -= 30f;
+        MakeButton(_panel.transform, "刷出试用电视",
+            new Vector2(10f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugSpawnTrialBubble);
+        MakeButton(_panel.transform, "刷出奖励箱",
+            new Vector2(174f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugSpawnRewardBox);
         y -= 40f;
 
         // 深度奇观：全量 79 条（编号随 WonderCodex.Entries 动态）
@@ -282,10 +301,10 @@ public class SleepBugDebugHud : MonoBehaviour
             new Vector2(174f, y), new Vector2(156f, 36f),
             new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugReplayGuide);
         y -= 40f;
-        MakeButton(_panel.transform, "解锁全部角色",
+        MakeButton(_panel.transform, "重置本轮签到",
             new Vector2(10f, y), new Vector2(320f, 36f),
-            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugUnlockAllForms);
-        y -= 44f;
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugResetSignInCycle);
+        y -= 40f;
 
         // —— 反应表情池陈列：仅预览 Resources/UI 下的占位图，不接头顶反应逻辑 ——
         var alertPool = SleepBugAssets.AlertSpritePool;
@@ -345,8 +364,16 @@ public class SleepBugDebugHud : MonoBehaviour
         contentRt.pivot = new Vector2(0.5f, 1f);
         contentRt.anchoredPosition = Vector2.zero;
 
+        // 旧父节点 Panel 的 pivot 在左上，新父节点 Content 的 pivot 在顶部居中：
+        // SetParent(false) 只保留 localPosition，不恢复 anchoredPosition 会使整组控件右移半个面板宽；
+        // 这里逐个记录并还原 anchoredPosition（锚点 min/max 不变，仍贴 Content 左上角）。
         foreach (var kid in kids)
+        {
+            var krt = kid as RectTransform;
+            Vector2 anchored = krt != null ? krt.anchoredPosition : Vector2.zero;
             kid.SetParent(contentGo.transform, false);
+            if (krt != null) krt.anchoredPosition = anchored;
+        }
 
         var scroll = vpGo.AddComponent<ScrollRect>();
         scroll.content = contentRt;
@@ -506,6 +533,32 @@ public class SleepBugDebugHud : MonoBehaviour
         Debug.Log("[调试] 触发七彩稀有虾");
     }
 
+    /// <summary>调试：立刻刷出一只试用电视（试用进行中则跳过，不打断当前试用）。</summary>
+    void DebugSpawnTrialBubble()
+    {
+        EnsureTrialBubble();
+        if (_trialBubble == null)
+        {
+            Debug.LogWarning("[调试] 场景中没有 TrialBubbleSpawner，无法刷出试用电视");
+            return;
+        }
+        SleepBugAudio.I?.Ui();
+        _trialBubble.DebugForceSpawn();
+    }
+
+    /// <summary>调试：立刻刷出一只奖励箱（广告播放中则跳过，不打断当前广告）。</summary>
+    void DebugSpawnRewardBox()
+    {
+        EnsureRewardBox();
+        if (_rewardBox == null)
+        {
+            Debug.LogWarning("[调试] 场景中没有 RewardBoxSpawner，无法刷出奖励箱");
+            return;
+        }
+        SleepBugAudio.I?.Ui();
+        _rewardBox.DebugForceSpawn();
+    }
+
     void DebugSurfaceWonder()
     {
         if (_drift == null) return;
@@ -592,6 +645,16 @@ public class SleepBugDebugHud : MonoBehaviour
             SettingsPanel.Close();
         NewbieGuide.Ensure().Replay();
         Debug.Log("调试：再看引导");
+    }
+
+    /// <summary>调试：把本轮签到复位到「今日未领取」的初始演示态（正式流程无此入口）。</summary>
+    void DebugResetSignInCycle()
+    {
+        SleepBugAudio.I?.Ui();
+        SignInService.DebugResetCycle();
+        if (SignInPanel.IsOpen)
+            SignInPanel.Open();   // 同一 Page Id 复用内部 OnShown → Refresh + RefreshAll
+        Debug.Log("调试重置本轮签到完成");
     }
 
     void DebugUnlockAllForms()
@@ -814,6 +877,16 @@ public class SleepBugDebugHud : MonoBehaviour
     void EnsureXia()
     {
         if (_xia == null) _xia = FindObjectOfType<XiaSwimmerField>();
+    }
+
+    void EnsureTrialBubble()
+    {
+        if (_trialBubble == null) _trialBubble = FindObjectOfType<TrialBubbleSpawner>();
+    }
+
+    void EnsureRewardBox()
+    {
+        if (_rewardBox == null) _rewardBox = FindObjectOfType<RewardBoxSpawner>();
     }
 
     // ——— UI 小工厂 ———

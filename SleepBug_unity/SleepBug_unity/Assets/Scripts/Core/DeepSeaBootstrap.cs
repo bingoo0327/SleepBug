@@ -16,6 +16,7 @@ public class DeepSeaBootstrap : MonoBehaviour
     DepthZoneSystem _zones;
     TrashSpawner _trash;
     TrialBubbleSpawner _trialBubble;
+    RewardBoxSpawner _rewardBox;
     DepthHUD _hud;
     JellyViewController _jelly;
     BootstrapLoading _loading;
@@ -39,6 +40,9 @@ public class DeepSeaBootstrap : MonoBehaviour
 
     IEnumerator BootSequence()
     {
+        SleepBugTrack.Init();
+        SleepBugTrack.RequestIdentity();
+
         QualitySettings.vSyncCount = 0;
         Application.targetFrameRate = 30;
         EnsureMobileBloomQuality();
@@ -47,6 +51,8 @@ public class DeepSeaBootstrap : MonoBehaviour
         _loading.SetProgress(0.15f, "游戏加载中…");
         SleepBugAudio.CreateAndInit();
         var save = SleepBugSave.Ensure();
+        SignInService.ReconcileOnBoot(save);
+        RankBridge.Ensure();
         yield return null;
 
         _loading.SetProgress(0.3f, "游戏加载中…");
@@ -62,6 +68,8 @@ public class DeepSeaBootstrap : MonoBehaviour
         _trash.SpawningEnabled = false; // 展示期不刷垃圾
         _trialBubble = gameObject.AddComponent<TrialBubbleSpawner>();
         _trialBubble.SpawningEnabled = false; // 展示期不刷试用气泡（与垃圾同开）
+        _rewardBox = gameObject.AddComponent<RewardBoxSpawner>();
+        _rewardBox.SpawningEnabled = false; // 展示期不刷奖励箱（与垃圾同开）
         var input = gameObject.AddComponent<InputHandler>();
         var snow = gameObject.AddComponent<MarineSnow>();
         var rays = gameObject.AddComponent<GodRayRig>();
@@ -97,6 +105,7 @@ public class DeepSeaBootstrap : MonoBehaviour
         {
             _trash.Bind(scroll.WorldRoot, _drift, _hud);
             _trialBubble.Bind(scroll.WorldRoot, _drift, _hud);
+            _rewardBox.Bind(scroll.WorldRoot, _drift, _hud);
             if (save.Data != null)
                 _trash.ApplySavedDrops(save.Data.droplet);
             // 离线补给件数先记下，等点击进入后再刷
@@ -192,6 +201,8 @@ public class DeepSeaBootstrap : MonoBehaviour
         bool hasOffline = false;
         if (_trialBubble != null)
             _trialBubble.SpawningEnabled = true;
+        if (_rewardBox != null)
+            _rewardBox.SpawningEnabled = true;
 
         if (_trash != null)
         {

@@ -34,10 +34,12 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _BlackPoint: 0.045
     - _BloomCarry: 0.85
     - _EmissionIntensity: 0.1
     - _FresnelIntensity: 0.45
     - _FresnelPower: 2
+    - _Saturation: 1.4
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}

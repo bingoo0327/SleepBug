@@ -133,7 +133,7 @@ public class SleepBugAudio : MonoBehaviour
         for (int i = 0; i < _clicks.Length; i++)
             _clicks[i] = Load(SleepBugAssets.SfxClickPrefix + (i + 1).ToString("00"));
 
-        var bgmClip = LoadMainBgm();
+        var bgmClip = ResolveBgmClip(MusicService.CurrentId());
         _mainBgmClip = bgmClip;
         _tideBgmClip = LoadTideBgm(bgmClip);
         Debug.Log(
@@ -165,6 +165,8 @@ public class SleepBugAudio : MonoBehaviour
         LoadSfxCached(SleepBugAssets.SfxReactCannon);
         LoadSfxCached(SleepBugAssets.SfxReactCrown);
         LoadSfxCached(SleepBugAssets.SfxUiAlert);
+        // 宝箱水滴入账滴答音预热，避免首次入账才异步解码
+        LoadSfxCached(SleepBugAssets.SfxDropTick);
 
         _ambTarget = EffectiveAmb();
         if (_ambBgm.clip != null)
@@ -263,6 +265,19 @@ public class SleepBugAudio : MonoBehaviour
         }
         if (!string.IsNullOrEmpty(reason))
             Debug.Log("[SleepBugAudio] recover " + reason);
+    }
+
+    /// <summary>
+    /// 三档蓄力达档提示音：tier 1/2/3 统一复用拾取软物素材 sb_pick_soft，不再分档区分素材。
+    /// 素材经 LoadSfxCached 缓存复用；静音/缺轨/tier 非法/素材缺失时静默返回。
+    /// </summary>
+    public void PlayChargeTierBeep(int tier)
+    {
+        if (_sfx == null || _muted) return;
+        if (tier != 1 && tier != 2 && tier != 3) return;
+        var clip = LoadSfxCached(SleepBugAssets.SfxPick);
+        if (clip == null) return;
+        OneShot(clip, 1f, 1f);
     }
 
     public void PlayDiagnosticBeep(float vol = 0.7f)
@@ -374,6 +389,37 @@ public class SleepBugAudio : MonoBehaviour
     static AudioClip LoadTideBgm(AudioClip mainFallback)
     {
         return mainFallback;
+    }
+
+    /// <summary>按选用曲目 Id 解析主 BGM clip：default 走原回退链；其余按登记路径加载，失败回退 default。</summary>
+    static AudioClip ResolveBgmClip(string id)
+    {
+        var track = MusicService.Find(id);
+        if (!track.IsDefault)
+        {
+            var clip = Load(track.ResourcePath);
+            if (clip != null) return clip;
+        }
+        return LoadMainBgm();
+    }
+
+    /// <summary>切换主 BGM 曲目：更换 _ambBgm.clip、从头重播，_tideBgmClip 同步为同一 clip。
+    /// 循环、音量渐变、暂停/静音逻辑沿用既有 Update / RecoverAudioRuntime。</summary>
+    public void ApplyBgmTrack(string id)
+    {
+        var clip = ResolveBgmClip(id);
+        _mainBgmClip = clip;
+        _tideBgmClip = clip;
+        if (_ambBgm == null) return;
+        _ambBgm.Stop();
+        _ambBgm.clip = clip;
+        _ambBgm.time = 0f;
+        _ambBgm.volume = EffectiveAmb() * _master;
+        if (clip != null && !_muted)
+        {
+            _ambBgm.ignoreListenerPause = true;
+            _ambBgm.Play();
+        }
     }
 
     AudioSource MakeSource(AudioClip clip, float vol, bool loop, int priority)

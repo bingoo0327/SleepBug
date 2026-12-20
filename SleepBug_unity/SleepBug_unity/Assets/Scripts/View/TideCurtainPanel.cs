@@ -515,7 +515,7 @@ public class TideCurtainPanel : MonoBehaviour
         UiButtonPressSound.Attach(dimBtn, PressSoundKind.Ui);
         dimBtn.onClick.AddListener(CancelAdConfirm);
 
-        // Msg + 取消/确定 落在「白天潮涌已开」与「开始游戏」之间的空白带；Msg 保持两行
+        // Msg + 取消/确定 落在「潮涌井已开放」与「开始游戏」之间的空白带；Msg 保持两行
         MakeAdText(rt, "Msg", "想通过看广告\n获得 1 点体力吗？", 26,
             new Color(0.91f, 0.957f, 1f, 0.95f),
             new Vector2(0f, UiSlices.D(30f)), new Vector2(560f, 100f));
@@ -642,11 +642,6 @@ public class TideCurtainPanel : MonoBehaviour
 
     void TryEnterPlay()
     {
-        if (!TideSession.PlayHoursOpen)
-        {
-            SetStickyHint("夜里井口合上了。技能库仍可打开。", 3f);
-            return;
-        }
         var save = SleepBugSave.Ensure();
         if (save == null || save.TideStamina < 1)
         {
@@ -717,12 +712,10 @@ public class TideCurtainPanel : MonoBehaviour
             }
         }
 
-        bool nightClosed = !TideSession.PlayHoursOpen;
         if (_content.playButton != null)
-            _content.playButton.interactable = !nightClosed && s > 0;
+            _content.playButton.interactable = s > 0;
         if (_content.playLabel != null)
-            _content.playLabel.text = nightClosed ? "夜间已合上"
-                : (s < 1 ? "体力不足" : "开始游戏");
+            _content.playLabel.text = s < 1 ? "体力不足" : "开始游戏";
     }
 
     void RefreshFooterDrops()

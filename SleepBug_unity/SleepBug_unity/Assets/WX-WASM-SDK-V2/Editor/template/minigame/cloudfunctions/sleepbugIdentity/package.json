@@ -1,0 +1,9 @@
+{
+  "name": "sleepbug-identity",
+  "version": "1.0.0",
+  "description": "SleepBug 身份云函数：openid + 新注册/回流标记",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

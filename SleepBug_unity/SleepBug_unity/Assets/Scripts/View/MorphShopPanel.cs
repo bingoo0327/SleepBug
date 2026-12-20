@@ -10,7 +10,26 @@ public class MorphShopPanel : MonoBehaviour
 {
     public const string ListRowResPath = "UI/Prefabs/MorphShopListRow";
 
+    // 列表节拍：首屏约 5 行；行内紧凑尺寸（设计像素）
+    const float RowSpacingDesign = 6f;
+    const float RowsPerScreen = 5f;
+    const float FallbackRowHeightDesign = 88f;
+    const float RowWidthDesign = 310f;
+    const float IconSizeDesign = 56f;
+    const float IconCenterXDesign = 36f; // 左留 8，56 宽，右缘 64
+    const float TextLeftDesign = 72f;    // 图标右缘 64 + 间距 8
+    const float NameHeightDesign = 22f;
+    const float NameFontDesign = 16f;
+    const float DescHeightDesign = 28f;
+    const float DescFontDesign = 12f;
+    const float StatusWidthDesign = 90f;
+    const float StatusHeightDesign = 24f;
+    const float StatusRightInsetDesign = 12f;
+    const float ActionWidthDesign = 66f;
+    const float ActionHeightDesign = 32f;
+
     static MorphShopPanel _instance;
+    float _rowViewportHeightCache;
 
     MorphShopContentView _content;
     TrashSpawner _trash;
@@ -252,9 +271,8 @@ public class MorphShopPanel : MonoBehaviour
         vlg.childControlHeight = true;
         vlg.childForceExpandWidth = true;
         vlg.childForceExpandHeight = false;
-        // 真机安全区下视口约 465 设计高（1467.33 根高 − 内容上 100 − 下 112 − 列表上 78 − 下 8），
-        // (124 + 10) 节拍 → 首屏 3 整行 + 第 4 行露半截（≈3.5 行）
-        vlg.spacing = UiSlices.D(10f);
+        // 行高按视口高 / 5 - 间距 动态计算（首屏约 5 行），行间距压缩为 6 设计像素
+        vlg.spacing = UiSlices.D(RowSpacingDesign);
         vlg.padding = new RectOffset(0, 0, 0, (int)UiSlices.D(8f));
 
         var csf = list.GetComponent<ContentSizeFitter>();
@@ -266,8 +284,8 @@ public class MorphShopPanel : MonoBehaviour
 
     static GameObject BuildListRowHierarchy(Transform parent)
     {
-        float rowH = UiSlices.D(124f);
-        float rowW = UiSlices.D(310f);
+        float rowH = UiSlices.D(FallbackRowHeightDesign);
+        float rowW = UiSlices.D(RowWidthDesign);
 
         var row = new GameObject("MorphShopListRow");
         if (parent != null) row.transform.SetParent(parent, false);
@@ -285,7 +303,7 @@ public class MorphShopPanel : MonoBehaviour
         iconGo.transform.SetParent(rowRt, false);
         var iconRt = iconGo.AddComponent<RectTransform>();
         UiSlices.Anchor(iconRt, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(UiSlices.D(45f), 0f), UiSlices.Ds(78f, 78f));
+            new Vector2(UiSlices.D(IconCenterXDesign), 0f), UiSlices.Ds(IconSizeDesign, IconSizeDesign));
         var iconBg = iconGo.AddComponent<Image>();
         iconBg.sprite = UiSlices.White();
         iconBg.color = new Color(1f, 1f, 1f, 0.08f);
@@ -302,14 +320,15 @@ public class MorphShopPanel : MonoBehaviour
         iconFace.preserveAspect = true;
         iconFace.raycastTarget = false;
 
-        float textL = UiSlices.D(92f);
-        // 行高 124 下，名称 + 描述（26 + 38）整体垂直居中：上留 30、下留 30
-        var nameT = MakeLabel(rowRt, "Name", "名称", 18, FontStyle.Bold, TextAnchor.MiddleLeft,
-            new Vector2(0f, 1f), new Vector2(textL, -UiSlices.D(30f)), UiSlices.Ds(152f, 26f));
+        float textL = UiSlices.D(TextLeftDesign);
+        // 兜底行高 88 下，名称 + 描述（22 + 28 = 50）整体垂直居中：上留 19
+        float top = (FallbackRowHeightDesign - NameHeightDesign - DescHeightDesign) * 0.5f;
+        var nameT = MakeLabel(rowRt, "Name", "名称", (int)NameFontDesign, FontStyle.Bold, TextAnchor.MiddleLeft,
+            new Vector2(0f, 1f), new Vector2(textL, -UiSlices.D(top)), UiSlices.Ds(152f, NameHeightDesign));
         nameT.color = new Color(0.91f, 0.957f, 1f, 0.92f);
 
-        var descT = MakeLabel(rowRt, "Desc", "描述文案", 12, FontStyle.Normal, TextAnchor.UpperLeft,
-            new Vector2(0f, 1f), new Vector2(textL, -UiSlices.D(56f)), UiSlices.Ds(152f, 38f));
+        var descT = MakeLabel(rowRt, "Desc", "描述文案", (int)DescFontDesign, FontStyle.Normal, TextAnchor.UpperLeft,
+            new Vector2(0f, 1f), new Vector2(textL, -UiSlices.D(top + NameHeightDesign)), UiSlices.Ds(152f, DescHeightDesign));
         descT.color = new Color(0.72f, 0.83f, 0.89f, 0.88f);
 
         // Status (事件图鉴)
@@ -317,9 +336,9 @@ public class MorphShopPanel : MonoBehaviour
         statusGo.transform.SetParent(rowRt, false);
         var statusRt = statusGo.AddComponent<RectTransform>();
         UiSlices.Anchor(statusRt, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            new Vector2(-UiSlices.D(12f), 0f), UiSlices.Ds(100f, 28f));
+            new Vector2(-UiSlices.D(StatusRightInsetDesign), 0f), UiSlices.Ds(StatusWidthDesign, StatusHeightDesign));
         var statusT = MakeLabel(statusRt, "T", "未发现", 12, FontStyle.Normal, TextAnchor.MiddleRight,
-            new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(100f, 28f));
+            new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(StatusWidthDesign, StatusHeightDesign));
         statusT.color = new Color(0.4f, 0.45f, 0.5f, 0.7f);
 
         // Action (生物图鉴)：占名称/描述列右缘（92+152=244）到行右缘（310）的整段 66 宽，
@@ -328,7 +347,7 @@ public class MorphShopPanel : MonoBehaviour
         actionGo.transform.SetParent(rowRt, false);
         var actionRt = actionGo.AddComponent<RectTransform>();
         UiSlices.Anchor(actionRt, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-            Vector2.zero, UiSlices.Ds(66f, 40f));
+            Vector2.zero, UiSlices.Ds(ActionWidthDesign, ActionHeightDesign));
         var actionHit = actionGo.AddComponent<Image>();
         actionHit.sprite = UiSlices.White();
         actionHit.color = new Color(1f, 1f, 1f, 0f);
@@ -337,7 +356,7 @@ public class MorphShopPanel : MonoBehaviour
         actionBtn.transition = Selectable.Transition.None;
         actionBtn.targetGraphic = actionHit;
         var actionLabel = MakeLabel(actionRt, "T", "装备", 13, FontStyle.Bold, TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(66f, 38f));
+            new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(ActionWidthDesign, ActionHeightDesign));
         actionLabel.color = new Color(0.8f, 0.95f, 1f, 0.92f);
         // 关闭自动换行，仅按文案里的 \n 分成两行：数字行不折行，整体 MiddleCenter 居中
         actionLabel.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -399,7 +418,108 @@ public class MorphShopPanel : MonoBehaviour
             go.name = name;
             row = go.GetComponent<MorphShopListRowView>();
         }
+        ApplyRowLayout(row);
         return row;
+    }
+
+    /// <summary>
+    /// 参照榜单 ResolveStubRowHeight：取视口高 / 5 - 行间距 作为单行高；取不到视口高回退设计值 88。
+    /// </summary>
+    float ResolveRowHeight()
+    {
+        float viewportH = _content != null && _content.listViewport != null
+            ? _content.listViewport.rect.height : 0f;
+        if (viewportH > 1f) _rowViewportHeightCache = viewportH;
+        else viewportH = _rowViewportHeightCache;
+        if (viewportH <= 1f)
+            return UiSlices.D(FallbackRowHeightDesign);
+        float h = viewportH / RowsPerScreen - UiSlices.D(RowSpacingDesign);
+        return Mathf.Max(UiSlices.D(60f), h);
+    }
+
+    /// <summary>
+    /// 逐行套用动态行高，并强制重设 prefab 实例的行根 LayoutElement 与行内子元素紧凑布局，
+    /// 避免 prefab 内烘焙的旧大尺寸把行顶回去。
+    /// </summary>
+    void ApplyRowLayout(MorphShopListRowView row)
+    {
+        if (row == null) return;
+        float rowH = ResolveRowHeight();
+        float rowW = UiSlices.D(RowWidthDesign);
+        row.dynamicRowHeight = rowH;
+
+        var root = row.root != null ? row.root : row.transform as RectTransform;
+        if (root != null)
+        {
+            row.root = root;
+            var le = root.GetComponent<LayoutElement>();
+            if (le == null) le = root.gameObject.AddComponent<LayoutElement>();
+            le.preferredWidth = rowW;
+            le.minWidth = rowW;
+            le.preferredHeight = rowH;
+            le.minHeight = rowH;
+            le.flexibleWidth = 0f;
+            le.flexibleHeight = 0f;
+            root.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, rowW);
+            root.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, rowH);
+
+            var iconTf = root.Find("Icon") as RectTransform;
+            if (iconTf != null)
+            {
+                iconTf.anchorMin = new Vector2(0f, 0.5f);
+                iconTf.anchorMax = new Vector2(0f, 0.5f);
+                iconTf.pivot = new Vector2(0.5f, 0.5f);
+                iconTf.anchoredPosition = new Vector2(UiSlices.D(IconCenterXDesign), 0f);
+                iconTf.sizeDelta = UiSlices.Ds(IconSizeDesign, IconSizeDesign);
+                var faceTf = iconTf.Find("Face") as RectTransform;
+                if (faceTf != null)
+                {
+                    faceTf.anchorMin = Vector2.zero;
+                    faceTf.anchorMax = Vector2.one;
+                    faceTf.offsetMin = Vector2.zero;
+                    faceTf.offsetMax = Vector2.zero;
+                }
+            }
+
+            var div = root.Find("Divider") as RectTransform;
+            if (div != null)
+                div.sizeDelta = new Vector2(UiSlices.D(290f), Mathf.Max(1f, UiSlices.D(1f)));
+        }
+
+        if (row.nameText != null)
+            row.nameText.fontSize = Mathf.RoundToInt(UiSlices.D(NameFontDesign));
+        if (row.descText != null)
+            row.descText.fontSize = Mathf.RoundToInt(UiSlices.D(DescFontDesign));
+
+        if (row.statusRoot != null)
+        {
+            var srt = row.statusRoot.transform as RectTransform;
+            if (srt != null)
+            {
+                srt.anchorMin = new Vector2(1f, 0.5f);
+                srt.anchorMax = new Vector2(1f, 0.5f);
+                srt.pivot = new Vector2(1f, 0.5f);
+                srt.anchoredPosition = new Vector2(-UiSlices.D(StatusRightInsetDesign), 0f);
+                srt.sizeDelta = UiSlices.Ds(StatusWidthDesign, StatusHeightDesign);
+            }
+        }
+        if (row.statusText != null)
+            row.statusText.rectTransform.sizeDelta = UiSlices.Ds(StatusWidthDesign, StatusHeightDesign);
+
+        if (row.actionRoot != null)
+        {
+            var art = row.actionRoot.transform as RectTransform;
+            if (art != null)
+            {
+                art.anchorMin = new Vector2(1f, 0.5f);
+                art.anchorMax = new Vector2(1f, 0.5f);
+                art.pivot = new Vector2(1f, 0.5f);
+                art.anchoredPosition = Vector2.zero;
+                art.sizeDelta = UiSlices.Ds(ActionWidthDesign, ActionHeightDesign);
+            }
+        }
+        if (row.actionLabel != null)
+            row.actionLabel.rectTransform.sizeDelta = UiSlices.Ds(ActionWidthDesign, ActionHeightDesign);
     }
 
     void RebuildList()
@@ -435,7 +555,10 @@ public class MorphShopPanel : MonoBehaviour
     {
         MorphShop.EnsureLoaded();
         for (int i = 0; i < MorphShop.Forms.Length; i++)
+        {
+            if (MorphShop.Forms[i].Shelved) continue; // 本版下架形态不在商城展示
             AddMorphCard(list, MorphShop.Forms[i]);
+        }
     }
 
     void AddMorphCard(RectTransform list, MorphShop.Form form)
@@ -443,9 +566,12 @@ public class MorphShopPanel : MonoBehaviour
         bool owned = MorphShop.IsOwned(form.Id);
         bool equipped = MorphShop.IsEquipped(form.Id);
         bool unlocked = string.IsNullOrEmpty(form.RequiresWonder) || MorphShop.IsUnlocked(form.Id) || owned;
+        // 赠送形态（如 Mofang）：未拥有时不显示水滴价格/购买按钮，改标获取途径；已拥有后走正常装备切换
+        bool giftLocked = form.IsGift && !owned;
 
         string btnText;
-        if (equipped) btnText = "使用中";
+        if (giftLocked) btnText = "";
+        else if (equipped) btnText = "使用中";
         else if (owned) btnText = "装备";
         else if (!unlocked) btnText = "遇见后解锁";
         else if (form.Cost < 0) btnText = "奇迹";
@@ -465,6 +591,34 @@ public class MorphShopPanel : MonoBehaviour
             equipped,
             () => OnCardAction(id));
         row.ApplyHoloIcon(unlocked ? form.Id : "Locked", unlocked);
+
+        if (giftLocked)
+        {
+            // 隐藏购买/领取按钮，在右侧状态位标注获取途径
+            if (row.actionRoot != null) row.actionRoot.SetActive(false);
+            if (row.statusRoot != null)
+            {
+                row.statusRoot.SetActive(true);
+                var srt = row.statusRoot.transform as RectTransform;
+                if (srt != null)
+                {
+                    srt.anchorMin = srt.anchorMax = new Vector2(1f, 0.5f);
+                    srt.pivot = new Vector2(1f, 0.5f);
+                    srt.anchoredPosition = new Vector2(-UiSlices.D(StatusRightInsetDesign), 0f);
+                    srt.sizeDelta = UiSlices.Ds(StatusWidthDesign, StatusHeightDesign);
+                }
+            }
+            if (row.statusText != null)
+            {
+                row.statusText.text = "签到第 7 天获取";
+                row.statusText.fontSize = Mathf.RoundToInt(UiSlices.D(11f));
+                row.statusText.alignment = TextAnchor.MiddleRight;
+                row.statusText.color = new Color(0.55f, 0.88f, 1f, 0.9f);
+            }
+            // 描述列让出右侧状态位，避免叠字
+            if (row.descText != null)
+                row.descText.rectTransform.sizeDelta = new Vector2(UiSlices.D(104f), UiSlices.D(DescHeightDesign));
+        }
     }
 
     /// <summary>
@@ -587,6 +741,8 @@ public class MorphShopPanel : MonoBehaviour
             case "Pangxie": return "UI/Codex/T_CodexBio_Pangxie";
             case "CannonJelly": return "UI/Codex/T_CodexBio_Cannonball";
             case "CrownJelly": return "UI/Codex/T_CodexBio_Crown";
+            case "Turtle": return "UI/Codex/T_CodexBio_Turtle";
+            case "Mofang": return "UI/Codex/T_CodexBio_Mofang";
             default: return "UI/Codex/T_CodexBio_Locked";
         }
     }
@@ -740,6 +896,8 @@ public class MorphShopPanel : MonoBehaviour
         dimGo.transform.SetParent(rt, false);
         var dimRt = dimGo.AddComponent<RectTransform>();
         Stretch(dimRt);
+        // 2026-12-12：遮罩外扩到物理屏幕，避免安全区上下两侧漏背景（与宝箱确认窗一致）。
+        UiSafeArea.StretchToScreen(dimRt);
         var dimImg = dimGo.AddComponent<Image>();
         dimImg.sprite = UiSlices.White();
         dimImg.color = new Color(0f, 0f, 0f, 0.92f);
@@ -753,15 +911,21 @@ public class MorphShopPanel : MonoBehaviour
         string msg = "随机抽到「" + pick.Name + "」\n看完广告可试用 15 分钟";
         if (MorphShop.IsTrialActive)
             msg += "\n将替换当前试用并重新计时";
-        var msgText = MakeLabel(rt, "Msg", msg, 20, FontStyle.Normal, TextAnchor.MiddleCenter,
+        var msgText = MakeLabel(rt, "Msg", msg, 18, FontStyle.Normal, TextAnchor.MiddleCenter,
             new Vector2(0.5f, 0.5f), new Vector2(0f, UiSlices.D(30f)), UiSlices.Ds(320f, 150f));
         msgText.color = new Color(0.91f, 0.957f, 1f, 0.95f);
+        // 2026-12-12：字号略收后拉开字距与行距，缓解多行拥挤（对齐/颜色/文案不变）。
+        msgText.lineSpacing = 1.2f;
+        // 2026-12-12：字距在 0.09 基础上再放宽 50%（0.09 × 1.5 = 0.135），行距与字号不动。
+        SurfaceWonderLetterSpacing.Ensure(msgText, 0.135f, true);
 
+        // 2026-12-12：按钮整体 ×1.2。两按钮间距等比放大（36 → 43.2），
+        // 中心横移 ±(144 + 43.2) / 2 = ±93.6；纵向下移 4.4 使按钮顶边保持在原位，不压提示文字。
         MakeTrialAdButton(rt, "Cancel", "取消",
-            new Vector2(-UiSlices.D(78f), -UiSlices.D(60f)),
+            new Vector2(-UiSlices.D(93.6f), -UiSlices.D(64.4f)),
             new Color(0.72f, 0.86f, 0.94f, 0.88f), CancelTrialAdConfirm);
         MakeTrialAdButton(rt, "Confirm", "看广告",
-            new Vector2(UiSlices.D(78f), -UiSlices.D(60f)),
+            new Vector2(UiSlices.D(93.6f), -UiSlices.D(64.4f)),
             new Color(0.91f, 0.957f, 1f, 0.95f), ConfirmTrialAd, adIcon: true);
 
         _trialAdConfirm = go;
@@ -854,7 +1018,7 @@ public class MorphShopPanel : MonoBehaviour
         rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
         rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = anchoredPos;
-        rt.sizeDelta = UiSlices.Ds(120f, 44f);
+        rt.sizeDelta = UiSlices.Ds(144f, 52.8f); // 2026-12-12：120×44 ×1.2
 
         var img = go.AddComponent<Image>();
         img.sprite = UiSlices.White();
@@ -866,24 +1030,28 @@ public class MorphShopPanel : MonoBehaviour
         UiButtonPressSound.Attach(btn, PressSoundKind.Ui);
         btn.onClick.AddListener(() => onClick());
 
-        var t = MakeLabel(rt, "T", label, 18, FontStyle.Bold, TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(120f, 44f));
+        var t = MakeLabel(rt, "T", label, 24, FontStyle.Bold, TextAnchor.MiddleCenter,
+            new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(144f, 52.8f)); // 2026-12-12：字号 20 ×1.2
         t.color = color;
 
         if (adIcon)
         {
-            // 图标贴文字左侧；文字整体右移，图标与文字作为一个视觉组居中
-            t.rectTransform.anchoredPosition = new Vector2(UiSlices.D(16f), 0f);
+            // 2026-12-12：文字在左、图标在右。文字贴左侧并整体左移，图标贴按钮右侧；
+            // 左右偏移取对称值，整组在按钮内保持原视觉居中。
+            var trt = t.rectTransform;
+            trt.anchorMin = trt.anchorMax = new Vector2(0f, 0.5f);
+            trt.pivot = new Vector2(0f, 0.5f);
+            trt.anchoredPosition = new Vector2(-UiSlices.D(19.2f), 0f); // 2026-12-12：16 ×1.2
 
             var icon = UiSlices.NewImage(rt, "AdIcon", UiSlices.IconAd, false);
             icon.color = Color.white;
             icon.preserveAspect = true;
             icon.raycastTarget = false;
             var irt = icon.rectTransform;
-            irt.anchorMin = irt.anchorMax = new Vector2(0f, 0.5f);
-            irt.pivot = new Vector2(0f, 0.5f);
-            irt.anchoredPosition = new Vector2(UiSlices.D(17f), 0f);
-            irt.sizeDelta = UiSlices.Ds(24f, 24f);
+            irt.anchorMin = irt.anchorMax = new Vector2(1f, 0.5f);
+            irt.pivot = new Vector2(1f, 0.5f);
+            irt.anchoredPosition = new Vector2(-UiSlices.D(20.4f), 0f); // 2026-12-12：17 ×1.2
+            irt.sizeDelta = UiSlices.Ds(28.8f, 28.8f); // 2026-12-12：24 ×1.2
         }
     }
 

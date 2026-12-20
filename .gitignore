@@ -60,9 +60,26 @@ SleepBug_unity/SleepBug_unity.7z
 *.spp
 *.zpr
 *.blend1
+*.mb
+*.ma
+*.blend
+*.mel
+*.tx
+
+# ---------- 录屏与视频产物（不入库）----------
+*.mp4
+*.mov
+*.webm
+
+# ---------- 工具探针中间产物 ----------
+*.done
+*.err
 
 # ---------- 本地草稿与备份 ----------
 _backup_source/
+_backup/
+**/_backup*/
+**/_backup*.meta
 _draft/
 Temp/
 .workbuddy/
@@ -70,6 +87,16 @@ Temp/
 .cursor/
 .vscode/
 .idea/
+
+# ---------- 外部工具二进制（本地留档，不入库）----------
+tools/
+
+# ---------- 动画瘦身工作区（中间产物 + 旧动画备份）----------
+_anim_slim_work/
+
+# ---------- 工具脚本：依赖与临时二进制 ----------
+_tools/**/node_modules/
+_tools/_tmp_binary/
 
 # ---------- 浏览器/工具临时缓存与录屏 ----------
 _tmp_capture/

@@ -22,6 +22,10 @@ public static class SleepBugAssets
     public const string AmbWhispers = "Audio/Amb/amb_bgm";
     /// <summary>主 BGM 回退（旧资源名）。</summary>
     public const string AmbWhispersFallback = "Audio/Amb/amb_whispers_of_the_night";
+    /// <summary>音乐收藏曲目：古筝流水（首周签到 D3）。</summary>
+    public const string AmbBgmGuzheng = "Audio/Amb/bgm_g_guzheng";
+    /// <summary>音乐收藏曲目：流水鸟鸣（第二周签到 D3）。</summary>
+    public const string AmbBgmStreambird = "Audio/Amb/bgm_h_streambird";
     /// <summary>潮涌井小玩法 BGM。</summary>
     public const string AmbTide = "Audio/Amb/amb_tide";
     public const string AmbWater = "Audio/Amb/amb_water";
@@ -55,6 +59,8 @@ public static class SleepBugAssets
     public const string SfxComplete = "Audio/Sfx/sb_complete_soft";
     /// <summary>三选一技能弹窗出场音（独立于通用 UI 音）。</summary>
     public const string SfxPickOpen = "Audio/Sfx/sb_pick_open";
+    /// <summary>宝箱水滴入账滴答音（2.064s，20 次等距滴答，约 0.10s 一次）。</summary>
+    public const string SfxDropTick = "Audio/Sfx/sfx_wheel_tick";
 
     /// <summary>旧场景点击库：sfx_click_01 …（点击光圈已改用 sfx_drop）。</summary>
     public const string SfxClickPrefix = "Audio/Sfx/sfx_click_";
@@ -82,6 +88,12 @@ public static class SleepBugAssets
         "UI/T_AlertMark_06", "UI/T_AlertMark_07", "UI/T_AlertMark_08",
         "UI/T_AlertMark_09"
     };
+
+    /// <summary>广告漂浮物 Prefab：Resources/Environment/AdFloat/{TV|Box}</summary>
+    public static string AdFloatPrefab(string id)
+    {
+        return "Environment/AdFloat/" + id;
+    }
 
     /// <summary>垃圾 Prefab：Resources/Environment/Trash/{PlasticBottle|Can|Bag|DriftBottle}</summary>
     public static string TrashPrefab(string kindId)

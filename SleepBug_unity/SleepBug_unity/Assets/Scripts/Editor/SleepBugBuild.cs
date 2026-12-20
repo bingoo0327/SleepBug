@@ -40,6 +40,10 @@ public static class SleepBugBuild
     [MenuItem("SleepBug/打包/微信小游戏")]
     public static void BuildWeChatMinigame()
     {
+        // 正式包不带调试面板：若编辑器会话里残留 SLEEPBUG_DEV（手动开过调试宏），导出前先移除。
+        // 调试面板版走 BuildWeChatMinigameWithDebug，用 _keepDebugDefine 跳过这一步。
+        if (!_keepDebugDefine)
+            RemoveScriptingDefine(BuildTargetGroup.WebGL, "SLEEPBUG_DEV");
         if (!EnsureMorphPipelineReady()) return;
         AssignPreviewRefs();
         EditorSceneManager.SaveOpenScenes();
@@ -59,8 +63,8 @@ public static class SleepBugBuild
         cfg.ProjectConf.compressDataPackage = true;
         // 防启动花屏：callmain 后先盖住封面，等 Unity 首帧再藏（官方推荐）
         cfg.ProjectConf.HideAfterCallMain = false;
-        // 单机化：关闭好友关系链，SDK 不再生成 game.json 的 openDataContext / Layout / open-data
-        cfg.SDKOptions.UseFriendRelation = false;
+        // 好友榜必须开启好友关系链（开放数据域）：否则 SDK 导出会删除 game.json 的 openDataContext / Layout / open-data
+        cfg.SDKOptions.UseFriendRelation = true;
         cfg.CompileOptions.DevelopBuild = false;
         cfg.CompileOptions.Il2CppOptimizeSize = true;
         cfg.CompileOptions.profilingFuncs = false;
@@ -86,7 +90,17 @@ public static class SleepBugBuild
         if (err == WXConvertCore.WXExportError.SUCCEED && Directory.Exists(mini))
         {
             StripWxDebugSymbols(mini);
+            OverlayOpenData(mini);
+            EnsureOpenDataInGameJson(mini);
+            EnsureCloudFunctionRootInGameJson(mini);
             EnsureLoadingPageConfig(mini);
+            VerifyCloudFunctionsPresent(mini);
+            if (!SleepBugWxLifeCycle.EnsureDnSdkImport(mini))
+            {
+                Debug.LogError(
+                    "[SleepBug] DataNexus SDK 注入失败：缺少 dn-sdk-minigame 文件或 game.js，" +
+                    "请检查自定义模板 Assets/WX-WASM-SDK-V2/Editor/template/minigame。");
+            }
         }
         var reportPath = Path.Combine(cfg.ProjectConf.DST, "size-report.txt");
         var report = "WXConvertCore.DoExport = " + err + "\n" + FormatDirReport(mini, webgl);
@@ -106,7 +120,39 @@ public static class SleepBugBuild
     {
         EnsureScriptingDefine(BuildTargetGroup.WebGL, "SLEEPBUG_DEV");
         Debug.Log("[SleepBug] 调试面板版微信包：已注入 SLEEPBUG_DEV，开始构建…");
-        BuildWeChatMinigame();
+        _keepDebugDefine = true;
+        try
+        {
+            BuildWeChatMinigame();
+        }
+        finally
+        {
+            _keepDebugDefine = false;
+        }
+    }
+
+    // 调试面板版导出期间为 true：告诉正式导出流程不要移除 SLEEPBUG_DEV。
+    static bool _keepDebugDefine;
+
+    /// <summary>编辑器会话：给 WebGL 注入 SLEEPBUG_DEV，重编译后 DeepSeaBootstrap 会挂载调试面板。</summary>
+    [MenuItem("SleepBug/调试/注入 SLEEPBUG_DEV")]
+    public static void EnableDebugPanelDefine()
+    {
+        // 宏只对 WebGL 组生效；当前编译目标不是 WebGL 时仅提示，不擅自切平台（切平台会触发长编译）。
+        if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
+        {
+            Debug.LogWarning(
+                "[SleepBug] 当前编辑器编译目标是 " + EditorUserBuildSettings.activeBuildTarget +
+                "，不是 WebGL；本次宏写入 WebGL 组，该目标下不会编译出调试面板。请手动切换平台后重新注入。");
+        }
+        EnsureScriptingDefine(BuildTargetGroup.WebGL, "SLEEPBUG_DEV");
+    }
+
+    /// <summary>编辑器会话：移除 WebGL 的 SLEEPBUG_DEV，调试面板随之不再挂载。</summary>
+    [MenuItem("SleepBug/调试/移除 SLEEPBUG_DEV")]
+    public static void DisableDebugPanelDefine()
+    {
+        RemoveScriptingDefine(BuildTargetGroup.WebGL, "SLEEPBUG_DEV");
     }
 
     static bool EnsureMorphPipelineReady()
@@ -139,13 +185,46 @@ public static class SleepBugBuild
         {
             if (parts[i] == symbol)
             {
-                Debug.Log("[SleepBug] 已含脚本宏 " + symbol + "（" + group + "）");
+                // 宏可能只在编辑器内存里（SetScriptingDefineSymbolsForGroup 不负责落盘），
+                // 这里也存一次，保证磁盘 ProjectSettings.asset 与内存一致。
+                AssetDatabase.SaveAssets();
+                Debug.Log("[SleepBug] 已含脚本宏 " + symbol + "（" + group + "），已落盘");
                 return;
             }
         }
         var next = string.IsNullOrEmpty(raw) ? symbol : raw + ";" + symbol;
         PlayerSettings.SetScriptingDefineSymbolsForGroup(group, next);
-        Debug.Log("[SleepBug] 已加入脚本宏 " + symbol + "（" + group + "）");
+        // 关键：不 SaveAssets 时宏只留在编辑器内存，重编译 / 重启后磁盘仍是空 defines，
+        // 导致 #if SLEEPBUG_DEV 不成立、调试面板不挂载。
+        AssetDatabase.SaveAssets();
+        Debug.Log("[SleepBug] 已加入脚本宏 " + symbol + "（" + group + "），已落盘");
+    }
+
+    static void RemoveScriptingDefine(BuildTargetGroup group, string symbol)
+    {
+        if (string.IsNullOrEmpty(symbol)) return;
+        var raw = PlayerSettings.GetScriptingDefineSymbolsForGroup(group) ?? "";
+        var parts = raw.Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries);
+        var keep = new System.Collections.Generic.List<string>(parts.Length);
+        bool removed = false;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (parts[i] == symbol)
+            {
+                removed = true;
+                continue;
+            }
+            keep.Add(parts[i]);
+        }
+        if (!removed)
+        {
+            AssetDatabase.SaveAssets();
+            Debug.Log("[SleepBug] 未含脚本宏 " + symbol + "（" + group + "），已落盘");
+            return;
+        }
+        PlayerSettings.SetScriptingDefineSymbolsForGroup(group, string.Join(";", keep));
+        AssetDatabase.SaveAssets();
+        Debug.Log("[SleepBug] 已移除脚本宏 " + symbol + "（" + group + "），已落盘");
     }
 
     static void StripWxDebugSymbols(string mini)
@@ -159,6 +238,150 @@ public static class SleepBugBuild
                 Debug.Log("[SleepBug] 已从上传包移除调试符号：" + name);
             }
         }
+    }
+
+    /// <summary>
+    /// 导出后覆盖开放数据域：源 Assets/WX-OpenData/open-data（深海榜：3 指标 key × 日/周/月周期）。
+    /// 每次构建保留，避免被 SDK 默认模板冲掉。
+    /// </summary>
+    static void OverlayOpenData(string mini)
+    {
+        var src = Path.GetFullPath("Assets/WX-OpenData/open-data");
+        if (!Directory.Exists(src))
+        {
+            Debug.LogWarning("[SleepBug] 缺少 Assets/WX-OpenData/open-data，跳过开放域覆盖");
+            return;
+        }
+        var dst = Path.Combine(mini, "open-data");
+        CopyDirSkipMeta(src, dst);
+        Debug.Log("[SleepBug] 已覆盖开放数据域 → " + dst + " (sleep_depth/sleep_droplets/sleep_cleanup)");
+    }
+
+    /// <summary>
+    /// 兜底：若 UseFriendRelation 未生效导致 SDK 删了开放数据域配置，写回 openDataContext + Layout。
+    /// 结构对齐 Packages/.../wechat-default/game.json。
+    /// </summary>
+    static void EnsureOpenDataInGameJson(string mini)
+    {
+        var path = Path.Combine(mini, "game.json");
+        if (!File.Exists(path)) return;
+        var json = File.ReadAllText(path, Encoding.UTF8);
+        bool changed = false;
+
+        if (!json.Contains("\"openDataContext\""))
+        {
+            if (json.Contains("\"deviceOrientation\""))
+            {
+                var idx = json.IndexOf("\"deviceOrientation\"");
+                var colon = json.IndexOf(':', idx);
+                var comma = json.IndexOf(',', colon);
+                if (comma > 0)
+                {
+                    json = json.Insert(comma + 1, "\n  \"openDataContext\": \"open-data\",");
+                    changed = true;
+                }
+            }
+            else if (json.Contains("\"workers\""))
+            {
+                json = json.Replace("\"workers\"", "\"openDataContext\": \"open-data\",\n  \"workers\"");
+                changed = true;
+            }
+            else
+            {
+                Debug.LogWarning("[SleepBug] game.json 无法插入 openDataContext，请人工检查");
+            }
+        }
+
+        if (!json.Contains("\"Layout\""))
+        {
+            const string layoutBlock =
+                "\"Layout\": {\n" +
+                "      \"version\": \"1.0.16\",\n" +
+                "      \"provider\": \"wx7a727ff7d940bb3f\",\n" +
+                "      \"contexts\": [\n" +
+                "        {\n" +
+                "          \"type\": \"openDataContext\"\n" +
+                "        }\n" +
+                "      ]\n" +
+                "    }";
+            if (json.Contains("\"UnityPlugin\""))
+            {
+                var up = json.IndexOf("\"UnityPlugin\"");
+                var brace = json.IndexOf('{', up);
+                if (brace > 0)
+                {
+                    int depth = 0;
+                    int end = -1;
+                    for (int i = brace; i < json.Length; i++)
+                    {
+                        if (json[i] == '{') depth++;
+                        else if (json[i] == '}')
+                        {
+                            depth--;
+                            if (depth == 0) { end = i; break; }
+                        }
+                    }
+                    if (end > 0)
+                    {
+                        json = json.Insert(end + 1, ",\n    " + layoutBlock);
+                        changed = true;
+                    }
+                }
+            }
+            else if (json.Contains("\"plugins\""))
+            {
+                json = json.Replace("\"plugins\": {", "\"plugins\": {\n    " + layoutBlock + ",");
+                changed = true;
+            }
+        }
+
+        if (!changed)
+        {
+            Debug.Log("[SleepBug] game.json 已含 openDataContext / Layout，无需写回");
+            return;
+        }
+
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+        Debug.Log("[SleepBug] 已写回 game.json openDataContext + Layout 插件");
+    }
+
+    /// <summary>
+    /// 兜底：产物 game.json 缺 cloudfunctionRoot 时补写 "cloudfunctions/"；已有则不重复写。
+    /// </summary>
+    static void EnsureCloudFunctionRootInGameJson(string mini)
+    {
+        var path = Path.Combine(mini, "game.json");
+        if (!File.Exists(path)) return;
+        var json = File.ReadAllText(path, Encoding.UTF8);
+        if (json.Contains("\"cloudfunctionRoot\""))
+        {
+            Debug.Log("[SleepBug] game.json 已含 cloudfunctionRoot，无需写回");
+            return;
+        }
+
+        var brace = json.IndexOf('{');
+        if (brace < 0)
+        {
+            Debug.LogWarning("[SleepBug] game.json 无法插入 cloudfunctionRoot，请人工检查");
+            return;
+        }
+        json = json.Insert(brace + 1, "\n  \"cloudfunctionRoot\": \"cloudfunctions/\",");
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+        Debug.Log("[SleepBug] 已写回 game.json cloudfunctionRoot=\"cloudfunctions/\"");
+    }
+
+    /// <summary>核对产物云函数目录在位（不重新部署云端云函数）。</summary>
+    static void VerifyCloudFunctionsPresent(string mini)
+    {
+        var dir = Path.Combine(mini, "cloudfunctions", "sleepbugIdentity");
+        var index = Path.Combine(dir, "index.js");
+        var pkg = Path.Combine(dir, "package.json");
+        if (File.Exists(index) && File.Exists(pkg))
+        {
+            Debug.Log("[SleepBug] 云函数目录在位：cloudfunctions/sleepbugIdentity (index.js + package.json)");
+            return;
+        }
+        Debug.LogWarning("[SleepBug] 产物缺少云函数文件：cloudfunctions/sleepbugIdentity（index.js / package.json），请检查模板。");
     }
 
     /// <summary>

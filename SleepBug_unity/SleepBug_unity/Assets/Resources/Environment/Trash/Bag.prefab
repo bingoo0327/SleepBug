@@ -82,7 +82,7 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Materials.Array.data[0]
       value: 
-      objectReference: {fileID: 2100000, guid: 5661b9fd8204b8940be8e6c5dad31083, type: 2}
+      objectReference: {fileID: 2100000, guid: 3f7b9c1d2a4e46b8a0c5d6e7f8a91b23, type: 2}
     - target: {fileID: -3270834789232462163, guid: 15d351e1146fdf14980da56978127d2c,
         type: 3}
       propertyPath: m_ConstrainProportionsScale

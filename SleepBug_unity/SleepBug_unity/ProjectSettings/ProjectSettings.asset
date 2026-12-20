@@ -816,7 +816,7 @@ PlayerSettings:
   webGLMemoryGeometricGrowthCap: 96
   webGLPowerPreference: 2
   scriptingDefineSymbols:
-    WebGL: 
+    WebGL: SLEEPBUG_DEV
   additionalCompilerArguments: {}
   platformArchitecture: {}
   scriptingBackend: {}

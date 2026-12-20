@@ -3778,6 +3778,7 @@ public class TideWellPreview : MonoBehaviour
     void OnSettleReplay()
     {
         EnsureAudio()?.Ui();
+        RecordTideBestOnSettle();
         if (_settleRoot != null) _settleRoot.SetActive(false);
         EnsureAudio()?.EnterTideBgm(); // 同场景再开一局也重建 SFX
         BeginNewRun();
@@ -3797,11 +3798,22 @@ public class TideWellPreview : MonoBehaviour
         SettleLeave();
     }
 
+    /// <summary>
+    /// 最终结算完成（确认/返回/再玩一局）时上报本局单局最佳水滴。
+    /// 此时 _score 已是本局最终实际入账总分（含广告翻倍）；中途退出、看视频加球继续均不记录。
+    /// </summary>
+    void RecordTideBestOnSettle()
+    {
+        int score = Mathf.Max(0, _score);
+        if (score > 0) RankBridge.I?.RecordTideBest(score);
+    }
+
     /// <summary>结算离场：直接回门帘开始界面（已去掉水滴飞入演出）。</summary>
     void SettleLeave()
     {
         if (_leaving) return;
         _leaving = true;
+        RecordTideBestOnSettle();
         if (_settleDoubleBtn != null) _settleDoubleBtn.interactable = false;
         ClearFlyDrops();
         HideSettlePanel();

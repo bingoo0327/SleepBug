@@ -1,0 +1,13 @@
+{
+  "name": "sleepbug-rank",
+  "version": "1.0.0",
+  "description": "SleepBug 全服总榜云函数：一期只记生涯总榜（upload / fetch）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  },
+  "overrides": {
+    "typescript": "7.0.2",
+    "sax": "1.6.1"
+  }
+}

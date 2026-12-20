@@ -11,7 +11,7 @@ using UnityEngine;
 [DefaultExecutionOrder(-130)]
 public class SleepBugSave : MonoBehaviour
 {
-    public const int Version = 10;
+    public const int Version = 12;
     const string FileName = "save.json";
     const string TempFileName = "save.json.tmp";
     const string BackupFileName = "save.json.bak";
@@ -47,12 +47,35 @@ public class SleepBugSave : MonoBehaviour
     const string PrefTideStaminaAt = "sb_tide_stamina_at";
     const string PrefTideStaminaVideoUsed = "sb_tide_stamina_video_used";
     const string PrefTideStaminaVideoDay = "sb_tide_stamina_video_day";
+    // 签到状态镜像（与 SaveData.signIn 字段同步，仅 PlayerPrefs 兜底）
+    const string PrefSignRuleVersion = "sb_sign_rule_version";
+    const string PrefSignStreak = "sb_sign_streak";
+    const string PrefSignTodayClaimed = "sb_sign_today_claimed";
+    const string PrefSignLastDay = "sb_sign_last_day";
+    const string PrefSignBroken = "sb_sign_broken";
+    const string PrefSignCycle = "sb_sign_cycle";
+    const string PrefSignMakeupUsed = "sb_sign_makeup_used";
+    const string PrefSignTimeAnomaly = "sb_sign_time_anomaly";
+    const string PrefSignCycleStart = "sb_sign_cycle_start";
+    const string PrefSignMask = "sb_sign_mask";
+    const string PrefSignMofangClaimed = "sb_sign_mofang_claimed";
+    const string PrefSignMofangGranted = "sb_sign_mofang_granted";
+    const string PrefSignBrokenNotifyDay = "sb_sign_broken_notify_day";
+    const string PrefSignLastKnownDay = "sb_sign_last_known_day";
+    const string PrefSignClaims = "sb_sign_claims";
+    const string PrefSignMakeupAttemptDay = "sb_sign_makeup_attempt_day";
+    const string PrefSignMakeupAttemptCount = "sb_sign_makeup_attempt_count";
+    const string PrefSignLastKnownUtc = "sb_sign_last_known_utc_ms";
+    const string PrefSignRestricted = "sb_sign_restricted";
+    const string PrefSchemaVersion = "sb_save_schema_version";
     /// <summary>老档标记推断一次性 latch：已推断过则不再覆盖玩家当前标记。</summary>
     const string PrefMarkMigrated = "sb_mark_migrated";
     const float AutoSaveSeconds = 10f;
     const int MaxDroplets = 999999;
     /// <summary>生涯累计清理量上限（与余额解耦，防溢出护栏）。</summary>
     public const int MaxCleanupTotal = 99999999;
+    /// <summary>潮涌井单局最佳水滴上限（单局护栏，与单日水滴账本上限同量级）。</summary>
+    public const int MaxTideBest = 100000;
     const int Salt = unchecked((int)0x5BEEF007);
 
     /// <summary>离线整小时 → 可收集垃圾件数（收益克制）。</summary>
@@ -90,6 +113,8 @@ public class SleepBugSave : MonoBehaviour
         public int xiaRareMeet;
         /// <summary>生涯累计获得水滴（清理总量榜，消费不扣）。</summary>
         public int cleanupTotal;
+        /// <summary>潮涌井单局最佳水滴（生涯历史最高，单局取 Max 不叠加；旧存档缺此字段默认 0）。</summary>
+        public int tideBest;
         /// <summary>潮涌体力 0–TideStaminaMax（可玩次数）。</summary>
         public int tideStamina = TideStaminaMax;
         public long tideStaminaAt;
@@ -116,6 +141,8 @@ public class SleepBugSave : MonoBehaviour
         public int skBuoy = 1;
         public int skDrop = 1;
         public int skExplosion = 1;
+        /// <summary>每日签到状态（v11 新增；旧档缺省为全新状态）。</summary>
+        public SignInState signIn = new SignInState();
         public int checksum;
     }
 
@@ -132,11 +159,15 @@ public class SleepBugSave : MonoBehaviour
     bool _bound;
     /// <summary>坏档保护：本局禁止覆盖主档（防止起点数据把唯一副本永久固化）。</summary>
     bool _writeBlocked;
+    bool _restricted;
+    float _clockTimer;
     /// <summary>本次读档得到的深度是否可信（主档/备份/镜像恢复）；false 时运行深度不回写。</summary>
     bool _depthTrusted;
 
     public SaveData Data => _data;
     public bool HasLoaded { get; private set; }
+    /// <summary>校验未通过或存在不可信改动时进入的持久受限状态；普通存盘不会解除。</summary>
+    public bool IsRestricted => _restricted;
     /// <summary>深度已从存档（或镜像兜底）灌入运行时后才允许回写，与 DropsHydrated 对称。</summary>
     public bool DepthHydrated { get; private set; }
 
@@ -165,6 +196,7 @@ public class SleepBugSave : MonoBehaviour
         }
         I = this;
         DontDestroyOnLoad(gameObject);
+        _restricted = PlayerPrefs.GetInt(PrefSignRestricted, 0) != 0;
         if (_data == null) LoadOrCreate();
     }
 
@@ -284,23 +316,140 @@ public class SleepBugSave : MonoBehaviour
 
         bool checksumOk = Validate(d);
         bool sane = LooksSane(d);
+        bool oldSchema = d.version < Version;
         if (checksumOk)
         {
-            Debug.Log("[Save] " + source + " Validate=Ok LooksSane=" + sane);
+            Debug.Log("[Save] " + source + " Validate=Ok LooksSane=" + sane + " version=" + d.version);
+            if (!oldSchema && PlayerPrefs.GetInt(PrefSchemaVersion, 0) >= Version)
+                MergeSignInMirror(d);
             Migrate(d);
             Clamp(ref d);
+            if (NormalizeLoadedSignIn(d) || oldSchema) _dirty = true;
             return true;
         }
 
-        Debug.LogWarning("[Save] " + source + " Validate=失败 LooksSane=" + sane);
+        Debug.LogWarning("[Save] " + source + " Validate=失败 LooksSane=" + sane + " version=" + d.version);
         if (!sane) return false;
 
-        // v1→v2 加了图鉴字段：旧校验和不匹配时重签，避免误清档
-        Debug.LogWarning("[Save] " + source + " 校验与当前版本不一致，已保留进度并重签。");
+        // 不再把失败当作普通迁移：保留进度，但持久进入受限状态，后续合法存盘也不解除。
+        MarkRestricted(source + " 校验失败 version=" + d.version);
         Migrate(d);
         Clamp(ref d);
+        NormalizeLoadedSignIn(d);
         _dirty = true;
+        Debug.LogWarning("[Save] " + source + " 进入受限模式，禁止领奖与上榜，等待人工处理。");
         return true;
+    }
+
+    void MarkRestricted(string why)
+    {
+        if (!_restricted)
+        {
+            _restricted = true;
+            PlayerPrefs.SetInt(PrefSignRestricted, 1);
+            PlayerPrefs.Save();
+        }
+        Debug.LogWarning("[Save] 受限标记保持：" + why);
+    }
+
+    static bool NormalizeLoadedSignIn(SaveData d)
+    {
+        if (d == null) return false;
+        bool created = d.signIn == null;
+        if (created) d.signIn = new SignInState { ruleVersion = SignInRewardConfig.RuleVersion };
+        bool repaired = SignInService.RepairState(d.signIn, SignInService.TodayKey());
+        return created || repaired;
+    }
+
+    /// <summary>两侧不一致时只取不会多发奖的一侧。合并动作本身留标记，不把镜像当成发奖凭据。</summary>
+    void MergeSignInMirror(SaveData d)
+    {
+        if (d.signIn == null) d.signIn = new SignInState();
+        var si = d.signIn;
+        bool changed = false;
+
+        if (PlayerPrefs.HasKey(PrefSignMask))
+        {
+            int v = Mathf.Clamp(PlayerPrefs.GetInt(PrefSignMask, 0), 0, (1 << SignInRewardConfig.CycleDays) - 1);
+            if ((si.claimedMask | v) != si.claimedMask) { si.claimedMask |= v; changed = true; }
+        }
+        if (PlayerPrefs.HasKey(PrefSignLastDay))
+        {
+            int v = Mathf.Max(0, PlayerPrefs.GetInt(PrefSignLastDay, 0));
+            if (v > si.lastSignDay) { si.lastSignDay = v; changed = true; }
+        }
+        if (PlayerPrefs.HasKey(PrefSignCycleStart))
+        {
+            int v = Mathf.Max(0, PlayerPrefs.GetInt(PrefSignCycleStart, 0));
+            if (v > si.cycleStartDay) { si.cycleStartDay = v; changed = true; }
+        }
+        if (PlayerPrefs.HasKey(PrefSignCycle))
+        {
+            int v = Mathf.Max(0, PlayerPrefs.GetInt(PrefSignCycle, 0));
+            if (v > si.cycleIndex) { si.cycleIndex = v; changed = true; }
+            if (v > si.maxCycleIndex) { si.maxCycleIndex = v; changed = true; }
+        }
+        if (PlayerPrefs.HasKey(PrefSignMakeupUsed))
+        {
+            int v = Mathf.Clamp(PlayerPrefs.GetInt(PrefSignMakeupUsed, 0), 0, SignInRewardConfig.MaxMakeupPerCycle);
+            if (v > si.makeupUsed) { si.makeupUsed = v; changed = true; }
+        }
+        if (PlayerPrefs.HasKey(PrefSignTimeAnomaly))
+        {
+            int v = Mathf.Clamp(PlayerPrefs.GetInt(PrefSignTimeAnomaly, 0), 0, 2);
+            if (v > si.timeAnomaly) { si.timeAnomaly = v; changed = true; }
+        }
+        if (PlayerPrefs.HasKey(PrefSignMakeupAttemptDay))
+        {
+            int vday = Mathf.Max(0, PlayerPrefs.GetInt(PrefSignMakeupAttemptDay, 0));
+            int vcount = Mathf.Clamp(PlayerPrefs.GetInt(PrefSignMakeupAttemptCount, 0), 0, SignInRewardConfig.MaxMakeupAttemptsPerDay);
+            if (vday > si.makeupAttemptDay)
+            {
+                si.makeupAttemptDay = vday;
+                si.makeupAttemptCount = vcount;
+                changed = true;
+            }
+            else if (vday == si.makeupAttemptDay && vcount > si.makeupAttemptCount)
+            {
+                si.makeupAttemptCount = vcount;
+                changed = true;
+            }
+        }
+
+        // 主档校验通过时，镜像里的领取记录不并入发奖依据；只有主档缺失时才从镜像兜底。
+        string raw = PlayerPrefs.GetString(PrefSignClaims, "");
+        if (!string.IsNullOrEmpty(raw))
+        {
+            try
+            {
+                var mirror = JsonUtility.FromJson<SignInClaimMirror>(raw);
+                if (mirror != null && mirror.items != null && mirror.items.Count > 0)
+                {
+                    for (int i = 0; i < mirror.items.Count; i++)
+                    {
+                        var r = mirror.items[i];
+                        if (r == null) continue;
+                        if (si.FindClaim(r.cycleStartDay, r.dayIndex) == null)
+                        {
+                            changed = true;
+                            Debug.LogWarning("[Save] 镜像存在主档没有的领取记录，仅标记不并入。");
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Save] 领取记录镜像解析失败：" + e.Message);
+            }
+        }
+
+        if (changed)
+        {
+            si.integrityFlags |= SignInState.IntegrityMirror;
+            _dirty = true;
+            Debug.LogWarning("[Save] 签到主档与镜像不一致，已取更严格值并保留修复标记。");
+        }
     }
 
     static SaveData TryReadBackup()
@@ -550,6 +699,116 @@ public class SleepBugSave : MonoBehaviour
             restored++;
         }
 
+        bool allowSignIn = PlayerPrefs.GetInt(PrefSchemaVersion, 0) >= Version;
+        if (!allowSignIn) return;
+        if (d.signIn == null) d.signIn = new SignInState();
+        var si = d.signIn;
+        if (PlayerPrefs.HasKey(PrefSignRuleVersion))
+        {
+            si.ruleVersion = Mathf.Max(0, PlayerPrefs.GetInt(PrefSignRuleVersion, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignStreak))
+        {
+            si.consecutiveDays = Mathf.Clamp(PlayerPrefs.GetInt(PrefSignStreak, 0), 0, SignInRewardConfig.CycleDays);
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignTodayClaimed))
+        {
+            si.todayClaimed = PlayerPrefs.GetInt(PrefSignTodayClaimed, 0) != 0 ? 1 : 0;
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignLastDay))
+        {
+            si.lastSignDay = Mathf.Max(0, PlayerPrefs.GetInt(PrefSignLastDay, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignBroken))
+        {
+            si.broken = PlayerPrefs.GetInt(PrefSignBroken, 0) != 0 ? 1 : 0;
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignCycle))
+        {
+            si.cycleIndex = Mathf.Max(0, PlayerPrefs.GetInt(PrefSignCycle, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignMakeupUsed))
+        {
+            si.makeupUsed = Mathf.Clamp(PlayerPrefs.GetInt(PrefSignMakeupUsed, 0), 0, SignInRewardConfig.MaxMakeupPerCycle);
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignTimeAnomaly))
+        {
+            si.timeAnomaly = Mathf.Clamp(PlayerPrefs.GetInt(PrefSignTimeAnomaly, 0), 0, 2);
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignCycleStart))
+        {
+            si.cycleStartDay = Mathf.Max(0, PlayerPrefs.GetInt(PrefSignCycleStart, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignMask))
+        {
+            si.claimedMask = Mathf.Clamp(PlayerPrefs.GetInt(PrefSignMask, 0), 0, (1 << SignInRewardConfig.CycleDays) - 1);
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignMofangClaimed))
+        {
+            si.mofangClaimed = PlayerPrefs.GetInt(PrefSignMofangClaimed, 0) != 0 ? 1 : 0;
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignMofangGranted))
+        {
+            si.mofangGranted = PlayerPrefs.GetInt(PrefSignMofangGranted, 0) != 0 ? 1 : 0;
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignBrokenNotifyDay))
+        {
+            si.brokenNotifyDay = Mathf.Max(0, PlayerPrefs.GetInt(PrefSignBrokenNotifyDay, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignLastKnownDay))
+        {
+            si.lastKnownDay = Mathf.Max(0, PlayerPrefs.GetInt(PrefSignLastKnownDay, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignMakeupAttemptDay))
+        {
+            si.makeupAttemptDay = Mathf.Max(0, PlayerPrefs.GetInt(PrefSignMakeupAttemptDay, 0));
+            restored++;
+        }
+        if (PlayerPrefs.HasKey(PrefSignMakeupAttemptCount))
+        {
+            si.makeupAttemptCount = Mathf.Clamp(PlayerPrefs.GetInt(PrefSignMakeupAttemptCount, 0), 0, SignInRewardConfig.MaxMakeupAttemptsPerDay);
+            restored++;
+        }
+        long utc;
+        if (long.TryParse(PlayerPrefs.GetString(PrefSignLastKnownUtc, "0"), out utc))
+        {
+            si.lastKnownUtcMs = utc < 0 ? 0 : utc;
+            restored++;
+        }
+        string claims = PlayerPrefs.GetString(PrefSignClaims, "");
+        if (!string.IsNullOrEmpty(claims))
+        {
+            try
+            {
+                var mirror = JsonUtility.FromJson<SignInClaimMirror>(claims);
+                if (mirror != null && mirror.items != null && mirror.items.Count > 0)
+                {
+                    si.claimHistory = mirror.items;
+                    restored++;
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[Save] 领取记录镜像恢复失败：" + e.Message);
+            }
+        }
+        si.TrimHistory();
+        SignInService.RepairState(si, SignInService.TodayKey());
+
         Debug.Log("[Save] 关键状态镜像兜底 restoredFields=" + restored);
     }
 
@@ -568,6 +827,7 @@ public class SleepBugSave : MonoBehaviour
             cleanupTotal = 0,
             tideStamina = TideStaminaMax,
             tideStaminaAt = now,
+            signIn = new SignInState { ruleVersion = SignInRewardConfig.RuleVersion },
             checksum = 0
         };
     }
@@ -646,6 +906,20 @@ public class SleepBugSave : MonoBehaviour
             if (d.tideStamina > TideStaminaMax) d.tideStamina = TideStaminaMax;
             d.version = 10;
         }
+        if (d.version < 11)
+        {
+            // 2026-12-17 签到系统：新增 signIn 状态；旧档平滑升级不丢既有进度，首次打开签到再初始化周期
+            if (d.signIn == null) d.signIn = new SignInState();
+            if (d.signIn.ruleVersion <= 0) d.signIn.ruleVersion = SignInRewardConfig.RuleVersion;
+            d.version = 11;
+        }
+        if (d.version < 12)
+        {
+            // 一期加固按新版本冷启动：旧签到状态与领取历史全部丢弃，其它进度保留。
+            d.signIn = new SignInState { ruleVersion = SignInRewardConfig.RuleVersion };
+            d.version = 12;
+        }
+        if (d.signIn == null) d.signIn = new SignInState { ruleVersion = SignInRewardConfig.RuleVersion };
         d.version = Version;
     }
 
@@ -762,6 +1036,46 @@ public class SleepBugSave : MonoBehaviour
     }
 
     public int CleanupTotal => _data != null ? _data.cleanupTotal : 0;
+
+    /// <summary>潮涌井单局最佳水滴（生涯历史最高）。</summary>
+    public int TideBest => _data != null ? Mathf.Clamp(_data.tideBest, 0, MaxTideBest) : 0;
+
+    /// <summary>写入潮涌井单局最佳：只升不降，更新后立刻落盘。</summary>
+    public void SetTideBest(int value)
+    {
+        if (_data == null) return;
+        value = Mathf.Clamp(value, 0, MaxTideBest);
+        if (value <= _data.tideBest) return;
+        _data.tideBest = value;
+        _dirty = true;
+        Flush("tide-best");
+    }
+
+    /// <summary>签到状态（只读引用；修改后需 MarkSignInDirty/Flush）。</summary>
+    public SignInState SignInState => _data != null ? _data.signIn : null;
+
+    public void MarkSignInDirty()
+    {
+        _dirty = true;
+    }
+
+    /// <summary>
+    /// 签到水滴入账：优先走 TrashSpawner.AddDrops（同步 HUD 水滴并计入 cleanupTotal，一次落盘包含已写入的签到状态）；
+    /// 玩法对象不在场时直接写存档 droplet + cleanupTotal 并落盘。
+    /// </summary>
+    public void GrantSignInDrops(int amount, TrashSpawner trash, string reason)
+    {
+        if (_data == null || amount <= 0) return;
+        if (trash != null && trash.DropsHydrated && I == this && SleepBugSave.I != null)
+        {
+            trash.AddDrops(amount);
+            return;
+        }
+        _data.droplet = Mathf.Clamp(_data.droplet + amount, 0, MaxDroplets);
+        _data.cleanupTotal = Mathf.Clamp(_data.cleanupTotal + amount, 0, MaxCleanupTotal);
+        _dirty = true;
+        Flush(reason);
+    }
 
     public int TideStamina
     {
@@ -971,6 +1285,12 @@ public class SleepBugSave : MonoBehaviour
     void Update()
     {
         if (!_bound || _data == null) return;
+        _clockTimer += Time.unscaledDeltaTime;
+        if (_clockTimer >= 1f)
+        {
+            _clockTimer = 0f;
+            SignInService.ObserveClock(this, false);
+        }
         _autoTimer += Time.unscaledDeltaTime;
         if (_autoTimer >= AutoSaveSeconds)
         {
@@ -981,18 +1301,35 @@ public class SleepBugSave : MonoBehaviour
 
     void OnApplicationPause(bool pause)
     {
-        if (pause) Flush("pause");
-        else if (_data != null) _data.lastOnlineAt = NowUnix();
+        if (pause)
+        {
+            SignInService.ObserveClock(this, false);
+            Flush("pause");
+        }
+        else if (_data != null)
+        {
+            SignInService.ObserveClock(this, true);
+            _data.lastOnlineAt = NowUnix();
+        }
     }
 
     void OnApplicationFocus(bool focus)
     {
-        // 与 pause 对称：失焦时也落一次盘
-        if (!focus) Flush("focus-lost");
+        // 与 pause 对称：失焦时也落一次盘；回前台只重建时间基线。
+        if (!focus)
+        {
+            SignInService.ObserveClock(this, false);
+            Flush("focus-lost");
+        }
+        else
+        {
+            SignInService.ObserveClock(this, true);
+        }
     }
 
     void OnApplicationQuit()
     {
+        SignInService.ObserveClock(this, false);
         Flush("quit");
     }
 
@@ -1098,6 +1435,30 @@ public class SleepBugSave : MonoBehaviour
         PlayerPrefs.SetInt(PrefTideStaminaVideoUsed, Mathf.Max(0, d.tideStaminaVideoUsed));
         PlayerPrefs.SetInt(PrefTideStaminaVideoDay, Mathf.Max(0, d.tideStaminaVideoDay));
 
+        var si = d.signIn ?? (d.signIn = new SignInState());
+        PlayerPrefs.SetInt(PrefSignRuleVersion, Mathf.Max(0, si.ruleVersion));
+        PlayerPrefs.SetInt(PrefSignStreak, Mathf.Clamp(si.consecutiveDays, 0, SignInRewardConfig.CycleDays));
+        PlayerPrefs.SetInt(PrefSignTodayClaimed, si.todayClaimed != 0 ? 1 : 0);
+        PlayerPrefs.SetInt(PrefSignLastDay, Mathf.Max(0, si.lastSignDay));
+        PlayerPrefs.SetInt(PrefSignBroken, si.broken != 0 ? 1 : 0);
+        PlayerPrefs.SetInt(PrefSignCycle, Mathf.Max(0, si.cycleIndex));
+        PlayerPrefs.SetInt(PrefSignMakeupUsed, Mathf.Clamp(si.makeupUsed, 0, SignInRewardConfig.MaxMakeupPerCycle));
+        PlayerPrefs.SetInt(PrefSignTimeAnomaly, Mathf.Clamp(si.timeAnomaly, 0, 2));
+        PlayerPrefs.SetInt(PrefSignCycleStart, Mathf.Max(0, si.cycleStartDay));
+        PlayerPrefs.SetInt(PrefSignMask, Mathf.Clamp(si.claimedMask, 0, (1 << SignInRewardConfig.CycleDays) - 1));
+        PlayerPrefs.SetInt(PrefSignMofangClaimed, si.mofangClaimed != 0 ? 1 : 0);
+        PlayerPrefs.SetInt(PrefSignMofangGranted, si.mofangGranted != 0 ? 1 : 0);
+        PlayerPrefs.SetInt(PrefSignBrokenNotifyDay, Mathf.Max(0, si.brokenNotifyDay));
+        PlayerPrefs.SetInt(PrefSignLastKnownDay, Mathf.Max(0, si.lastKnownDay));
+        PlayerPrefs.SetString(PrefSignLastKnownUtc, Mathf.Max(0, si.lastKnownUtcMs).ToString());
+        PlayerPrefs.SetInt(PrefSignMakeupAttemptDay, Mathf.Max(0, si.makeupAttemptDay));
+        PlayerPrefs.SetInt(PrefSignMakeupAttemptCount, Mathf.Clamp(si.makeupAttemptCount, 0, SignInRewardConfig.MaxMakeupAttemptsPerDay));
+        if (si.claimHistory == null) si.claimHistory = new System.Collections.Generic.List<SignInClaimRecord>();
+        si.TrimHistory();
+        var cm = new SignInClaimMirror { items = si.claimHistory };
+        PlayerPrefs.SetString(PrefSignClaims, JsonUtility.ToJson(cm));
+        PlayerPrefs.SetInt(PrefSchemaVersion, Version);
+
         PlayerPrefs.Save();
     }
 
@@ -1131,14 +1492,35 @@ public class SleepBugSave : MonoBehaviour
         PlayerPrefs.DeleteKey(PrefTideStaminaAt);
         PlayerPrefs.DeleteKey(PrefTideStaminaVideoUsed);
         PlayerPrefs.DeleteKey(PrefTideStaminaVideoDay);
+        PlayerPrefs.DeleteKey(PrefSignRuleVersion);
+        PlayerPrefs.DeleteKey(PrefSignStreak);
+        PlayerPrefs.DeleteKey(PrefSignTodayClaimed);
+        PlayerPrefs.DeleteKey(PrefSignLastDay);
+        PlayerPrefs.DeleteKey(PrefSignBroken);
+        PlayerPrefs.DeleteKey(PrefSignCycle);
+        PlayerPrefs.DeleteKey(PrefSignMakeupUsed);
+        PlayerPrefs.DeleteKey(PrefSignTimeAnomaly);
+        PlayerPrefs.DeleteKey(PrefSignCycleStart);
+        PlayerPrefs.DeleteKey(PrefSignMask);
+        PlayerPrefs.DeleteKey(PrefSignMofangClaimed);
+        PlayerPrefs.DeleteKey(PrefSignMofangGranted);
+        PlayerPrefs.DeleteKey(PrefSignBrokenNotifyDay);
+        PlayerPrefs.DeleteKey(PrefSignLastKnownDay);
+        PlayerPrefs.DeleteKey(PrefSignClaims);
+        PlayerPrefs.DeleteKey(PrefSignMakeupAttemptDay);
+        PlayerPrefs.DeleteKey(PrefSignMakeupAttemptCount);
+        PlayerPrefs.DeleteKey(PrefSignLastKnownUtc);
+        PlayerPrefs.DeleteKey(PrefSignRestricted);
+        PlayerPrefs.DeleteKey(PrefSchemaVersion);
         PlayerPrefs.DeleteKey(PrefMarkMigrated);
         PlayerPrefs.Save();
     }
 
-    /// <summary>调试：清空存档进度（深度、水滴、图鉴、通关、引导、奇观遇见），并重置形态解锁。</summary>
+    /// <summary>调试：清空存档进度（深度、水滴、图鉴、通关、引导、奇观遇见），并重置形态解锁与音乐收藏。</summary>
     public void ResetProgress()
     {
         MorphShop.ResetProgress();
+        MusicService.ResetProgress();
         WonderCodexProgress.ClearAll();
 
         _data = NewDefault();
@@ -1172,8 +1554,10 @@ public class SleepBugSave : MonoBehaviour
         _data.tideStaminaAt = NowUnix();
         _data.tideStaminaVideoUsed = 0;
         _data.tideStaminaVideoDay = LocalDayKey();
+        _data.signIn = new SignInState { ruleVersion = SignInRewardConfig.RuleVersion };
         // 显式重置：先清空全部镜像（含迁移 latch，重置后重新允许推断），再由 WriteRaw 写回默认值
         ClearPrefsMirror();
+        _restricted = false;
         _writeBlocked = false;
         _depthTrusted = true;
         DepthHydrated = true;
@@ -1229,6 +1613,7 @@ public class SleepBugSave : MonoBehaviour
         d.totalRisenM = Mathf.Max(0f, d.totalRisenM);
         d.droplet = Mathf.Clamp(d.droplet, 0, MaxDroplets);
         d.cleanupTotal = Mathf.Clamp(d.cleanupTotal, 0, MaxCleanupTotal);
+        d.tideBest = Mathf.Clamp(d.tideBest, 0, MaxTideBest);
         d.tideStamina = Mathf.Clamp(d.tideStamina, 0, TideStaminaMax);
         d.skBoost = Mathf.Clamp(d.skBoost < 1 ? 1 : d.skBoost, 1, TideSkillPanel.MaxLevel);
         d.skSplit = Mathf.Clamp(d.skSplit < 1 ? 1 : d.skSplit, 1, TideSkillPanel.MaxLevel);
@@ -1251,6 +1636,38 @@ public class SleepBugSave : MonoBehaviour
         if (d.tideUnlockToast != 0) d.tideUnlockToast = 1;
         if (d.rankUnlockToast != 0) d.rankUnlockToast = 1;
         if (d.tideStartGuideDone != 0) d.tideStartGuideDone = 1;
+
+        if (d.signIn == null) d.signIn = new SignInState();
+        var si = d.signIn;
+        if (si.ruleVersion < 0) si.ruleVersion = 0;
+        si.consecutiveDays = Mathf.Clamp(si.consecutiveDays, 0, SignInRewardConfig.CycleDays);
+        if (si.todayClaimed != 0) si.todayClaimed = 1;
+        if (si.lastSignDay < 0) si.lastSignDay = 0;
+        if (si.lastSignDay > 0 && !SignInState.IsValidDayKey(si.lastSignDay)) si.lastSignDay = 0;
+        if (si.broken != 0) si.broken = 1;
+        if (si.cycleIndex < 0) si.cycleIndex = 0;
+        si.makeupUsed = Mathf.Clamp(si.makeupUsed, 0, SignInRewardConfig.MaxMakeupPerCycle);
+        si.timeAnomaly = Mathf.Clamp(si.timeAnomaly, 0, 2);
+        if (si.maxCycleIndex < 0) si.maxCycleIndex = 0;
+        if (si.maxCycleIndex < si.cycleIndex) si.maxCycleIndex = si.cycleIndex;
+        if (si.claimHistory == null) si.claimHistory = new System.Collections.Generic.List<SignInClaimRecord>();
+        if (si.bootTimeline == null) si.bootTimeline = new System.Collections.Generic.List<SignInBootRecord>();
+        if (si.claimHistory.Count > SignInState.HistoryLimit) si.TrimHistory();
+        if (si.bootTimeline.Count > SignInState.BootTimelineLimit)
+            si.bootTimeline.RemoveRange(0, si.bootTimeline.Count - SignInState.BootTimelineLimit);
+        if (si.makeupAttemptCount < 0) si.makeupAttemptCount = 0;
+        if (si.makeupAttemptCount > SignInRewardConfig.MaxMakeupAttemptsPerDay)
+            si.makeupAttemptCount = SignInRewardConfig.MaxMakeupAttemptsPerDay;
+        if (si.makeupAttemptDay < 0) si.makeupAttemptDay = 0;
+        if (si.lastKnownUtcMs < 0) si.lastKnownUtcMs = 0;
+        if (si.bootId == null) si.bootId = "";
+        if (si.cycleStartDay < 0) si.cycleStartDay = 0;
+        if (si.cycleStartDay > 0 && !SignInState.IsValidDayKey(si.cycleStartDay)) si.cycleStartDay = 0;
+        si.claimedMask = Mathf.Clamp(si.claimedMask, 0, (1 << SignInRewardConfig.CycleDays) - 1);
+        if (si.mofangClaimed != 0) si.mofangClaimed = 1;
+        if (si.mofangGranted != 0) si.mofangGranted = 1;
+        if (si.brokenNotifyDay < 0) si.brokenNotifyDay = 0;
+        if (si.lastKnownDay < 0) si.lastKnownDay = 0;
     }
 
     public bool IsGuideDone => _data != null && _data.guideDone != 0;
@@ -1320,13 +1737,153 @@ public class SleepBugSave : MonoBehaviour
     static bool Validate(SaveData d)
     {
         if (d == null) return false;
-        return d.checksum == ComputeChecksum(d)
-            || d.checksum == ComputeChecksumV8(d)
-            || d.checksum == ComputeChecksumV2(d)
-            || d.checksum == ComputeChecksumLegacy(d);
+        // 只接受属于文件声明版本的校验函数，不再拿任意旧算法匹配新档。
+        switch (d.version)
+        {
+            case 12: return d.checksum == ComputeChecksum(d);
+            case 11: return d.checksum == ComputeChecksumV11(d);
+            case 10:
+            case 9: return d.checksum == ComputeChecksumV10(d);
+            case 8:
+            case 7:
+            case 6:
+            case 5:
+            case 4:
+            case 3: return d.checksum == ComputeChecksumV8(d);
+            case 2: return d.checksum == ComputeChecksumV2(d);
+            case 1: return d.checksum == ComputeChecksumLegacy(d);
+            default: return false;
+        }
     }
 
     public static int ComputeChecksum(SaveData d)
+    {
+        unchecked
+        {
+            int h = 17;
+            h = h * 31 + d.version;
+            h = h * 31 + FloatBits(d.depthM);
+            h = h * 31 + FloatBits(d.totalRisenM);
+            h = h * 31 + d.droplet;
+            h = h * 31 + d.clearCount;
+            h = h * 31 + d.trashBottle;
+            h = h * 31 + d.trashCan;
+            h = h * 31 + d.trashBag;
+            h = h * 31 + d.trashDrift;
+            h = h * 31 + d.cleanupTotal;
+            h = h * 31 + d.tideStamina;
+            h = h * 31 + d.skBoost;
+            h = h * 31 + d.skSplit;
+            h = h * 31 + d.skMagnet;
+            h = h * 31 + d.skBuoy;
+            h = h * 31 + d.skDrop;
+            h = h * 31 + d.skExplosion;
+            var si = d.signIn ?? new SignInState();
+            h = h * 31 + si.ruleVersion;
+            h = h * 31 + si.consecutiveDays;
+            h = h * 31 + si.todayClaimed;
+            h = h * 31 + si.lastSignDay;
+            h = h * 31 + si.broken;
+            h = h * 31 + si.cycleIndex;
+            h = h * 31 + si.maxCycleIndex;
+            h = h * 31 + si.makeupUsed;
+            h = h * 31 + si.timeAnomaly;
+            h = h * 31 + si.cycleStartDay;
+            h = h * 31 + si.claimedMask;
+            h = h * 31 + si.mofangClaimed;
+            h = h * 31 + si.mofangGranted;
+            h = h * 31 + si.brokenNotifyDay;
+            h = h * 31 + si.lastKnownDay;
+            h = h * 31 + (int)(si.lastKnownUtcMs ^ (si.lastKnownUtcMs >> 32));
+            h = h * 31 + si.makeupAttemptDay;
+            h = h * 31 + si.makeupAttemptCount;
+            h = h * 31 + si.integrityFlags;
+            h = h * 31 + si.blockedCycleStartDay;
+            HashString(ref h, si.bootId);
+            var boots = si.bootTimeline ?? new System.Collections.Generic.List<SignInBootRecord>();
+            h = h * 31 + boots.Count;
+            for (int i = 0; i < boots.Count; i++)
+            {
+                var b = boots[i];
+                if (b == null) { h = h * 31 + 1; continue; }
+                HashString(ref h, b.bootId);
+                h = h * 31 + (int)(b.utcMs ^ (b.utcMs >> 32));
+                h = h * 31 + FloatBits(b.realtime);
+                h = h * 31 + b.dayKey;
+                h = h * 31 + b.anomaly;
+            }
+            var claims = si.claimHistory ?? new System.Collections.Generic.List<SignInClaimRecord>();
+            h = h * 31 + claims.Count;
+            for (int i = 0; i < claims.Count; i++)
+            {
+                var r = claims[i];
+                if (r == null) { h = h * 31 + 1; continue; }
+                h = h * 31 + r.cycleStartDay;
+                h = h * 31 + r.dayIndex;
+                h = h * 31 + r.rewardType;
+                h = h * 31 + r.amount;
+                h = h * 31 + r.claimedDay;
+                HashString(ref h, r.formId);
+                HashString(ref h, r.source);
+                HashString(ref h, r.requestId);
+            }
+            h ^= Salt;
+            return h;
+        }
+    }
+
+    static void HashString(ref int h, string value)
+    {
+        if (value == null) { h = h * 31 + 1; return; }
+        h = h * 31 + value.Length;
+        for (int i = 0; i < value.Length; i++) h = h * 31 + value[i];
+    }
+
+    /// <summary>v11 原始校验（签到一期加固前的字段集合），只用于读取旧档。</summary>
+    public static int ComputeChecksumV11(SaveData d)
+    {
+        unchecked
+        {
+            int h = 17;
+            h = h * 31 + d.version;
+            h = h * 31 + FloatBits(d.depthM);
+            h = h * 31 + FloatBits(d.totalRisenM);
+            h = h * 31 + d.droplet;
+            h = h * 31 + d.clearCount;
+            h = h * 31 + d.trashBottle;
+            h = h * 31 + d.trashCan;
+            h = h * 31 + d.trashBag;
+            h = h * 31 + d.trashDrift;
+            h = h * 31 + d.cleanupTotal;
+            h = h * 31 + d.tideStamina;
+            h = h * 31 + d.skBoost;
+            h = h * 31 + d.skSplit;
+            h = h * 31 + d.skMagnet;
+            h = h * 31 + d.skBuoy;
+            h = h * 31 + d.skDrop;
+            h = h * 31 + d.skExplosion;
+            var si = d.signIn ?? new SignInState();
+            h = h * 31 + si.ruleVersion;
+            h = h * 31 + si.consecutiveDays;
+            h = h * 31 + si.todayClaimed;
+            h = h * 31 + si.lastSignDay;
+            h = h * 31 + si.broken;
+            h = h * 31 + si.cycleIndex;
+            h = h * 31 + si.makeupUsed;
+            h = h * 31 + si.timeAnomaly;
+            h = h * 31 + si.cycleStartDay;
+            h = h * 31 + si.claimedMask;
+            h = h * 31 + si.mofangClaimed;
+            h = h * 31 + si.mofangGranted;
+            h = h * 31 + si.brokenNotifyDay;
+            h = h * 31 + si.lastKnownDay;
+            h ^= Salt;
+            return h;
+        }
+    }
+
+    /// <summary>v10 校验（含技能等级，无签到字段），用于旧档平滑升级。</summary>
+    public static int ComputeChecksumV10(SaveData d)
     {
         unchecked
         {

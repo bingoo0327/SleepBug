@@ -57,4 +57,16 @@ public class UiModalShellView : MonoBehaviour
     public RectTransform footerDropIcon;
     public DropIconAnim footerDropAnim;
     public Text footerDropText;
+
+    /// <summary>共用弹窗遮罩色：近黑深海冷调 + alpha 0.95，压住背景 3D 角色与装饰且保留一点深海氛围。</summary>
+    public static readonly Color DimTone = new Color(0.5f / 255f, 2f / 255f, 5f / 255f, 0.95f);
+
+    /// <summary>仅覆写 Dim 背景 Image 的颜色/透明度，不触碰其它弹窗外框逻辑。</summary>
+    public void ApplyDimTone()
+    {
+        if (dimButton == null) return;
+        var dimImg = dimButton.targetGraphic as Image;
+        if (dimImg == null) dimImg = dimButton.GetComponent<Image>();
+        if (dimImg != null) dimImg.color = DimTone;
+    }
 }

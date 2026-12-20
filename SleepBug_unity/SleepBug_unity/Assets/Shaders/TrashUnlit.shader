@@ -13,6 +13,10 @@ Shader "SleepBug/TrashUnlit"
         _Alpha ("Alpha", Range(0, 1)) = 1
         _Cutoff ("Alpha Cutoff", Range(0, 1)) = 0.1
         [Toggle] _AlphaClip ("Alpha Clip", Float) = 0
+        // ZWrite 可由材质覆盖；默认 0 = Off，与改动前一致。
+        // 只用 ZWrite 一个字段：材质变体（M_DriftBottle_* 继承 Environment_M）解析不到的新属性会回落到 0，
+        // 而 0 正好等于旧状态 Off，因此对既有材质零影响。
+        [HideInInspector] _StateZWrite ("ZWrite", Float) = 0
     }
     SubShader
     {
@@ -26,8 +30,9 @@ Shader "SleepBug/TrashUnlit"
         {
             Name "TrashFresnel"
             Tags { "LightMode" = "UniversalForward" }
-            // 塑料/玻璃半透明体积感；不透明物件把 _Alpha 调到 1 即可
-            ZWrite Off
+            // 塑料/玻璃半透明体积感；不透明物件把 _StateZWrite 设为 1 并在材质上覆盖渲染队列。
+            // Blend 保持 One OneMinusSrcAlpha：不透明材质的 _Alpha 恒为 1，alpha=1 时等价于 Blend One Zero。
+            ZWrite [_StateZWrite]
             Cull Back
             Blend One OneMinusSrcAlpha
 

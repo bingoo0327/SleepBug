@@ -101,6 +101,8 @@ public static class SleepBugShaders
             case "ShuiMu":      return "ShuiMu";
             case "Zhangyu":     return "Zhangyu";
             case "Pangxie":     return "Pangxie";
+            case "Turtle":      return "Turtle"; // 资源保留；MorphShop 中 Shelved 运行时不可见
+            case "Mofang":      return "Mofang";
             default:            return "Locked";
         }
     }

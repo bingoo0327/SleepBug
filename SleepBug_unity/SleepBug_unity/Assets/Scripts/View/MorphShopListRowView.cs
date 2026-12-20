@@ -19,6 +19,31 @@ public class MorphShopListRowView : MonoBehaviour
     public GameObject actionRoot;
     public GameObject statusRoot;
 
+    /// <summary>面板按视口高动态算出的单行高（设计值兜底 D(88)）；SpawnRow 出实例后写入。</summary>
+    public float dynamicRowHeight;
+
+    // 行内紧凑尺寸（设计像素），与 MorphShopPanel.BuildListRowHierarchy / ApplyRowLayout 同步
+    const float FallbackRowHeightDesign = 88f;
+    const float IconSizeDesign = 56f;
+    const float IconCenterXDesign = 36f;
+    const float TextLeftDesign = 72f;
+    const float NameHeightDesign = 22f;
+    const float NameFontDesign = 16f;
+    const float DescHeightDesign = 28f;
+    const float DescFontDesign = 12f;
+    const float StatusWidthDesign = 90f;
+    const float StatusHeightDesign = 24f;
+    const float StatusRightInsetDesign = 12f;
+    const float ActionWidthDesign = 66f;
+    const float ActionHeightDesign = 32f;
+    const float EventLeftDesign = 14f;
+    const float EventNameTopDesign = 6f;
+    const float EventDescTopDesign = 28f; // EventNameTop 6 + NameHeight 22
+    const float EventDescBottomPadDesign = 6f;
+    const float BioNameWidthDesign = 152f;
+    const float BioDescWidthDesign = 152f;
+    const float EventNameWidthDesign = 194f;
+
     [Header("Holo icon wobble")]
     public float wobbleAmp = 15f;    // 正负 15 度
     public float wobbleHz = 0.11f;   // 每秒约 0.11 个来回，慢
@@ -71,7 +96,7 @@ public class MorphShopListRowView : MonoBehaviour
         SetIconVisible(true);
         ApplyBioLayout();
         ApplyCommon(title, desc ?? "", icon, revealed);
-        SetRowHeight(UiSlices.D(124f));
+        SetRowHeight(ResolveBaseRowHeight());
 
         if (statusRoot != null) statusRoot.SetActive(false);
         if (actionRoot != null) actionRoot.SetActive(true);
@@ -195,9 +220,9 @@ public class MorphShopListRowView : MonoBehaviour
         // 左上对齐：逐字右移、不做整行补偿，行首字保持原位
         SurfaceWonderLetterSpacing.Ensure(descText, DescTrackingEm, false);
 
-        float left = UiSlices.D(14f);
-        // 右侧让出状态列 D(110) + 间隙 D(12)，描述止步于状态列左侧并自然换行
-        float rightInset = UiSlices.D(110f) + UiSlices.D(12f);
+        float left = UiSlices.D(EventLeftDesign);
+        // 右侧让出状态列 D(90) + 间隙 D(12)，描述止步于状态列左侧并自然换行
+        float rightInset = UiSlices.D(StatusWidthDesign) + UiSlices.D(StatusRightInsetDesign);
         float rowW = root != null ? root.rect.width : UiSlices.D(310f);
         float descW = Mathf.Max(UiSlices.D(140f), rowW - left - rightInset);
 
@@ -208,19 +233,19 @@ public class MorphShopListRowView : MonoBehaviour
         descRt.sizeDelta = new Vector2(descW, 8f);
 
         // preferredHeight 已按当前字号/换行给出本地位高，勿再除 scaleFactor
-        float descH = Mathf.Max(UiSlices.D(28f), descText.preferredHeight + UiSlices.D(2f));
+        float descH = Mathf.Max(UiSlices.D(DescHeightDesign), descText.preferredHeight + UiSlices.D(2f));
         descRt.sizeDelta = new Vector2(descW, descH);
 
-        // 行高沿用生物行的 D(124f)；描述较短时把名称+描述整体垂直居中，
-        // 描述较长时按内容自适应加高（顶部 38 + 描述 + 底部 6）。
-        float contentH = UiSlices.D(38f) + descH + UiSlices.D(6f);
-        float minRow = UiSlices.D(124f);
+        // 行高沿用动态行高（兜底 D(88)）；描述较短时把名称+描述整体垂直居中，
+        // 描述较长时按内容自适应加高（顶部 28 + 描述 + 底部 6）。
+        float contentH = UiSlices.D(EventDescTopDesign) + descH + UiSlices.D(EventDescBottomPadDesign);
+        float minRow = ResolveBaseRowHeight();
         float rowH = Mathf.Max(contentH, minRow);
         float topShift = (rowH - contentH) * 0.5f;
 
-        descRt.anchoredPosition = new Vector2(left, -(UiSlices.D(38f) + topShift));
+        descRt.anchoredPosition = new Vector2(left, -(UiSlices.D(EventDescTopDesign) + topShift));
         if (nameText != null)
-            nameText.rectTransform.anchoredPosition = new Vector2(left, -(UiSlices.D(8f) + topShift));
+            nameText.rectTransform.anchoredPosition = new Vector2(left, -(UiSlices.D(EventNameTopDesign) + topShift));
         SetRowHeight(rowH);
     }
 
@@ -303,9 +328,14 @@ public class MorphShopListRowView : MonoBehaviour
         _wobbleRt.localRotation = Quaternion.Euler(0f, Mathf.Sin(t) * wobbleAmp, 0f);
     }
 
+    float ResolveBaseRowHeight()
+    {
+        return dynamicRowHeight > 1f ? dynamicRowHeight : UiSlices.D(FallbackRowHeightDesign);
+    }
+
     void ApplyBioLayout()
     {
-        // 图标尺寸/位置兜底：prefab 行也要吃到 78（画布 150）的新尺寸
+        // 图标尺寸/位置兜底：prefab 行也要吃到 56 的紧凑尺寸
         if (root != null)
         {
             var iconTf = root.Find("Icon") as RectTransform;
@@ -314,10 +344,10 @@ public class MorphShopListRowView : MonoBehaviour
                 iconTf.anchorMin = new Vector2(0f, 0.5f);
                 iconTf.anchorMax = new Vector2(0f, 0.5f);
                 iconTf.pivot = new Vector2(0.5f, 0.5f);
-                iconTf.anchoredPosition = new Vector2(UiSlices.D(45f), 0f);
-                iconTf.sizeDelta = UiSlices.Ds(78f, 78f);
+                iconTf.anchoredPosition = new Vector2(UiSlices.D(IconCenterXDesign), 0f);
+                iconTf.sizeDelta = UiSlices.Ds(IconSizeDesign, IconSizeDesign);
 
-                // prefab 里 Face 固定 80，这里强制拉伸铺满 Icon，遮罩才会画在 78 的 quad 上
+                // prefab 里 Face 固定尺寸，这里强制拉伸铺满 Icon，遮罩才会画在 56 的 quad 上
                 var faceTf = iconTf.Find("Face") as RectTransform;
                 if (faceTf != null)
                 {
@@ -332,16 +362,19 @@ public class MorphShopListRowView : MonoBehaviour
             _wobblePhase = (root != null ? Mathf.Abs(root.GetSiblingIndex()) : 0) * 0.9f;
         }
 
-        float left = UiSlices.D(92f);
+        float left = UiSlices.D(TextLeftDesign);
+        float rowH = ResolveBaseRowHeight();
+        float textBlockH = UiSlices.D(NameHeightDesign) + UiSlices.D(DescHeightDesign);
+        float textTop = Mathf.Max(UiSlices.D(2f), (rowH - textBlockH) * 0.5f);
         if (nameText != null)
         {
             var rt = nameText.rectTransform;
             rt.anchorMin = new Vector2(0f, 1f);
             rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(left, -UiSlices.D(30f));
-            rt.sizeDelta = new Vector2(UiSlices.D(152f), UiSlices.D(26f));
-            nameText.fontSize = Mathf.RoundToInt(UiSlices.D(18f));
+            rt.anchoredPosition = new Vector2(left, -textTop);
+            rt.sizeDelta = new Vector2(UiSlices.D(BioNameWidthDesign), UiSlices.D(NameHeightDesign));
+            nameText.fontSize = Mathf.RoundToInt(UiSlices.D(NameFontDesign));
         }
         if (descText != null)
         {
@@ -351,9 +384,9 @@ public class MorphShopListRowView : MonoBehaviour
             rt.anchorMin = new Vector2(0f, 1f);
             rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(left, -UiSlices.D(56f));
-            rt.sizeDelta = new Vector2(UiSlices.D(152f), UiSlices.D(38f));
-            descText.fontSize = Mathf.RoundToInt(UiSlices.D(12f));
+            rt.anchoredPosition = new Vector2(left, -(textTop + UiSlices.D(NameHeightDesign)));
+            rt.sizeDelta = new Vector2(UiSlices.D(BioDescWidthDesign), UiSlices.D(DescHeightDesign));
+            descText.fontSize = Mathf.RoundToInt(UiSlices.D(DescFontDesign));
         }
         if (statusRoot != null)
         {
@@ -363,10 +396,12 @@ public class MorphShopListRowView : MonoBehaviour
                 srt.anchorMin = new Vector2(1f, 0.5f);
                 srt.anchorMax = new Vector2(1f, 0.5f);
                 srt.pivot = new Vector2(1f, 0.5f);
-                srt.anchoredPosition = new Vector2(-UiSlices.D(12f), 0f);
-                srt.sizeDelta = UiSlices.Ds(100f, 28f);
+                srt.anchoredPosition = new Vector2(-UiSlices.D(StatusRightInsetDesign), 0f);
+                srt.sizeDelta = UiSlices.Ds(StatusWidthDesign, StatusHeightDesign);
             }
         }
+        if (statusText != null)
+            statusText.rectTransform.sizeDelta = UiSlices.Ds(StatusWidthDesign, StatusHeightDesign);
 
         // Action 尺寸/字号（prefab 行也保证生效）：宽度铺满名称/描述列右缘到行右缘的 66 设计 px，
         // 13 号字下价格两行（数字 / 水滴）放得下；关闭自动换行，仅按 \n 分行，整体居中。
@@ -375,8 +410,11 @@ public class MorphShopListRowView : MonoBehaviour
             var art = actionRoot.transform as RectTransform;
             if (art != null)
             {
+                art.anchorMin = new Vector2(1f, 0.5f);
+                art.anchorMax = new Vector2(1f, 0.5f);
+                art.pivot = new Vector2(1f, 0.5f);
                 art.anchoredPosition = Vector2.zero;
-                art.sizeDelta = UiSlices.Ds(66f, 40f);
+                art.sizeDelta = UiSlices.Ds(ActionWidthDesign, ActionHeightDesign);
             }
         }
         if (actionLabel != null)
@@ -388,8 +426,9 @@ public class MorphShopListRowView : MonoBehaviour
             var lrt = actionLabel.rectTransform;
             lrt.anchorMin = new Vector2(0.5f, 0.5f);
             lrt.anchorMax = new Vector2(0.5f, 0.5f);
+            lrt.pivot = new Vector2(0.5f, 0.5f);
             lrt.anchoredPosition = Vector2.zero;
-            lrt.sizeDelta = UiSlices.Ds(66f, 38f);
+            lrt.sizeDelta = UiSlices.Ds(ActionWidthDesign, ActionHeightDesign);
         }
 
         // 分隔线居中收窄
@@ -406,20 +445,20 @@ public class MorphShopListRowView : MonoBehaviour
 
     void ApplyEventLayout()
     {
-        float left = UiSlices.D(14f);
+        float left = UiSlices.D(EventLeftDesign);
         if (nameText != null)
         {
             var rt = nameText.rectTransform;
             rt.anchorMin = new Vector2(0f, 1f);
             rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.anchoredPosition = new Vector2(left, -UiSlices.D(8f));
+            rt.anchoredPosition = new Vector2(left, -UiSlices.D(EventNameTopDesign));
             // 名称列与描述列同宽，止步于右侧状态列之前
-            rt.sizeDelta = new Vector2(UiSlices.D(174f), UiSlices.D(28f));
-            nameText.fontSize = Mathf.RoundToInt(UiSlices.D(18f));
+            rt.sizeDelta = new Vector2(UiSlices.D(EventNameWidthDesign), UiSlices.D(NameHeightDesign));
+            nameText.fontSize = Mathf.RoundToInt(UiSlices.D(NameFontDesign));
         }
         if (descText != null)
-            descText.fontSize = Mathf.RoundToInt(UiSlices.D(12f));
+            descText.fontSize = Mathf.RoundToInt(UiSlices.D(DescFontDesign));
         if (statusRoot != null)
         {
             var srt = statusRoot.transform as RectTransform;
@@ -429,14 +468,15 @@ public class MorphShopListRowView : MonoBehaviour
                 srt.anchorMin = new Vector2(1f, 0.5f);
                 srt.anchorMax = new Vector2(1f, 0.5f);
                 srt.pivot = new Vector2(1f, 0.5f);
-                srt.anchoredPosition = new Vector2(-UiSlices.D(12f), 0f);
-                srt.sizeDelta = UiSlices.Ds(110f, 28f);
+                srt.anchoredPosition = new Vector2(-UiSlices.D(StatusRightInsetDesign), 0f);
+                srt.sizeDelta = UiSlices.Ds(StatusWidthDesign, StatusHeightDesign);
             }
         }
         if (statusText != null)
         {
             statusText.alignment = TextAnchor.MiddleRight;
-            statusText.fontSize = Mathf.RoundToInt(UiSlices.D(12f));
+            statusText.fontSize = Mathf.RoundToInt(UiSlices.D(DescFontDesign));
+            statusText.rectTransform.sizeDelta = UiSlices.Ds(StatusWidthDesign, StatusHeightDesign);
         }
     }
 

@@ -1,19 +1,13 @@
 using UnityEngine;
-using UnityEngine.UI;
 
 /// <summary>
-/// 主界面世界空间「试用皮肤」漂浮气泡 —— 行为与海洋垃圾一致：
-/// 从屏幕左右边缘外漂入，缓慢下沉，飘出视野后回收；点击直连广告试用流程。
+/// 主界面世界空间「试用皮肤」漂浮物 —— 行为与海洋垃圾一致：
+/// 从屏幕左右边缘外漂入，缓慢下沉 + 正弦浮动 + 缓慢自转，飘出视野后回收；点击直连广告试用流程。
 /// 同屏最多 1 个，刷新间隔 24~36 秒；有效试用期内不刷新，且生成计时暂停。
-/// 视觉为运行时构建的 World Space Canvas：气泡底托 + 广告图标 + 「试用皮肤」文字。
+/// 视觉为 Resources/Environment/AdFloat/TV 的 3D 电视模型（Flat 低模、TrashUnlit 单材质）。
 /// </summary>
 public class TrialBubbleSpawner : MonoBehaviour
 {
-    // —— 世界空间 Canvas（像素尺寸 → 世界尺寸的换算基准）——
-    const float CanvasPxW = 100f;
-    const float CanvasPxH = 132f;
-    const float WorldWidth = 0.5f;       // 气泡整体宽约 0.5 世界单位
-
     // —— 刷新节奏（24~36 秒，出现频率为原 12~18 秒的一半）——
     const float IntervalMin = 24f;
     const float IntervalMax = 36f;
@@ -26,16 +20,19 @@ public class TrialBubbleSpawner : MonoBehaviour
     const float SinkSpeedMin = 0.05f;
     const float SinkSpeedMax = 0.10f;
     const float BobAmplitude = 0.05f;    // sin 上下浮动速度幅度（单位/秒）
-    const float SwayDegrees = 5f;        // 缓慢摆动幅度
     const float RecycleMargin = 1.2f;    // 水平超出 halfW + 1.2 回收
     const float RecycleBelow = 6f;       // 低于 camY - 6 回收
 
     // —— 点击 ——
     const float TapRadiusPx = 110f;
+    const float BouncePeak = 1.18f;
+    const float BounceUp = 0.06f;
+    const float BounceDown = 0.14f;
 
     Transform _root;
     Transform _visual;
-    Vector3 _visualScale;
+    Vector3 _visualScale = Vector3.one;
+    Material _fallbackMat;
     DriftSystem _drift;
     bool _active;
     bool _tapping;
@@ -59,65 +56,39 @@ public class TrialBubbleSpawner : MonoBehaviour
         if (scrollRoot != null)
             _root.SetParent(scrollRoot, false);
 
-        _visual = BuildVisual(_root);
+        _visual = LoadVisual(_root);
         _visual.gameObject.SetActive(false);
         _active = false;
         ResetTimer();
     }
 
-    Transform BuildVisual(Transform parent)
+    /// <summary>加载 3D 电视模型；缺失时回退到占位方块，保证点击入口仍可用。</summary>
+    Transform LoadVisual(Transform parent)
     {
-        var go = new GameObject("Bubble", typeof(RectTransform), typeof(Canvas));
+        var prefab = Resources.Load<GameObject>(SleepBugAssets.AdFloatPrefab("TV"));
+        GameObject go;
+        if (prefab != null)
+        {
+            go = Instantiate(prefab);
+            go.name = "TrialTV";
+        }
+        else
+        {
+            Debug.LogWarning("试用电视 Prefab 未找到：" + SleepBugAssets.AdFloatPrefab("TV"));
+            _fallbackMat = SleepBugShaders.Unlit();
+            if (_fallbackMat == null) _fallbackMat = SleepBugShaders.JellyGel();
+            if (_fallbackMat != null)
+            {
+                Color col = (Color)new Color32(86, 112, 140, 255);
+                if (_fallbackMat.HasProperty("_BaseColor")) _fallbackMat.SetColor("_BaseColor", col);
+                if (_fallbackMat.HasProperty("_Color")) _fallbackMat.SetColor("_Color", col);
+            }
+            go = SleepBugPrims.Cube("TrialTV", _fallbackMat);
+            go.transform.localScale = new Vector3(0.44f, 0.48f, 0.28f);
+        }
+
         go.transform.SetParent(parent, false);
-
-        var canvas = go.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.WorldSpace;
-        canvas.sortingOrder = 15;
-
-        var rt = (RectTransform)go.transform;
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(CanvasPxW, CanvasPxH);
-        _visualScale = Vector3.one * (WorldWidth / CanvasPxW);
-        rt.localScale = _visualScale;
-
-        // ① 底托：S_Bubble 圆形气泡，75% 不透明，保持纵横比。
-        var bg = UiSlices.NewImage(rt, "BubbleBg", UiSlices.Bubble, false);
-        var bgRt = bg.rectTransform;
-        bgRt.anchorMin = bgRt.anchorMax = new Vector2(0.5f, 1f);
-        bgRt.pivot = new Vector2(0.5f, 1f);
-        bgRt.anchoredPosition = Vector2.zero;
-        bgRt.sizeDelta = new Vector2(CanvasPxW, CanvasPxW);
-        bg.color = new Color(1f, 1f, 1f, 0.75f);
-        bg.preserveAspect = true;
-
-        // ② 中间：广告图标，约为气泡边长的 48%。
-        var icon = UiSlices.NewImage(rt, "AdIcon", UiSlices.IconAd, false);
-        var iconRt = icon.rectTransform;
-        iconRt.anchorMin = iconRt.anchorMax = new Vector2(0.5f, 1f);
-        iconRt.pivot = new Vector2(0.5f, 0.5f);
-        iconRt.anchoredPosition = new Vector2(0f, -CanvasPxW * 0.5f);
-        iconRt.sizeDelta = new Vector2(CanvasPxW * 0.48f, CanvasPxW * 0.48f);
-        icon.color = Color.white;
-        icon.preserveAspect = true;
-
-        // ③ 下方文字：试用皮肤（与 HUD 同一套字体）。
-        var labelGo = new GameObject("Label", typeof(RectTransform));
-        labelGo.transform.SetParent(rt, false);
-        var label = labelGo.AddComponent<Text>();
-        label.font = DepthHUD.UiFont;
-        label.text = "试用皮肤";
-        label.fontSize = 22;
-        label.fontStyle = FontStyle.Normal;
-        label.alignment = TextAnchor.MiddleCenter;
-        label.color = new Color(0.91f, 0.957f, 1f, 0.95f);
-        label.raycastTarget = false;
-        var labelRt = label.rectTransform;
-        labelRt.anchorMin = labelRt.anchorMax = new Vector2(0.5f, 1f);
-        labelRt.pivot = new Vector2(0.5f, 1f);
-        labelRt.anchoredPosition = new Vector2(0f, -CanvasPxW);
-        labelRt.sizeDelta = new Vector2(CanvasPxW, CanvasPxH - CanvasPxW);
-
+        _visualScale = go.transform.localScale;
         return go.transform;
     }
 
@@ -163,12 +134,8 @@ public class TrialBubbleSpawner : MonoBehaviour
         pos.y += (-_sinkSpeed + bob) * dt;
         _root.position = pos;
 
-        // 每帧朝向主摄像机，再叠加缓慢摆动。
-        if (cam != null)
-        {
-            _visual.rotation = cam.transform.rotation;
-            _visual.Rotate(0f, 0f, Mathf.Sin(Time.time * 0.5f + _phase) * SwayDegrees, Space.Self);
-        }
+        // 缓慢自转（与垃圾同口径），不再朝向摄像机。
+        _visual.Rotate(0.2f, 10f * dt, 0.1f, Space.Self);
 
         float camY = cam != null ? cam.transform.position.y : 0f;
         float halfW = HalfWidth(cam);
@@ -200,6 +167,7 @@ public class TrialBubbleSpawner : MonoBehaviour
         _phase = Random.value * 10f;
 
         _visual.localScale = _visualScale;
+        _visual.rotation = Random.rotation;
         _visual.gameObject.SetActive(true);
         _active = true;
     }
@@ -210,6 +178,28 @@ public class TrialBubbleSpawner : MonoBehaviour
         float dist = Mathf.Abs(SpawnZ - cam.transform.position.z);
         float halfH = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * dist;
         return halfH * cam.aspect;
+    }
+
+    /// <summary>
+    /// 调试：立刻强制刷出一只试用电视，绕过刷新间隔与同屏限制。
+    /// 试用进行中不重复刷、也不打断当前试用；场上已有活体时先回收再刷。
+    /// </summary>
+    public void DebugForceSpawn()
+    {
+        if (MorphShop.IsTrialActive)
+        {
+            Debug.Log("[调试] 试用进行中，跳过刷出试用电视（不打断当前试用）");
+            return;
+        }
+        if (_root == null || _visual == null)
+        {
+            Debug.LogWarning("[调试] TrialBubbleSpawner 尚未 Bind，无法刷出试用电视");
+            return;
+        }
+
+        if (_active) Recycle();
+        Spawn(Camera.main);
+        Debug.Log("[调试] 已强制刷出试用电视");
     }
 
     void ResetTimer()
@@ -229,7 +219,7 @@ public class TrialBubbleSpawner : MonoBehaviour
         ResetTimer();
     }
 
-    /// <summary>屏幕像素点是否命中气泡（半径 110 px）。</summary>
+    /// <summary>屏幕像素点是否命中电视模型（半径 110 px + 射线包围盒兜底）。</summary>
     public bool HitsAt(Vector3 screenPos)
     {
         if (!_active || _visual == null) return false;
@@ -237,10 +227,32 @@ public class TrialBubbleSpawner : MonoBehaviour
         if (cam == null) return false;
 
         var sp = cam.WorldToScreenPoint(_root.position);
-        if (sp.z < 0.1f) return false;
-        float dx = sp.x - screenPos.x;
-        float dy = sp.y - screenPos.y;
-        return dx * dx + dy * dy <= TapRadiusPx * TapRadiusPx;
+        if (sp.z >= 0.1f)
+        {
+            float dx = sp.x - screenPos.x;
+            float dy = sp.y - screenPos.y;
+            if (dx * dx + dy * dy <= TapRadiusPx * TapRadiusPx) return true;
+        }
+
+        if (!TryWorldBounds(_visual, out var bounds)) return false;
+        bounds.Expand(0.35f);
+        return bounds.IntersectRay(cam.ScreenPointToRay(screenPos));
+    }
+
+    static bool TryWorldBounds(Transform t, out Bounds bounds)
+    {
+        bounds = new Bounds(t.position, Vector3.zero);
+        var rends = t.GetComponentsInChildren<Renderer>();
+        bool any = false;
+        for (int i = 0; i < rends.Length; i++)
+        {
+            if (rends[i] == null) continue;
+            if (!any) { bounds = rends[i].bounds; any = true; }
+            else bounds.Encapsulate(rends[i].bounds);
+        }
+        if (!any)
+            bounds = new Bounds(t.position, t.lossyScale);
+        return true;
     }
 
     /// <summary>命中则播点击音、做一次放大回弹并进入广告试用流程；气泡立即退出活体列表。</summary>
@@ -262,22 +274,26 @@ public class TrialBubbleSpawner : MonoBehaviour
     System.Collections.IEnumerator TapBounce()
     {
         _tapping = true;
-        const float Peak = 1.18f;
-        const float Up = 0.06f;
-        const float Down = 0.14f;
 
-        for (float t = 0f; t < Up; t += Time.unscaledDeltaTime)
+        for (float t = 0f; t < BounceUp; t += Time.unscaledDeltaTime)
         {
-            _visual.localScale = _visualScale * Mathf.LerpUnclamped(1f, Peak, t / Up);
+            if (_visual != null)
+                _visual.localScale = _visualScale * Mathf.LerpUnclamped(1f, BouncePeak, t / BounceUp);
             yield return null;
         }
-        for (float t = 0f; t < Down; t += Time.unscaledDeltaTime)
+        for (float t = 0f; t < BounceDown; t += Time.unscaledDeltaTime)
         {
-            _visual.localScale = _visualScale * Mathf.LerpUnclamped(Peak, 1f, t / Down);
+            if (_visual != null)
+                _visual.localScale = _visualScale * Mathf.LerpUnclamped(BouncePeak, 1f, t / BounceDown);
             yield return null;
         }
 
         _tapping = false;
         Recycle();
+    }
+
+    void OnDestroy()
+    {
+        if (_fallbackMat != null) Destroy(_fallbackMat);
     }
 }

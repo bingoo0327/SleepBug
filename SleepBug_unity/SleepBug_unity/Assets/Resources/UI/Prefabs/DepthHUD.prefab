@@ -1162,6 +1162,9 @@ MonoBehaviour:
   dropIcon: {fileID: 1277256438443563476}
   gearButton: {fileID: 8567979670477175084}
   gearIcon: {fileID: 6542349943661246184}
+  signInButton: {fileID: 0}
+  rankButton: {fileID: 0}
+  signInDot: {fileID: 0}
   milestoneRoot: {fileID: 5634723923996579323}
   milestoneGroup: {fileID: 1349488475947233534}
   milestoneZone: {fileID: 6698591182343908304}

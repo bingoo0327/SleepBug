@@ -167,6 +167,7 @@ public static class UiModalHost
             OnBack = Back,
             OnDim = page.OnDim ?? DefaultDimClose,   // 未显式指定的页面统一走「点空白关闭」
         });
+        _shell.ApplyDimTone();
         // 点空白退出页：标题/花边/底栏不拦射线，让点击落到遮罩
         SetChromeBlocksRaycasts(_shell, page.OnDim == null);
         _runner = _shell.GetComponent<UiModalHostRunner>()
@@ -329,6 +330,7 @@ public static class UiModalHost
             OnBack = Back,
             OnDim = page.OnDim ?? DefaultDimClose,
         });
+        _shell.ApplyDimTone();
         // 点空白退出页：标题/花边/底栏不拦射线，让点击落到遮罩
         SetChromeBlocksRaycasts(_shell, page.OnDim == null);
     }

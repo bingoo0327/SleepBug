@@ -14,6 +14,7 @@ public class InputHandler : MonoBehaviour
     JellyViewController _jelly;
     TrashSpawner _trash;
     TrialBubbleSpawner _trialBubble;
+    RewardBoxSpawner _rewardBox;
     bool _pressing;
     bool _onTrash;
     bool _jellyStarted;
@@ -32,9 +33,16 @@ public class InputHandler : MonoBehaviour
     {
         if (_drift == null) return;
         if (_trialBubble == null) _trialBubble = FindObjectOfType<TrialBubbleSpawner>();
+        if (_rewardBox == null) _rewardBox = FindObjectOfType<RewardBoxSpawner>();
         if (SettingsPanel.IsOpen || MorphShopPanel.IsOpen
+            || SignInPanel.IsOpen || RankPanel.IsOpen
             || SurfaceWonder.IsBlocking || TideSession.BlocksMain
-            || BootstrapCover.IsVisible || BootstrapLoading.IsVisible) return;
+            || BootstrapCover.IsVisible || BootstrapLoading.IsVisible)
+        {
+            // 面板打开等输入屏蔽场景：丢弃挂起长按意图，不接续、不推进挂起
+            _jelly?.ClearSuspendedPress();
+            return;
+        }
 
         // 微信小游戏：触摸常映射成鼠标；同时兼容纯 touch
         bool down = Input.GetMouseButtonDown(0);
@@ -61,6 +69,8 @@ public class InputHandler : MonoBehaviour
             {
                 // 点戳本体：播 Idle2/Idle3 反应，本次手势不走 ReleaseHold、不改深度
                 bool reacted = _jelly != null && HitsJellyBody(_pressScreen) && _jelly.TryPlayReaction();
+                // Charge/Up/Reaction 期间按下：BeginHold 返回 true 并挂起长按意图，
+                // 置 _jellyStarted 保证松手/丢帧/滑收集物时能走到 Jelly 清挂起态
                 if (!reacted && _jelly != null && _jelly.BeginHold(_pressScreen))
                     _jellyStarted = true;
             }
@@ -162,6 +172,8 @@ public class InputHandler : MonoBehaviour
     {
         if (_trialBubble != null && _trialBubble.HitsAt(screenPos))
             return true;
+        if (_rewardBox != null && _rewardBox.HitsAt(screenPos))
+            return true;
         if (_trash != null && _trash.HitsAt(screenPos))
             return true;
         var xia = FindObjectOfType<XiaSwimmerField>();
@@ -171,6 +183,8 @@ public class InputHandler : MonoBehaviour
     bool TryCollect(Vector3 screenPos)
     {
         if (_trialBubble != null && _trialBubble.TryTapAt(screenPos))
+            return true;
+        if (_rewardBox != null && _rewardBox.TryTapAt(screenPos))
             return true;
         if (_trash != null && _trash.TryCollectAt(screenPos))
             return true;

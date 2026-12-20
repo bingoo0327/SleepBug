@@ -68,9 +68,33 @@ public class JellyViewController : MonoBehaviour
     const float RestartBlend = 0.2f;
     /// <summary>长按蓄力：Charge 停住后再按住这么久，松手才走 3 倍距离。</summary>
     const float HoldGrace = 0.2f;
+    /// <summary>Up 态按下重播后，超过这段仍按住则按长按转挂起（对齐 HoldGrace）。</summary>
+    const float UpReplayTapWindow = HoldGrace;
+    /// <summary>连点/挂起过程中再按下并按住满这段，判定为长按：立即打断当前动画进 Charge。</summary>
+    public const float HoldInterruptSec = 0.7f;
+    /// <summary>旧二档长按倍率（保留公开常量兼容旧引用）；三档蓄力改用下方 ChargeTier* 常量表。</summary>
     public const float LongRiseMul = 3f;
+
+    // 三档蓄力常量表（从按下起算；改这里即可调档位时长/倍率/嘟音音高，判定与播放统一读取）
+    /// <summary>升到第 1 档所需按住时长（秒）。</summary>
+    public const float ChargeTier1Sec = 1f;
+    /// <summary>升到第 2 档所需按住时长（秒）。</summary>
+    public const float ChargeTier2Sec = 2f;
+    /// <summary>升到第 3 档所需按住时长（秒）；超过后封顶第 3 档。</summary>
+    public const float ChargeTier3Sec = 3f;
+    public const float ChargeTier0Mul = 1f; // 短按 < 1s
+    public const float ChargeTier1Mul = 2f;
+    public const float ChargeTier2Mul = 3f;
+    public const float ChargeTier3Mul = 4f;
+    /// <summary>档3首次达档时弹出头顶表情的概率（0~1）。</summary>
+    public const float ChargeAlertChance = 0.5f;
+    public const float ChargeTier1Hz = 523.25f; // C5
+    public const float ChargeTier2Hz = 659.25f; // E5
+    public const float ChargeTier3Hz = 783.99f; // G5
     /// <summary>正脸朝向玩家的偏航（度）。全形态共用；上浮随机转角可偏离，Idle 一圈内收回。</summary>
     const float FaceYaw = 90f;
+    /// <summary>当前形态的正脸基准偏航：全局 FaceYaw + 形态专属 YawOffset（默认 0）。</summary>
+    float BaseYaw => FaceYaw + (_form.Id != null ? _form.YawOffset : 0f);
 
     GameObject _instance;
     /// <summary>当前实例形态（启动展示可为 ShuiMu，不必等于 MorphShop.Active）。</summary>
@@ -104,10 +128,20 @@ public class JellyViewController : MonoBehaviour
     /// <summary>Up→Charge 融合期间为 true，避免仍判在 Up 而重新起跳或瞬移到终点。</summary>
     bool _interruptBlend;
     bool _fingerDown;
-    bool _holdCharged;
+    /// <summary>当前蓄力档位 0–3（0=短按/未满 1s）。</summary>
+    int _chargeTier;
+    /// <summary>已播过嘟音的最高档位，避免同档重复响。</summary>
+    int _chargeTierBeeped;
     bool _holdEmitting;
+    /// <summary>Up 态按下已触发重播：短按窗口内松手走短按，超窗转挂起。</summary>
+    bool _upReplayPress;
+    Vector3 _upReplayScreenPos;
     float _pressAt = -1f;
-    float _chargeFreezeAt = -1f;
+    /// <summary>Charge/Up/Reaction 播放期间按下：挂起长按意图，播完回 Idle 再接续蓄力。</summary>
+    bool _holdSuspended;
+    Vector3 _suspendScreenPos;
+    /// <summary>挂起接续后待 FireGoToCharge 进入 Charge 时重置蓄力计时。</summary>
+    bool _holdResumePending;
     float _riseMul = 1f;
     bool _longRise;
     float _riseYawFrom;
@@ -121,10 +155,10 @@ public class JellyViewController : MonoBehaviour
     Vector3 _riseTo;
 
     // 反应表情飘标：世界空间单节点懒创建，挂在 _instance 下复用
-    const float AlertWorldSize = 0.4f;    // 各形态一致的世界尺寸
+    const float AlertWorldSize = 0.8f;    // 各形态一致的世界尺寸（较原 0.4f 整体翻倍）
     const float AlertHeadMargin = 0.16f;  // 图标中心距头顶包围盒上沿
     const float AlertSpriteUnits = 1.28f; // 128 px / 100 PPU
-    const float AlertLifetime = 1.0f;     // 飘标显示时长（秒），不跟随反应动画
+    const float AlertLifetime = 1.8f;     // 飘标显示时长（秒），不跟随反应动画；由 1.0f 拉长，便于看清颜文字
     GameObject _alertRoot;
     SpriteRenderer _alertSr;
     Material _alertMat;
@@ -141,6 +175,7 @@ public class JellyViewController : MonoBehaviour
     public void Spawn(string formOverride = null, bool randomIdlePhase = true)
     {
         ClearAlertMark();
+        ClearSuspendedState();
         MorphShop.EnsureLoaded();
         var form = string.IsNullOrEmpty(formOverride) ? MorphShop.Active : MorphShop.Find(formOverride);
         if (string.IsNullOrEmpty(form.Id))
@@ -170,8 +205,8 @@ public class JellyViewController : MonoBehaviour
         }
 
         _instance.name = form.Id;
-        _instance.transform.rotation = Quaternion.Euler(0f, FaceYaw, 0f);
-        yawDegrees = FaceYaw;
+        _instance.transform.rotation = Quaternion.Euler(0f, BaseYaw, 0f);
+        yawDegrees = BaseYaw;
         float scaleMul = form.ScaleMul > 0.01f ? form.ScaleMul : 1f;
         float scale = VisualScale * scaleMul;
         _instance.transform.localScale = Vector3.one * scale;
@@ -211,12 +246,14 @@ public class JellyViewController : MonoBehaviour
         _holding = false;
         _chargeSfxPlayed = false;
         _breathMix = 1f;
+        ClearSuspendedState();
     }
 
     /// <summary>商城装备后：保持当前位置，换成当前形态 Prefab。</summary>
     public void RespawnEquipped()
     {
         var keep = _basePos;
+        ClearSuspendedState();
         CleanupGels();
         SleepBugAudio.I?.SetIdleAmb(false);
         if (_instance != null)
@@ -511,6 +548,7 @@ public class JellyViewController : MonoBehaviour
         _pendingCharge = false;
         _holding = false;
         _chargeSfxPlayed = false;
+        ClearSuspendedState();
         if (_anim != null && _anim.runtimeAnimatorController != null)
         {
             _anim.ResetTrigger(GoParam);
@@ -709,12 +747,12 @@ public class JellyViewController : MonoBehaviour
         if (_instance == null) return false;
         // 反应中不响应上游点击，播完回 Idle 再恢复
         if (_phase == Phase.Reaction) return false;
-        // Up：全程可打断，停在当前高度后重开
+        // Up：全程可打断，以当前实时位置为起点重播一段 Up
         if (_phase == Phase.Up && _upStarted)
             return true;
-        // Charge / 打断融合中：开头 0.25s 忽略，之后重开
+        // Charge / 打断融合中：不再重开蓄力，本次点击忽略，等回到 Idle 再响应
         if (_phase == Phase.Charge || _interruptBlend)
-            return Time.time >= _chargeStartedAt + ChargeRestartLock;
+            return false;
         if (_pendingCharge || _holding || _phase != Phase.Idle)
             return false;
         // 无 Animator / 无 Controller 时仍允许点击（微信包曾出现 Controller 丢失导致全屏点不动）
@@ -736,14 +774,14 @@ public class JellyViewController : MonoBehaviour
         if (HasAnim) _anim.SetBool(HoldParam, v);
     }
 
-    /// <summary>单击：Idle 发 Go。Charge（0.25s 后）再点重开蓄力；Up 中再点不回蓄力，直接续接一段上浮。</summary>
+    /// <summary>单击：Idle 发 Go。Charge/融合中忽略本次点击（不再重开蓄力）；Up 中再点重播一段上浮（不叠加累计）。</summary>
     public bool TryClick(Vector3 screenPos)
     {
         if (!CanAcceptClick()) return false;
         if (_phase == Phase.Up && _upStarted)
             return ChainRise(screenPos);
         if (_phase == Phase.Charge || _interruptBlend)
-            return RestartPulse(screenPos);
+            return false;
 
         _holding = false;
         SetHold(false);
@@ -802,8 +840,10 @@ public class JellyViewController : MonoBehaviour
     }
 
     /// <summary>
-    /// Up 中再点：不回 Charge、不重新蓄力，以当前实时高度为起点再续接一段完整 Up。
-    /// 位移仍由 Update 的 Up 段余弦曲线推进，收尾仍走 FinishRise。
+    /// Up 中再点：不回 Charge、不重新蓄力，以当前实时高度为起点重播一段完整 Up。
+    /// 位移口径：起点=当前实例位置，目标=当前实例位置 + RiseMeters（短按 1 倍），
+    /// 不复用/补算上一段 _riseFrom/_riseTo 的未走完位移、不累加多段距离。
+    /// 曲线从头重播；位移仍由 Update 的 Up 段余弦曲线推进，收尾仍走 FinishRise。
     /// </summary>
     bool ChainRise(Vector3 screenPos)
     {
@@ -847,69 +887,217 @@ public class JellyViewController : MonoBehaviour
     public bool TryBeginHold(Vector3 screenPos) => TryClick(screenPos);
 
     /// <summary>
-    /// 按下：Idle 开始 Charge，按住不自动进 Up。Charge/融合中再按按短按规则重开蓄力；
-    /// Up 中再按不回蓄力，直接续接一段上浮。
+    /// 按下：Idle 开始 Charge；Up 且已起跳时先重播一段 Up（短按语义）：
+    /// 短按窗口内松手按短按 1 倍收尾，超过窗口仍按住则转挂起，回 Idle 后接续蓄力。
+    /// Charge/Reaction 等其余非 Idle 态维持挂起长按意图，不计时、不形变、不冒海雪、
+    /// 不置 Holding，等当前动画播完回 Idle 后由 TryResumeSuspendedPress 接续正常蓄力流程。
     /// </summary>
     public bool BeginHold(Vector3 screenPos)
     {
         if (_instance == null || _fingerDown) return _fingerDown;
 
-        bool rising = _phase == Phase.Up && _upStarted;
-        if (rising)
+        if (_phase == Phase.Up && _upStarted)
         {
-            if (!CanAcceptClick()) return false;
             if (!ChainRise(screenPos)) return false;
-        }
-        else
-        {
-            bool busy = _phase == Phase.Charge || _interruptBlend;
-            if (busy)
-            {
-                if (!CanAcceptClick()) return false;
-                RestartPulse(screenPos);
-            }
-            else
-            {
-                if (!CanAcceptClick()) return false;
-                _pendingCharge = true;
-                _upStarted = false;
-                _chargeSfxPlayed = false;
-                PulseAt(ScreenToWorld(screenPos));
-            }
+            _fingerDown = true;
+            _holding = false;
+            ResetChargeTier();
+            _holdEmitting = false;
+            _holdSuspended = false;
+            _holdResumePending = false;
+            _upReplayPress = true;
+            _upReplayScreenPos = screenPos;
+            _pressAt = Time.time;
+            _riseMul = 1f;
+            EndHoldParticles();
+            SetHold(false);
+            return true;
         }
 
-        _fingerDown = true;
-        _holdCharged = false;
-        _holdEmitting = false;
-        _pressAt = Time.time;
-        _chargeFreezeAt = -1f;
-        _riseMul = 1f;
-        // 续接上浮期间不按住蓄力：不进蓄力形变、不改 Holding
-        _holding = !rising;
-        SetHold(!rising);
+        if (_phase != Phase.Idle)
+        {
+            _holdSuspended = true;
+            _suspendScreenPos = screenPos;
+            _fingerDown = true;
+            _holding = false;
+            ResetChargeTier();
+            _holdEmitting = false;
+            _holdResumePending = false;
+            _pressAt = Time.time;
+            _riseMul = 1f;
+            EndHoldParticles();
+            SetHold(false);
+            return true;
+        }
+
+        if (!CanAcceptClick()) return false;
+        ArmIdlePress(screenPos);
         return true;
     }
 
+    /// <summary>Idle 正常按压开工：进入 Charge 前的挂起计时与海雪均从这一刻起算。</summary>
+    void ArmIdlePress(Vector3 screenPos)
+    {
+        _pendingCharge = true;
+        _upStarted = false;
+        _chargeSfxPlayed = false;
+        PulseAt(ScreenToWorld(screenPos));
+        _fingerDown = true;
+        _holding = true;
+        ResetChargeTier();
+        _holdEmitting = false;
+        _pressAt = Time.time;
+        _riseMul = 1f;
+        SetHold(true);
+    }
+
+    /// <summary>动画自然播完回 Idle 时，若挂起意图仍有效（手指未松），接续正常蓄力按压。</summary>
+    void TryResumeSuspendedPress()
+    {
+        if (!_holdSuspended || !_fingerDown || _phase != Phase.Idle) return;
+        Vector3 screenPos = _suspendScreenPos;
+        _holdSuspended = false;
+        _suspendScreenPos = Vector3.zero;
+        _holdResumePending = true;
+        ArmIdlePress(screenPos);
+    }
+
+    /// <summary>Up 重播按住超过短按窗口：转入挂起意图，保留 _pressAt 继续计满 0.7s 打断。</summary>
+    void SuspendUpReplayPress()
+    {
+        _upReplayPress = false;
+        _holdSuspended = true;
+        _suspendScreenPos = _upReplayScreenPos;
+        _upReplayScreenPos = Vector3.zero;
+        _holding = false;
+        ResetChargeTier();
+        _holdEmitting = false;
+        _holdResumePending = false;
+        _riseMul = 1f;
+        EndHoldParticles();
+        SetHold(false);
+    }
+
     /// <summary>
-    /// 松手：停蓄力粒子；Charge 播完由动画机自动进 Up（蓄满冻结时直接交棒）。
-    /// 返回本次深度（米）。未蓄满 = 短按；Charge 结束后再按住 HoldGrace = 3 倍。
+    /// 长按满 HoldInterruptSec：打断当前 Up/反应/挂起态动画，立即进入 Charge 蓄力。
+    /// 当前位置记为新基准（Up 中不补完/不瞬移），蓄力计时/档位/形变/海雪全部从这一刻重新起算。
+    /// 当前动画已是 Charge 时不重开蓄力，只恢复按住蓄力状态（保留 Charge 中再按不打断自己的语义）。
+    /// </summary>
+    void InterruptToCharge()
+    {
+        if (_instance == null || !_fingerDown) return;
+
+        bool rising = _phase == Phase.Up
+                      || (HasAnim && IsAnimInOrEntering("Up") && _upStarted);
+        if (rising)
+            _basePos = _instance.transform.position;
+        _longRise = false;
+        _snow?.EndRise();
+        EndHoldParticles();
+        SleepBugAudio.I?.StopAnimSfx();
+
+        bool sameCharge = HasAnim && _anim.GetCurrentAnimatorStateInfo(0).IsName("Charge")
+                          && !_anim.IsInTransition(0);
+
+        _phase = Phase.Charge;
+        _pendingCharge = false;
+        _upStarted = false;
+        _idleHandoff = false;
+        _upReplayPress = false;
+        _upReplayScreenPos = Vector3.zero;
+        _holdSuspended = false;
+        _suspendScreenPos = Vector3.zero;
+        _holdResumePending = false;
+        _holding = true;
+        _riseMul = 1f;
+        _interruptBlend = !sameCharge;
+        _chargeSfxPlayed = true;
+        _chargeStartedAt = Time.time;
+
+        // 蓄力三档从打断进 Charge 这一刻重新起算，不计入打断前时间
+        _pressAt = Time.time;
+        ResetChargeTier();
+        _holdEmitting = false;
+        _holdDeformT = 0f;
+        _holdSquash = 0f;
+        _holdSink = 0f;
+        _holdSinkT = 0f;
+
+        if (HasAnim)
+        {
+            _anim.ResetTrigger(GoParam);
+            _anim.SetBool(HoldParam, _fingerDown);
+            if (!sameCharge)
+                _anim.CrossFadeInFixedTime("Charge", RestartBlend, 0, 0f);
+        }
+        if (!sameCharge)
+            SleepBugAudio.I?.PlayCharge(ChargeDuration);
+    }
+
+    /// <summary>清掉挂起意图、Up 重播按压标记及相关临时量（重置/取消路径用）。</summary>
+    void ClearSuspendedState()
+    {
+        _holdSuspended = false;
+        _suspendScreenPos = Vector3.zero;
+        _holdResumePending = false;
+        _upReplayPress = false;
+        _upReplayScreenPos = Vector3.zero;
+        _fingerDown = false;
+        _holding = false;
+        ResetChargeTier();
+        _holdEmitting = false;
+        _pressAt = -1f;
+        _riseMul = 1f;
+    }
+
+    /// <summary>
+    /// 输入被面板等屏蔽时由 InputHandler 调用：仅丢弃挂起意图/Up 重播按压态，不打断当前动画，不接续蓄力。
+    /// 非挂起且非重播按压时调用为无操作。
+    /// </summary>
+    public void ClearSuspendedPress()
+    {
+        if (!_holdSuspended && !_upReplayPress) return;
+        ClearSuspendedState();
+        EndHoldParticles();
+        SetHold(false);
+    }
+
+    /// <summary>
+    /// 松手：停蓄力粒子；Charge 播完由动画机自动进 Up（已升档时直接交棒）。
+    /// 返回本次深度（米）。短按（不足 1s）= 1 倍；按住满 1/2/3s 分别按档位倍率 2/3/4 倍。
     /// </summary>
     public float ReleaseHold()
     {
         if (!_fingerDown && !_holding) return 0f;
+        if (_holdSuspended)
+        {
+            ClearSuspendedState();
+            _fingerDown = false;
+            _holding = false;
+            ResetChargeTier();
+            _holdEmitting = false;
+            _pressAt = -1f;
+            _riseMul = 1f;
+            EndHoldParticles();
+            SetHold(false);
+            return 0f;
+        }
         _fingerDown = false;
+        _holdResumePending = false;
+        _upReplayPress = false;
+        _upReplayScreenPos = Vector3.zero;
+        _pressAt = -1f;
         _holding = false;
         SetHold(false);
         EndHoldParticles();
 
-        bool charged = _holdCharged;
-        _holdCharged = false;
-        _chargeFreezeAt = -1f;
-        _riseMul = charged ? LongRiseMul : 1f;
+        int tier = _chargeTier;
+        ResetChargeTier();
+        _riseMul = ChargeTierMul(tier);
 
         // 蓄力还没播完就松手不抢跑：等 clip 播完，由动画机 Charge→Up 自动进 Up。
-        // 只有蓄满冻结（长按满）时才立即交棒，避免 Holding=false 后多等一帧。
-        bool chargeDone = charged || (_phase == Phase.Charge && ChargeFrozen());
+        // 只有已升档（按住已满 1s）时才立即交棒，避免 Holding=false 后多等一帧。
+        bool chargeDone = tier > 0 || (_phase == Phase.Charge && ChargeFrozen());
         if (chargeDone)
             CrossFadeUp();
 
@@ -936,11 +1124,11 @@ public class JellyViewController : MonoBehaviour
         _chargeSfxPlayed = false;
         _interruptBlend = false;
         _fingerDown = false;
-        _holdCharged = false;
+        ResetChargeTier();
         _holdEmitting = false;
         _pressAt = -1f;
-        _chargeFreezeAt = -1f;
         _riseMul = 1f;
+        ClearSuspendedState();
         EndHoldParticles();
         SetHold(false);
         if (!wasBusy)
@@ -991,9 +1179,46 @@ public class JellyViewController : MonoBehaviour
         return st.IsName("Charge") && st.normalizedTime >= 0.98f;
     }
 
+    static float ChargeTierMul(int tier)
+    {
+        switch (tier)
+        {
+            case 3: return ChargeTier3Mul;
+            case 2: return ChargeTier2Mul;
+            case 1: return ChargeTier1Mul;
+            default: return ChargeTier0Mul;
+        }
+    }
+
+    /// <summary>清当前档位与已响档记录（重置/取消/松手路径统一调用）。</summary>
+    void ResetChargeTier()
+    {
+        _chargeTier = 0;
+        _chargeTierBeeped = 0;
+    }
+
     void TickHold()
     {
         if (!_fingerDown) return;
+        // 挂起态：按住满 0.7s 直接打断当前动画进 Charge，不等自然播完
+        if (_holdSuspended)
+        {
+            if (_pressAt > 0f && Time.time >= _pressAt + HoldInterruptSec)
+                InterruptToCharge();
+            return;
+        }
+        // Up 重播按压：短按窗口内不蓄力/不形变/不冒海雪；超窗仍未松则转挂起等 0.7s 打断
+        if (_upReplayPress)
+        {
+            if (_pressAt > 0f && Time.time >= _pressAt + HoldInterruptSec)
+            {
+                InterruptToCharge();
+                return;
+            }
+            if (Time.time >= _pressAt + UpReplayTapWindow)
+                SuspendUpReplayPress();
+            return;
+        }
         // 长按海雪只服务蓄力；续接上浮的那次按下只用于计深度，不冒海雪
         if (_phase != Phase.Charge) return;
         // 按住超过短按窗口就持续冒海雪；松手在 ReleaseHold 里停
@@ -1009,17 +1234,28 @@ public class JellyViewController : MonoBehaviour
             _snow?.BeginHoldEmit();
         }
 
-        if (_phase != Phase.Charge || !ChargeFrozen()) return;
-        if (_chargeFreezeAt < 0f)
-            _chargeFreezeAt = Time.time;
-        if (!_holdCharged && Time.time >= _chargeFreezeAt + HoldGrace)
-            _holdCharged = true;
+        // 三档进阶：从按下起算，满 1/2/3s 各升一档；达档即播该档嘟音（每档只响一次）
+        if (_pressAt <= 0f) return;
+        float held = Time.time - _pressAt;
+        int tier = 0;
+        if (held >= ChargeTier3Sec) tier = 3;
+        else if (held >= ChargeTier2Sec) tier = 2;
+        else if (held >= ChargeTier1Sec) tier = 1;
+        if (tier <= _chargeTier) return;
+        _chargeTier = tier;
+        while (_chargeTierBeeped < _chargeTier)
+        {
+            _chargeTierBeeped++;
+            SleepBugAudio.I?.PlayChargeTierBeep(_chargeTierBeeped);
+        }
+        if (_chargeTier == 3 && Random.value < ChargeAlertChance)
+            ShowAlertMark();
     }
 
     void TickHoldDeform()
     {
         float dt = Time.deltaTime;
-        bool charging = _phase == Phase.Charge && _fingerDown;
+        bool charging = _phase == Phase.Charge && _fingerDown && !_holdSuspended;
         if (charging)
         {
             _holdDeformT += dt;
@@ -1118,6 +1354,7 @@ public class JellyViewController : MonoBehaviour
         }
         SleepBugAudio.I?.StopAnimSfx();
         _snow?.EndRise();
+        TryResumeSuspendedPress();
     }
 
     void TickLongRiseBubbles()
@@ -1296,10 +1533,10 @@ public class JellyViewController : MonoBehaviour
         if (_phase != Phase.Idle || _instance == null) return;
         if (_fingerDown || _pendingCharge || _holding) return;
 
-        float need = Mathf.DeltaAngle(yawDegrees, FaceYaw);
+        float need = Mathf.DeltaAngle(yawDegrees, BaseYaw);
         if (Mathf.Abs(need) < 0.05f)
         {
-            yawDegrees = FaceYaw;
+            yawDegrees = BaseYaw;
             return;
         }
 
@@ -1317,7 +1554,7 @@ public class JellyViewController : MonoBehaviour
         }
 
         float degPerSec = Mathf.Abs(need) / remSec;
-        yawDegrees = Mathf.MoveTowardsAngle(yawDegrees, FaceYaw, degPerSec * Time.deltaTime);
+        yawDegrees = Mathf.MoveTowardsAngle(yawDegrees, BaseYaw, degPerSec * Time.deltaTime);
     }
 
     /// <summary>点击后只发 Go，由动画机切 Charge；代码不再 CrossFade。</summary>
@@ -1329,6 +1566,7 @@ public class JellyViewController : MonoBehaviour
             _phase = Phase.Charge;
             _chargeSfxPlayed = true;
             _chargeStartedAt = Time.time;
+            ResetHoldTimingOnChargeEntry();
             SleepBugAudio.I?.PlayCharge(ChargeDuration);
             // 无动画机：短蓄力后直接起跳
             BeginRise();
@@ -1342,6 +1580,7 @@ public class JellyViewController : MonoBehaviour
         _phase = Phase.Charge;
         _upStarted = false;
         _chargeStartedAt = Time.time;
+        ResetHoldTimingOnChargeEntry();
         _anim.SetBool(HoldParam, _fingerDown);
         _anim.ResetTrigger(GoParam);
         _anim.SetTrigger(GoParam);
@@ -1350,6 +1589,20 @@ public class JellyViewController : MonoBehaviour
             _chargeSfxPlayed = true;
             SleepBugAudio.I?.PlayCharge(ChargeDuration);
         }
+    }
+
+    /// <summary>挂起接续真正进入 Charge 时才重置蓄力计时/形变/海雪/蓄满判定。</summary>
+    void ResetHoldTimingOnChargeEntry()
+    {
+        if (!_holdResumePending) return;
+        _holdResumePending = false;
+        _pressAt = Time.time;
+        ResetChargeTier();
+        _holdEmitting = false;
+        _holdDeformT = 0f;
+        _holdSquash = 0f;
+        _holdSink = 0f;
+        _holdSinkT = 0f;
     }
 
     /// <summary>跟动画机状态同步 Phase；位移/音效在进出 Up 时触发。</summary>
@@ -1418,6 +1671,8 @@ public class JellyViewController : MonoBehaviour
             // Charge 刚 SetTrigger(Go) 时可能仍停在 Idle 一帧，不要打回 Idle
             _phase = Phase.Idle;
         }
+        if (_phase == Phase.Idle && _holdSuspended)
+            TryResumeSuspendedPress();
     }
 
     bool IsAnimIdleSettled()
@@ -1447,5 +1702,6 @@ public class JellyViewController : MonoBehaviour
         SleepBugAudio.I?.SetIdleAmb(false);
         CleanupGels();
         ClearAlertMark();
+        ClearSuspendedState();
     }
 }

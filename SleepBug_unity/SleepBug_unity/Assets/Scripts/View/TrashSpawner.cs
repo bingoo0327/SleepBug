@@ -453,7 +453,8 @@ public class TrashSpawner : MonoBehaviour
         }
 
         bool fromLeft = Random.value < 0.5f;
-        float margin = 0.35f;
+        // margin：垃圾出生点相对视野左右边缘的外移量（世界单位）
+        float margin = 0.8f;
         float x = fromLeft ? -(halfW + margin) : (halfW + margin);
         // 从视野顶部（及略上方）出生，再缓慢下沉
         float y = camY + halfH * Random.Range(0.85f, 1.05f);

@@ -1,0 +1,14 @@
+{
+  "ws": "ws://127.0.0.1:9420",
+  "waitMs": 15000,
+  "startedAt": "2026-12-19T10:56:45.033Z",
+  "console": [],
+  "exceptions": [],
+  "systemInfo": null,
+  "currentPage": null,
+  "rankStorage": null,
+  "screenshots": [],
+  "errors": [
+    "connect: Failed to launch wechat web devTools, please make sure cliPath is correctly specified"
+  ]
+}

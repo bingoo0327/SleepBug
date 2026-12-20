@@ -90,6 +90,9 @@ public class DepthHUD : MonoBehaviour
     RectTransform _tideIcon, _gearIcon, _dropIconIcon;
     Text _wellStamina;
     Button _tideBtn, _dropBtn, _gearBtn;
+    Button _signInBtn, _rankBtn, _musicBtn;
+    Image _signInDot;
+    float _signInDotTimer;
 
     DriftSystem _drift;
     DepthZoneSystem _zones;
@@ -97,6 +100,23 @@ public class DepthHUD : MonoBehaviour
 
     int _pop;
     float _popT;
+
+    // —— 宝箱水滴入账收获动画（仅显示层，不碰真实水滴数值）——
+    // 滴答音 sfx_wheel_tick 实测 2.064s、20 次等距滴答（约 0.10s 一次）；
+    // 数字跳加与音效共用同一时间轴，总时长取 AudioClip.length，按 20 拍均分。
+    // 图标脉冲次数已与数字档位解耦：数字仍 20 档，图标只做 10 次来回（观感减半）。
+    const int GainPulseCount = 20;            // 音效滴答次数 = 数字跳加档位（数字侧不动）
+    const int GainPulseRounds = 10;           // 图标脉冲来回次数（= GainPulseCount × 0.5）
+    const float GainPulsePeak = 1.2f;         // 图标脉冲峰值（1.0 ↔ 1.2）
+    const float GainFallbackDuration = 1f;    // 音效缺失时的兜底总时长
+    const int GainNumberStepMin = 5;          // 数字每档最小步长：100 → +5，200 → +10
+    bool _gainActive;
+    float _gainStart;
+    float _gainDuration;
+    int _gainFrom;
+    int _gainTo;
+    int _gainStep;
+    bool _gainIconDirty;                      // 动画开始/中断后需要把图标缩放归 1
 
     /// <summary>
     /// 优先加载 Prefab（可在编辑器里调元素大小/位置）；没有则代码构建。
@@ -127,6 +147,7 @@ public class DepthHUD : MonoBehaviour
         if (_dropIcon != null)
             _dropIcon.Init();
         WireInteractions();
+        EnsureTopEntries(view);
 
         // 门控默认关：未达水滴门槛前不显示潮涌井
         SetTideWellVisible(false);
@@ -255,6 +276,9 @@ public class DepthHUD : MonoBehaviour
         if (_dropIconIcon == null && _dropBtn != null)
             _dropIconIcon = _dropBtn.transform.Find("Icon") as RectTransform;
         _gearBtn = view.gearButton;
+        _signInBtn = view.signInButton;
+        _rankBtn = view.rankButton;
+        _signInDot = view.signInDot;
         _msRoot = view.milestoneRoot;
         _msGroup = view.milestoneGroup;
         _msZone = view.milestoneZone;
@@ -292,6 +316,100 @@ public class DepthHUD : MonoBehaviour
         BindClick(_tideBtn, () => OnHudTap(_tideIcon, () => TideCurtainPanel.Open()));
         BindClick(_dropBtn, () => OnHudTap(_dropIconIcon, OnDropChipClicked));
         BindClick(_gearBtn, () => OnHudTap(_gearIcon, () => SettingsPanel.Open()));
+    }
+
+    /// <summary>
+    /// 顶部入口：左上竖排，「签到」在上、「海榜」在下。
+    /// Prefab 未烘焙字段时在运行时补建；旧 RankBtn 节点保持停用。
+    /// </summary>
+    void EnsureTopEntries(DepthHudView view)
+    {
+        if (view != null && _signInBtn == null) _signInBtn = view.signInButton;
+        if (view != null && _rankBtn == null) _rankBtn = view.rankButton;
+        if (_signInBtn == null)
+            _signInBtn = MakeTopEntry("SignInEntry", "签到", 0, false, out _signInDot);
+        // 签到待领提示点已下线：不再生成 Dot；若 Prefab 仍引用残留 Dot 节点则停用隐藏，并停止刷新驱动
+        if (_signInDot != null) _signInDot.gameObject.SetActive(false);
+        if (view != null && view.signInDot != null) view.signInDot.gameObject.SetActive(false);
+        _signInDot = null;
+        if (_rankBtn == null)
+            _rankBtn = MakeTopEntry("RankEntry", "海榜", 1, false, out _);
+        if (_musicBtn == null)
+            _musicBtn = MakeTopEntry("MusicEntry", "音乐", 2, false, out _);
+        if (view != null)
+        {
+            view.signInButton = _signInBtn;
+            view.rankButton = _rankBtn;
+            view.signInDot = null;
+        }
+        BindClick(_signInBtn, () => OnHudTap(null, () => SignInPanel.Open()));
+        BindClick(_rankBtn, () => OnHudTap(null, () => RankPanel.Open()));
+        BindClick(_musicBtn, () => OnHudTap(null, () => MusicPanel.Open()));
+        HideNamedChild(_canvas != null ? _canvas.transform : null, "RankBtn");
+    }
+
+    Button MakeTopEntry(string goName, string label, int slot, bool withDot, out Image dot)
+    {
+        dot = null;
+        // 左上竖排：同一左边距、同一顶部安全偏移，按槽位向下排（设计 px，经 UiSlices.D 换算）。
+        const float topInset = 44f;
+        const float leftInset = 18f;
+        const float entryW = 64f;
+        const float entryH = 44f;
+        const float entryGap = 10f;
+        var go = new GameObject(goName);
+        go.transform.SetParent(_canvas.transform, false);
+        var rt = go.AddComponent<RectTransform>();
+        UiSlices.Anchor(rt, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(UiSlices.D(leftInset), -UiSlices.D(topInset + slot * (entryH + entryGap))),
+            UiSlices.Ds(entryW, entryH));
+        var hit = go.AddComponent<Image>();
+        hit.sprite = UiSlices.White();
+        hit.color = new Color(1f, 1f, 1f, 0f);
+        hit.raycastTarget = true;
+        var btn = go.AddComponent<Button>();
+        btn.transition = Selectable.Transition.None;
+        btn.targetGraphic = hit;
+
+        var t = NewText(rt, "Label", Mathf.RoundToInt(UiSlices.D(15f)), FontStyle.Bold,
+            TextAnchor.MiddleCenter);
+        UiSlices.Anchor(t.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0f, UiSlices.D(3f)), UiSlices.Ds(64f, 28f));
+        t.color = new Color(0.91f, 0.957f, 1f, 0.92f);
+        t.text = label;
+
+        if (withDot)
+        {
+            if (UiSlices.Has(UiSlices.DropDot))
+            {
+                dot = UiSlices.NewImage(rt, "Dot", UiSlices.DropDot, false);
+                dot.color = new Color(1f, 0.78f, 0.42f, 1f);
+            }
+            else
+            {
+                dot = UiOpenStyle.AddFlatPlate(rt, "Dot", new Color(1f, 0.78f, 0.42f, 1f));
+                dot.sprite = UiSlices.White();
+            }
+            dot.preserveAspect = true;
+            dot.raycastTarget = false;
+            UiSlices.Anchor(dot.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(0.5f, 0.5f), new Vector2(-UiSlices.D(8f), -UiSlices.D(8f)),
+                UiSlices.Ds(11f, 11f));
+            dot.gameObject.SetActive(false);
+        }
+        return btn;
+    }
+
+    void RefreshSignInDot()
+    {
+        if (_signInDot == null) return;
+        if (Time.unscaledTime < _signInDotTimer) return;
+        _signInDotTimer = Time.unscaledTime + 2f;
+        bool pending = false;
+        try { pending = SignInService.HasPendingReward(); }
+        catch { pending = false; }
+        if (_signInDot.gameObject.activeSelf != pending)
+            _signInDot.gameObject.SetActive(pending);
     }
 
     /// <summary>底栏按钮统一反馈：图标放大回弹 + 原打开逻辑；点击音由 UiButtonPressSound 在 PointerDown 播。</summary>
@@ -346,6 +464,7 @@ public class DepthHUD : MonoBehaviour
         if (_trash == null) _trash = FindObjectOfType<TrashSpawner>();
         if (_drift != null)
             Refresh(_drift, _zones, _trash);
+        RefreshSignInDot();
     }
 
     /// <summary>启动首屏显隐：false 时整层 HUD 不挡场景。
@@ -750,12 +869,48 @@ public class DepthHUD : MonoBehaviour
 
         if (_drops != null)
         {
-            string drop = FormatDropCount(trash != null ? trash.WaterDrops : 0);
+            // 宝箱入账动画：与滴答音同一时间轴推进。
+            bool gainAnimating = _gainActive;
+            float gainK = 1f;
+            if (gainAnimating)
+            {
+                gainK = (Time.unscaledTime - _gainStart) / Mathf.Max(0.01f, _gainDuration);
+                if (gainK >= 1f)
+                {
+                    // 动画结束：本帧起回到真实值（真实值即 _gainTo），图标缩放归 1。
+                    gainK = 1f;
+                    gainAnimating = false;
+                    _gainActive = false;
+                }
+            }
+
+            // 数字：入账动画期间显示逐档跳加值，结束后直接显示真实值。
+            int shown = gainAnimating ? GainDisplayValue(gainK) : (trash != null ? trash.WaterDrops : 0);
+            string drop = FormatDropCount(shown);
             if (_pop > 0 && Time.time < _popT) drop += "  +" + _pop;
             _drops.text = drop;
+
+            // 数字只保留垃圾/小虾收集的原有脉冲；宝箱入账不再放大数字文本。
             _drops.transform.localScale = Time.time < _popT
                 ? Vector3.one * (1f + 0.12f * Mathf.Sin((_popT - Time.time) * 12f))
                 : Vector3.one;
+
+            // 水滴图标：跟随滴答节拍 1.0↔1.8 激烈脉冲；结束或中断时归 1。
+            // 非宝箱动画期间不写 localScale，避免盖掉 DropIconAnim 的收集脉冲。
+            var icon = ResolveGainIcon();
+            if (icon != null)
+            {
+                if (gainAnimating)
+                {
+                    icon.localScale = Vector3.one * GainPulseScale(gainK);
+                    _gainIconDirty = true;
+                }
+                else if (_gainIconDirty)
+                {
+                    _gainIconDirty = false;
+                    icon.localScale = Vector3.one;
+                }
+            }
         }
 
         if (_wellStamina != null)
@@ -770,6 +925,87 @@ public class DepthHUD : MonoBehaviour
         _pop = n;
         _popT = Time.time + 0.6f;
         // 水滴闪白由飞行进度提前触发（TrashSpawner / Xia），此处只刷新数字跳动
+    }
+
+    /// <summary>
+    /// 宝箱水滴入账表现（仅显示层）：箱子飞抵水滴图标、滴答音响起时调用。
+    /// 数字从 <paramref name="from"/> 逐档跳加到 <paramref name="to"/>（100 → +5、200 → +10，
+    /// 一拍一档），图标同步 1.0↔1.8 脉冲；两者总时长都取滴答音 clip.length。
+    /// 真实水滴已由 <see cref="TrashSpawner.AddDrops"/> 一次性入账，这里不改任何真实数值/存档。
+    /// 服务端口径：奇观分支（GrantWonder / GrantWonderEntry）不要调用本方法。
+    /// </summary>
+    public void OnDropsGranted(int from, int to)
+    {
+        if (to < from) to = from;
+
+        _gainFrom = from;
+        _gainTo = to;
+        _gainStep = ResolveGainStep(to - from);
+        _gainDuration = ResolveDropTickLength();
+        _gainStart = Time.unscaledTime;
+        _gainActive = true;
+        _gainIconDirty = true;
+    }
+
+    /// <summary>
+    /// 数字步长：以音效滴答次数为档位基准，取 5 的整数倍。
+    /// 实测 20 拍时 100 → +5（20 档）、200 → +10（20 档）；其他增量取最接近的 5 的倍数，最低 +5。
+    /// </summary>
+    static int ResolveGainStep(int delta)
+    {
+        if (delta <= 0) return GainNumberStepMin;
+        int preferred = Mathf.RoundToInt(delta / (float)GainPulseCount);
+        int step = Mathf.RoundToInt(preferred / (float)GainNumberStepMin) * GainNumberStepMin;
+        return Mathf.Max(GainNumberStepMin, step);
+    }
+
+    /// <summary>当前显示值：按时间轴逐拍跳加；最后一拍直接落到真实新值，避免停在中间档。</summary>
+    int GainDisplayValue(float k)
+    {
+        int steps = Mathf.Clamp(Mathf.FloorToInt(Mathf.Clamp01(k) * GainPulseCount + 0.5f),
+            0, GainPulseCount);
+        if (steps >= GainPulseCount) return _gainTo;
+        return Mathf.Min(_gainTo, _gainFrom + steps * _gainStep);
+    }
+
+    /// <summary>滴答音时长（动画总时长对齐 AudioClip.length）；素材缺失回退常量。</summary>
+    static float ResolveDropTickLength()
+    {
+        var clip = Resources.Load<AudioClip>(SleepBugAssets.SfxDropTick);
+        return clip != null && clip.length > 0.01f ? clip.length : GainFallbackDuration;
+    }
+
+    /// <summary>收获动画作用的水滴图标（优先 HUD 记录的图标矩形，回退 DropIconAnim 节点）。</summary>
+    RectTransform ResolveGainIcon()
+    {
+        return _dropIconIcon != null
+            ? _dropIconIcon
+            : (_dropIcon != null ? _dropIcon.transform as RectTransform : null);
+    }
+
+    /// <summary>图标缩放归 1（HUD 隐藏中断动画时兜底）。</summary>
+    void ResetGainIconScale()
+    {
+        var icon = ResolveGainIcon();
+        if (icon != null) icon.localScale = Vector3.one;
+        _gainIconDirty = false;
+    }
+
+    /// <summary>
+    /// 图标脉冲曲线：按图标轮次 GainPulseRounds 均分，1.0↔1.2 来回；每轮一个完整脉冲，
+    /// k=0 / k=1 均为 1.0，确保结束归位。与数字共用同一 k 时间轴（总时长不变）。
+    /// </summary>
+    static float GainPulseScale(float k)
+    {
+        k = Mathf.Clamp01(k);
+        return 1f + (GainPulsePeak - 1f) * Mathf.Abs(Mathf.Sin(k * Mathf.PI * GainPulseRounds));
+    }
+
+    void OnDisable()
+    {
+        // HUD 被整体隐藏时动画随之中断；真实水滴已入账，重新显示时直接落到真实值。
+        _gainActive = false;
+        ResetGainIconScale();
     }
 
     /// <summary>水滴图标屏幕坐标（供垃圾飞向芯片）。</summary>
