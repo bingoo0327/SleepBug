@@ -28,6 +28,7 @@ public class MusicPanel : MonoBehaviour
 
     RectTransform _contentRoot;
     RectTransform _listRoot;
+    bool _openTracked;
 
     public static bool IsOpen => UiModalHost.CurrentId == "music" || UiModalHost.IsPageActive("music");
 
@@ -71,9 +72,15 @@ public class MusicPanel : MonoBehaviour
             OnShown = () =>
             {
                 RefreshRows();
+                if (!_openTracked)
+                {
+                    _openTracked = true;
+                    SleepBugTrack.TrackEvent("music_panel_open", "open", 0, "none", 0);
+                }
             },
             OnHidden = () =>
             {
+                _openTracked = false;
                 _contentRoot = null;
                 _listRoot = null;
             },

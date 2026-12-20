@@ -114,9 +114,9 @@ public class SettingsPanel : MonoBehaviour
 
         y -= UiSlices.D(20f);
         var about = MakeLabel(rt, "About",
-            "深海助眠 · 版本 1.0\n深海上浮 · 本地存档",
+            AboutText(),
             13, FontStyle.Normal, TextAnchor.UpperCenter,
-            new Vector2(0.5f, 1f), new Vector2(0f, y), UiSlices.Ds(300f, 56f));
+            new Vector2(0.5f, 1f), new Vector2(0f, y), UiSlices.Ds(300f, AboutSingleLineHeightDesign));
         about.color = new Color(0.54f, 0.66f, 0.72f, 0.9f);
 
         var view = root.AddComponent<SettingsContentView>();
@@ -134,10 +134,30 @@ public class SettingsPanel : MonoBehaviour
         return view;
     }
 
+    /// <summary>About 单行高度（设计稿 px）：Prefab 旧烘焙高度 D(56) 是两行用的。</summary>
+    const float AboutSingleLineHeightDesign = 28f;
+
+    static string AboutText()
+    {
+        return "深海助眠 · 版本 " + Application.version;
+    }
+
+    /// <summary>无论 Prefab 还是代码构建，About 都只显示包版本一行并收窄为单行高度。</summary>
+    static void ApplyAboutText(SettingsContentView c)
+    {
+        if (c == null || c.aboutText == null) return;
+        c.aboutText.text = AboutText();
+        var rt = c.aboutText.rectTransform;
+        if (rt == null) return;
+        var size = rt.sizeDelta;
+        rt.sizeDelta = new Vector2(size.x, UiSlices.D(AboutSingleLineHeightDesign));
+    }
+
     void WireContent(SettingsContentView c)
     {
         if (c == null) return;
 
+        ApplyAboutText(c);
         HideLegacySwitchRows(c);
         HideLegacyResetButton(c);
         HideLegacyGuideButton(c);

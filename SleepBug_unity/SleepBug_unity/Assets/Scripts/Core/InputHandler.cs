@@ -67,8 +67,8 @@ public class InputHandler : MonoBehaviour
             _onTrash = HitsCollectable(_pressScreen);
             if (!_onTrash)
             {
-                // 点戳本体：播 Idle2/Idle3 反应，本次手势不走 ReleaseHold、不改深度
-                bool reacted = _jelly != null && HitsJellyBody(_pressScreen) && _jelly.TryPlayReaction();
+                // 点戳本体：Idle 播反应待机，Up 上浮中打断并播反应待机；本次手势不走 ReleaseHold、不改深度
+                bool reacted = _jelly != null && HitsJellyBody(_pressScreen) && _jelly.TryPlayReactionInterrupt();
                 // Charge/Up/Reaction 期间按下：BeginHold 返回 true 并挂起长按意图，
                 // 置 _jellyStarted 保证松手/丢帧/滑收集物时能走到 Jelly 清挂起态
                 if (!reacted && _jelly != null && _jelly.BeginHold(_pressScreen))

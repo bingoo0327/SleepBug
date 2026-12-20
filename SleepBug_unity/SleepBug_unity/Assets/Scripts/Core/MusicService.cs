@@ -150,6 +150,7 @@ public static class MusicService
         _owned.Add(id);
         SaveOwned();
         Debug.Log("[MusicService] 获得曲目：" + id + " (" + NameOf(id) + ")");
+        SleepBugTrack.TrackEvent("music_unlock", "signin", 0, "music", 1, 0, 0, id);
         return true;
     }
 
@@ -172,11 +173,44 @@ public static class MusicService
         var track = Find(id);
         if (!_owned.Contains(track.Id)) return false;
         if (_current == track.Id) return true;
-        _current = track.Id;
+        SwitchCurrent(track.Id);
+        SleepBugTrack.TrackEvent("music_select", "select", 0, "music", 0, 0, 0, track.Id);
+        return true;
+    }
+
+    /// <summary>内部切歌：写入当前 Id、落盘并即时切 BGM；不触发埋点。</summary>
+    static void SwitchCurrent(string id)
+    {
+        _current = id;
         SaveCurrent();
         if (SleepBugAudio.I != null)
             SleepBugAudio.I.ApplyBgmTrack(_current);
+    }
+
+    /// <summary>调试专用：解锁登记表内全部曲目并落盘；不触发 music_unlock 埋点。</summary>
+    public static void DebugUnlockAll()
+    {
+        EnsureLoaded();
+        for (int i = 0; i < Tracks.Length; i++)
+            _owned.Add(Tracks[i].Id);
+        SaveOwned();
+    }
+
+    /// <summary>调试专用：校验已拥有后切歌并即时生效；不触发 music_select 埋点。未知/未拥有返回 false。</summary>
+    public static bool DebugSetCurrent(string id)
+    {
+        EnsureLoaded();
+        if (string.IsNullOrEmpty(id) || FindIndex(id) < 0) return false;
+        if (!_owned.Contains(id)) return false;
+        if (_current == id) return true;
+        SwitchCurrent(id);
         return true;
+    }
+
+    /// <summary>调试专用：重置音乐拥有/选用态（复用 ResetProgress，不上报埋点）。</summary>
+    public static void DebugResetMusic()
+    {
+        ResetProgress();
     }
 
     /// <summary>重置音乐拥有/选用态：仅保留默认曲目。</summary>

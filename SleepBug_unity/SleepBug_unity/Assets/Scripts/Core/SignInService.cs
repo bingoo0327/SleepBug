@@ -760,7 +760,7 @@ public static class SignInService
     }
 
     static SignInClaimResult GrantTier(SleepBugSave save, SignInState st, SignInRewardTier tier,
-        int dayIndex, bool makeup, int today, string requestId)
+        int dayIndex, bool makeup, int today, string requestId, bool emitEvents = true)
     {
         var res = new SignInClaimResult
         {
@@ -819,16 +819,19 @@ public static class SignInService
 
         res.CycleComplete = st.claimedMask == FullMask;
 
-        int amountForEvent = tier.Amount > 0 ? tier.Amount : 0;
-        int streak = st.consecutiveDays;
-        SleepBugTrack.TrackEvent("signin_tier_claim", makeup ? "makeup" : "daily",
-            dayIndex, res.RewardTypeKey, amountForEvent, res.CycleIndex, streak);
-        if (makeup)
-            SleepBugTrack.TrackEvent("signin_makeup", "video", dayIndex, res.RewardTypeKey, amountForEvent, res.CycleIndex, streak);
-        else
-            SleepBugTrack.TrackEvent("signin_success", "daily", dayIndex, res.RewardTypeKey, amountForEvent, res.CycleIndex, streak);
-        if (res.CycleComplete)
-            SleepBugTrack.TrackEvent("signin_cycle_complete", "cycle", 7, res.RewardTypeKey, amountForEvent, res.CycleIndex, streak);
+        if (emitEvents)
+        {
+            int amountForEvent = tier.Amount > 0 ? tier.Amount : 0;
+            int streak = st.consecutiveDays;
+            SleepBugTrack.TrackEvent("signin_tier_claim", makeup ? "makeup" : "daily",
+                dayIndex, res.RewardTypeKey, amountForEvent, res.CycleIndex, streak);
+            if (makeup)
+                SleepBugTrack.TrackEvent("signin_makeup", "video", dayIndex, res.RewardTypeKey, amountForEvent, res.CycleIndex, streak);
+            else
+                SleepBugTrack.TrackEvent("signin_success", "daily", dayIndex, res.RewardTypeKey, amountForEvent, res.CycleIndex, streak);
+            if (res.CycleComplete)
+                SleepBugTrack.TrackEvent("signin_cycle_complete", "cycle", 7, res.RewardTypeKey, amountForEvent, res.CycleIndex, streak);
+        }
 
         Debug.Log("[SignIn] 发奖成功 makeup=" + makeup + " day=" + dayIndex +
                   " type=" + res.RewardTypeKey + " name=" + res.RewardName +
@@ -865,6 +868,202 @@ public static class SignInService
         Refresh(save, null, true);
         save.MarkSignInDirty();
         save.Flush("debug-signin-reset");
+    }
+
+    /// <summary>
+    /// 调试专用：把签到状态切到指定周期并从今日重新开始本轮，用于预览该周期的 7 天档位与奖励文案。
+    /// 保留永久账本（魔方领取/发放）、领取历史、时钟样本与完整性标记、时间异常标记；
+    /// 不触发任何 signin_* / music_* 埋点，不发奖、不调 MorphShop/MusicService 解锁。
+    /// </summary>
+    public static void DebugSetCycle(int cycleIndex)
+    {
+        var save = ResolveSave(null);
+        if (save == null || save.Data == null) return;
+        var st = save.SignInState;
+        if (st == null) return;
+
+        st.cycleIndex = Mathf.Max(1, cycleIndex);
+        st.maxCycleIndex = Mathf.Max(st.maxCycleIndex, st.cycleIndex);
+        st.cycleStartDay = TodayKey();
+        st.claimedMask = 0;
+        st.todayClaimed = 0;
+        st.consecutiveDays = 0;
+        st.broken = 0;
+        st.makeupUsed = 0;
+        st.makeupAttemptDay = 0;
+        st.makeupAttemptCount = 0;
+        st.lastSignDay = 0;
+        st.blockedCycleStartDay = 0;
+
+        Refresh(save, null, emitEvents: false);
+        save.MarkSignInDirty();
+        save.Flush("debug-signin-cycle");
+    }
+
+    /// <summary>
+    /// 调试专用：把本轮构造为「前 dayIndex-1 天已签、第 dayIndex 天待签」（dayIndex 2..7），
+    /// 用于预览跨天后的 Day N 界面。只写领取历史与状态，不发奖、不触发任何 signin_* 埋点。
+    /// </summary>
+    public static void DebugPreviewDay(int dayIndex)
+    {
+        var save = ResolveSave(null);
+        if (save == null || save.Data == null) return;
+        var st = save.SignInState;
+        if (st == null) return;
+
+        dayIndex = Mathf.Clamp(dayIndex, 2, SignInRewardConfig.CycleDays);
+        int today = TodayKey();
+        int cycleStart = AddDays(today, -(dayIndex - 1));
+        int cycle = Mathf.Max(1, st.cycleIndex);
+        st.cycleIndex = cycle;
+        st.maxCycleIndex = Mathf.Max(st.maxCycleIndex, cycle);
+        st.cycleStartDay = cycleStart;
+
+        int mask = 0;
+        if (st.claimHistory == null) st.claimHistory = new List<SignInClaimRecord>();
+        st.claimHistory.RemoveAll(r => r != null && r.cycleStartDay == cycleStart);
+        for (int d = 1; d < dayIndex; d++)
+        {
+            mask |= Bit(d);
+            var tier = SignInRewardConfig.ResolveTier(d, cycle);
+            st.claimHistory.Add(new SignInClaimRecord
+            {
+                cycleStartDay = cycleStart,
+                dayIndex = d,
+                rewardType = tier != null ? (int)tier.Type : (int)SignInRewardType.Drops,
+                amount = tier != null ? tier.Amount : 0,
+                formId = tier != null ? (tier.FormId ?? "") : "",
+                source = "daily",
+                requestId = "debug-preview-" + d,
+                claimedDay = AddDays(cycleStart, d - 1),
+            });
+        }
+        st.TrimHistory();
+        st.claimedMask = mask;
+        st.lastSignDay = today;
+        st.consecutiveDays = dayIndex - 1;
+        st.broken = 0;
+        st.makeupUsed = 0;
+        st.makeupAttemptDay = 0;
+        st.makeupAttemptCount = 0;
+        st.blockedCycleStartDay = 0;
+
+        Refresh(save, null, emitEvents: false);
+        save.MarkSignInDirty();
+        save.Flush("debug-signin-preview-day");
+    }
+
+    /// <summary>
+    /// 调试专用：模拟本轮 D1..D7 全部签满后进入下一轮（新周期从今日 Day1 开始）。
+    /// 只写领取历史与状态，不发奖、不解锁、不触发任何 signin_* 埋点。
+    /// </summary>
+    public static void DebugPreviewNextCycle()
+    {
+        var save = ResolveSave(null);
+        if (save == null || save.Data == null) return;
+        var st = save.SignInState;
+        if (st == null) return;
+
+        int today = TodayKey();
+        int completedCycle = Mathf.Max(1, st.cycleIndex);
+
+        // 先补全本轮 7 天 daily 历史；若原周期起点不足 7 天（含今天重置过的情况），
+        // 回拨为「今天往前 7 天」，避免与即将开启的新周期共用同一个 cycleStartDay。
+        int oldStart = st.cycleStartDay;
+        if (oldStart <= 0 || DiffDays(oldStart, today) < SignInRewardConfig.CycleDays)
+            oldStart = AddDays(today, -SignInRewardConfig.CycleDays);
+        if (st.claimHistory == null) st.claimHistory = new List<SignInClaimRecord>();
+        st.claimHistory.RemoveAll(r => r != null && r.cycleStartDay == oldStart);
+        for (int d = 1; d <= SignInRewardConfig.CycleDays; d++)
+        {
+            var tier = SignInRewardConfig.ResolveTier(d, completedCycle);
+            st.claimHistory.Add(new SignInClaimRecord
+            {
+                cycleStartDay = oldStart,
+                dayIndex = d,
+                rewardType = tier != null ? (int)tier.Type : (int)SignInRewardType.Drops,
+                amount = tier != null ? tier.Amount : 0,
+                formId = tier != null ? (tier.FormId ?? "") : "",
+                source = "daily",
+                requestId = "debug-preview-" + d,
+                claimedDay = AddDays(oldStart, d - 1),
+            });
+        }
+        st.claimedMask = FullMask;
+
+        int nextCycle = completedCycle + 1;
+        st.cycleIndex = nextCycle;
+        st.maxCycleIndex = Mathf.Max(st.maxCycleIndex, nextCycle);
+        st.cycleStartDay = today;
+        st.claimedMask = 0;
+        st.todayClaimed = 0;
+        st.consecutiveDays = 0;
+        st.broken = 0;
+        st.brokenNotifyDay = 0;
+        st.timeAnomaly = 0;
+        st.makeupUsed = 0;
+        st.makeupAttemptDay = 0;
+        st.makeupAttemptCount = 0;
+        st.lastSignDay = 0;
+        st.blockedCycleStartDay = 0;
+        st.TrimHistory();
+
+        Refresh(save, null, emitEvents: false);
+        save.MarkSignInDirty();
+        save.Flush("debug-signin-preview-next");
+    }
+
+    /// <summary>
+    /// 调试专用：按当前周期真实发放 D3 档位奖励（音乐档经 GrantTier → MusicService.Grant 写入 owned）。
+    /// 不写正式 signin_* 埋点（MusicService.Grant 自带的 music_unlock 保留）；当前周期 D3 已领则直接返回。
+    /// </summary>
+    public static void DebugClaimD3()
+    {
+        var save = ResolveSave(null);
+        if (save == null || save.Data == null) return;
+        var st = save.SignInState;
+        if (st == null) return;
+
+        Refresh(save, null, emitEvents: false);
+        if (HasBit(st.claimedMask, 3)) return;
+
+        int today = TodayKey();
+        // 本轮今天还没到 D3 时把周期起点对齐到「今天 = D3」，否则 Refresh 会把未来的 D3 位当非法状态清掉。
+        if (DayIndexFor(st, today) < 3)
+            st.cycleStartDay = AddDays(today, -2);
+
+        int cycle = Mathf.Max(1, st.cycleIndex);
+        var tier = SignInRewardConfig.ResolveTier(3, cycle);
+        if (tier == null) return;
+
+        string requestId = "debug-claim-d3";
+        if (st.claimHistory == null) st.claimHistory = new List<SignInClaimRecord>();
+        st.claimHistory.Add(new SignInClaimRecord
+        {
+            cycleStartDay = st.cycleStartDay,
+            dayIndex = 3,
+            rewardType = (int)tier.Type,
+            amount = tier.Amount,
+            formId = tier.FormId ?? "",
+            source = "daily",
+            requestId = requestId,
+            claimedDay = today,
+        });
+        st.TrimHistory();
+        st.claimedMask |= Bit(3);
+        st.lastSignDay = today;
+        st.todayClaimed = 1;
+        int missed = MissedMaskBefore(st.claimedMask, 3);
+        st.broken = (st.claimedMask != FullMask && missed != 0) ? 1 : 0;
+        st.consecutiveDays = ComputeConsecutive(st.claimedMask, 3);
+        st.blockedCycleStartDay = 0;
+        save.MarkSignInDirty();
+
+        GrantTier(save, st, tier, 3, makeup: false, today: today, requestId: requestId, emitEvents: false);
+
+        Refresh(save, null, emitEvents: false);
+        save.MarkSignInDirty();
+        save.Flush("debug-signin-claim-d3");
     }
 
     // ——————————————————— 启动补偿 ———————————————————

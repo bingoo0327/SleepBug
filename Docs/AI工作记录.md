@@ -1462,7 +1462,186 @@
 - [背景] 用户要求把当前代码存一份上传 GitHub；仓库已存在远程 `bingoo0327/SleepBug`（main）。
 - [勘查] 未跟踪 1747 文件 / 946MB；排查出宣发 mp4 录屏 341.72MB（单文件 168MB 超 GitHub 100MB 硬限）、3D 源工程(mb/ma/blend/mel)、探针产物、根目录海报/KV/图标/样音样片素材；确认工程内无 Library/Temp/Build 生成物泄露，云函数与客户端无服务端私钥硬编码。
 - [范围] 用户拍板「仅工程代码与资源」：纳入 SleepBug_unity 工程 + Docs + _tools 脚本 + 根目录清单 md/csv + 更新后的 .gitignore；根目录素材目录本次不纳入，保留本地未跟踪。
+
+## 2026-12-20 章鱼/螃蟹自发光降红（EmissionColor 去饱和 50%）
+- [背景] 上一轮贴图降饱和后，用户指出偏红主因在材质球自发光颜色红色饱和过高，要求把自发光红色偏向减少 50%。
+- [勘查] Shader `SleepBug/CharacterGlow`，自发光由 `_EmissionColor` 经 glow 驱动、bloomAdd 同源；prefab 仅引用 Lit 材质（Gel 未引用）；`_FresnelColor` 为边缘光，用户未提、不动。
+- [口径] 对比 A（红通道 ×0.5）/ B（向亮度灰去饱和 50%）后，用户拍板 B：去饱和 50%。
+- [落地] 章鱼 Emission `(0.406,0.104,0)→(0.283,0.132,0.080)`；螃蟹 `(1,0.42,0.22)→(0.764,0.474,0.374)`；其余参数与贴图未动，未改代码 / 预制体。
+- [备份] 原 `.mat` 存各角色目录 `_backup_red_20261220\*.mat.bak`。
+- [待真机验收] 暗底红感收敛度；去饱和后偏灰暖，必要时回调比例。
+- [遗留] 未重出包；三档对比预览 `角色材质_降红_20261220\_emission_compare.png`。
 - [执行] 提交 `cb6feef`（408 文件，95.48MB，最大单文件 7.31MB），经本地代理 127.0.0.1:15715 推送，本地与远程 main 已同步。
 - [排除规则] .gitignore 新增忽略：mp4/mov/webm 录屏、mb/ma/blend/mel/tx 源工程、.done/.err 探针产物、tools/ 外部二进制、_anim_slim_work/ 瘦身备份、**/_backup*/ 与对应 meta、node_modules、_tmp_binary。
 - [风险提示] SleepBugTrack.cs 的 DataNexus 段密钥/AppID/云环境 ID 为客户端可见参数；仓库公开需知悉。
 - [遗留] 1340 个素材文件本地未跟踪，未上传；未纳入素材后续如需补传可再定范围。
+
+## 2026-12-20 底栏三图标按重绘 PSD 再次导出替换（水滴/设置/潮涌井）
+- [背景] 用户在 `UI\主图标.psd` 重绘三图层并保存，要求再导出一次替换进工程。
+- [执行] 沿用既有口径：256² RGBA 透明底、裁 alpha 包围盒按旧占比居中适配；映射 水滴→S_DropDot（全局通用）/设置→S_IconGear/潮涌井→S_IconTide；meta/GUID 保留未改。
+- [核对] 落地均为 256×256 RGBA；占比水滴 0.59/0.82、齿轮 0.80/0.80、潮涌井 0.77/0.80；齿轮改浅色渐变，上一轮暗底偏暗风险消除。
+- [备份] 上一轮版本存 `_backup_redraw_20261220\`，9 月原始旧版存 `_backup_20261220\`。
+- [遗留] 未重出包；UI 真机验收由用户进行。
+
+## 2026-12-20 音乐模块补 DN 埋点三事件（面板打开/首次领取/选用切歌，交CC）
+- [背景] 音乐收藏切换与签到 D3 送音乐落地后，曲目拥有/选用态仅存本地 PlayerPrefs，DN 行为埋点缺失；用户拍板只补埋点、曲目状态不上云，三事件全要。
+- [落地·CC 模型 deepseek-flash] `SleepBugTrack.cs`：`TrackEvent` 末尾加可选 `string trackId=null`，`EventPayload` 加 `track_id`，既有签到调用兼容；`MusicService.cs`：`Grant` 仅首次新获得上报 `music_unlock`（signin/music/1/id），`SetCurrent` 仅切歌成功上报 `music_select`（select/music/0/id）；`MusicPanel.cs`：`OnShown` 防重上报 `music_panel_open`（open/none/0），`OnHidden` 重置标记。
+- [口径] 三事件走现有 `SleepBugTrack.TrackEvent` → `trackEvent` 桥；编辑器/非微信只打日志，失败不阻断；未改 dn-sdk.js/云函数/曲目表/面板排版/音效。
+- [验证] Assembly-CSharp 编译 0 error，9 条既有 warning 未增；未进 Play/截图/出包/git。会话 `298c0da3-4188-4387-8533-7979458caab3`；任务书 `Docs/CC任务_音乐模块补DN埋点三事件.md`；工程台账已由 CC 追加。
+- [遗留] 未重出包；真机验收三事件是否入库（DN 日志 code=0）；曲目云端存档为二期欠账。
+
+## 2026-12-20 出调试包真机内测（包体超标根因处理 + 重出包）
+- [背景] 本轮音乐埋点/三图标/降红改动未进包；用户选 A：结束 Unity 进程后命令行出调试包。
+- [进程清理] 结束本工程编辑器主进程 41356 + 2 个 AssetImportWorker 子进程，删除残留 `Temp/UnityLockfile`，工程释放后再 batchmode。
+- [首轮超标根因] `Assets/Resources/Audio/Amb/bgm_draft/`（55MB/45 文件、代码零引用）被无条件打包，数据包 br 25.09MB + wasm 4.77MB 超 SDK 阈值，SDK 降级 CDN、data-package 未拷贝、首包缺数据。已将该目录连同 `bgm_draft.meta` 移至主项目 `_draft/bgm_draft/`（可逆）。
+- [CC 归档] 另清理 Resources 下 3 组被 gitignore 忽略但仍打包的备份目录（章鱼/螃蟹 `_backup_red_20261220`、表情 `_backup_alertmark_20261219`），整体移至 `_draft/backup_excluded_20261220/`（可逆）；Resources 无 `_backup*` 残留，正式材质/贴图在位。
+- [出包结果·CC deepseek-flash] batchmode `BuildWeChatMinigameWithDebug` 退出码 0、DoExport=SUCCEED、0 error CS；data-package 15.62MB 正常拷贝、`loadDataPackageFromSubpackage:true`；dn-sdk.js 与模板一致含 trackEvent；cloudfunctionRoot 与两云函数在位；产物内检出 `music_panel_open`/`music_unlock`/`music_select`/`track_id`；调试面板在位。
+- [包体口径] 主包 1.15MB（≤4M 合格）、minigame 合计 21.54MB（wasmcode 4.77 + data-package 15.62）。官方现行国内小游戏限额：总包 ≤30M、主包 ≤4M（旧文档 20M 为历史口径；工程 size-report 标注的 20MB 为旧硬编码）。本包 21.54MB 在 30M 限额内，可用于真机内测。
+- [产物路径] `Builds/SleepBug_WX/minigame`；失败/中间产物归档 `Builds/SleepBug_WX_prev_20261220_bgmfail`、`..._over20`。
+- [遗留] ① 工程 size-report 旧 20MB 限额标注待更新为 30M（脚本改动，另派 CC）；② 真机内测待用户：音乐三事件入库、三图标/降红观感、广告完播/跳过/兜底、云失败兜底、注册/回流上报；③ 内测通过后出正式包提审；④ 未上传、未 git 提交。
+
+## 2026-12-20 排查内测包"资源下载失败"弹窗（CC 只读，定性 B 类工具侧）
+- [现象] 调试包在开发者工具弹「资源下载失败 / 长时间未完成资源包下载 / 重启游戏」，但 Console 已有游戏主循环日志。
+- [结论] 非产物/配置问题：br 完整无损、MD5 匹配、分包声明+预加载正常、与 12-19 合格包配置一致；根因是工具侧多次 LoadApp 会话重叠（`waiting for previous app to dispose`）竞争分包回调，冷启动缓存 missing，部分会话 60s 下载超时、约 126s 弹兜底窗。同包当天成功启动过两次。
+- [口径] `DATA_FILE_SIZE=23,081,334` 为原始 webgl.data 体积（br 16.38MB），字段正确不要改；包体 21.54MB 在现行 30M 限额内，非弹窗原因；`checkVersion()` 在工具环境直接放行。
+- [处置] 工具内清全部缓存后重新编译/预览，避免连续点编译预览造成重叠；真机扫码复核。产物无需改代码。
+- [会话] CC `03908e51-e8af-4e49-9a20-900dd53e96cd`（deepseek-flash 只读）；工程台账与任务书 `Docs/CC任务_排查内测包分包下载失败.md` 已回填。
+
+## 2026-12-20 调试面板加音乐解锁/试听切换入口（交 CC）
+- [背景] 内测时古筝/流水鸟鸣需签到 D3 解锁，正常流程测不到切歌效果；在调试包（SLEEPBUG_DEV）调试面板加音乐调试入口。
+- [落地·CC deepseek-flash] `MusicService.cs` 抽私有 `SwitchCurrent` 复用切歌；新增 `DebugUnlockAll()`（全量解锁、不触发 music_unlock）、`DebugSetCurrent(id)`（校验拥有后切歌、不触发 music_select）、`DebugResetMusic()`（复用 ResetProgress）；正式 `Grant/SetCurrent` 埋点与判定原样保留。`SleepBugDebugHud.cs` 「解锁全部角色」下方加「背景音乐」区：解锁全部曲目、遍历 `Catalog()` 生成三首试听按钮、重置音乐。
+- [口径] 调试路径不写 music_unlock/music_select，不打开 MusicPanel；按钮随调试面板仅 DEV 包出现，未额外加宏。
+- [验证] `dotnet build` 0 error，9 既有 warning 无新增；未进 Play/出包/截图/提交。会话 `42fe43d0-6db4-4773-80b9-4193e0489f69`；工程台账与任务书 `Docs/CC任务_调试面板加音乐试听解锁入口.md` 已回填。
+- [遗留] 需重出调试包进工具/真机验收三首试听切换；调试解锁不污染内测埋点。
+
+## 2026-12-20 调试面板加签到周期切换入口（交 CC）
+- [背景] 内测只能看到第 1 轮签到格子，测不到第 2 轮 D3 流水鸟鸣 / D7 深海魔方档位。
+- [落地·CC deepseek-flash] `SignInService.cs` 新增 `DebugSetCycle(int cycleIndex)`：保留魔方永久账本 / claimHistory / 时钟样本 / 完整性标记，重置本轮掩码与补签、连续天数，`cycleStartDay=今天`，`Refresh(emitEvents:false)` 落盘；不触发 signin/music 埋点、不发奖、不解锁形态。`SleepBugDebugHud.cs` 在「重置本轮签到」下方并排「切到第1轮」「切到第2轮」（各 156 宽），回调播音效、面板打开中则 `SignInPanel.Open()` 刷新。
+- [验证] `dotnet build Assembly-CSharp.csproj` 0 error，8 既有 warning 无新增；未进 Play/出包/截图/git。会话 `c4d70b45-5546-48ef-96a4-f74d7cb71a11`；任务书 `Docs/CC任务_调试面板加签到周期切换入口.md`；工程台账已由 CC 追加。
+- [遗留] 需重出调试包才能在工具/真机看到按钮；跨周漏签口径待用户拍板（现状见对话结论）。
+
+## 2026-12-20 左上入口折叠三角箭头 + 整体下移 50px（交 CC）
+- [背景] 主界面左上角签到/海榜/音乐三入口需加折叠箭头：展开显示标签、收起隐藏标签；箭头与三标签整体下移约 50 设计 px。
+- [落地·CC deepseek-flash] `DepthHUD.cs`：Canvas 根下新建 `TopEntriesRoot` 容器（左上 leftInset=18、topInset=94，尺寸 64×206，全部走 UiSlices.D/Ds 换算）；容器首行 `TopEntriesToggle` 透明命中板+Button，复用 `UiSlices.ArrowTri`（S_ArrowTri 24×28，默认朝右 ▶）；三标签移入容器，槽位/字号/颜色/打开逻辑原样保留。默认展开、不写存档：展开标签可见可点、箭头 ▶；点击后三标签 `SetActive(false)` 隐藏、箭头绕中心转 180° 朝左 ◀，箭头点击区常驻可点。
+- [约束] 未改三标签打开逻辑、深度/底栏、业务代码与美术资源；未进 Play/出包/截图/git。
+- [验证] `dotnet build Assembly-CSharp.csproj` 0 error，8 既有 warning 无新增。会话 `5f16fd19-a749-4d1e-ae9a-59fda69fb82e`；任务书 `Docs/CC任务_左上角入口折叠箭头与下移.md`；工程台账已由 CC 追加。
+- [遗留] 折叠/翻转/收起后不挡场景的表现需编辑器或真机验收；随下一次出包进入调试包。
+
+## 2026-12-20 上移中点水母打断上浮、播反应待机（交 CC）
+- [背景] Up 上浮过程中点水母本体，现状仍经 `BeginHold→ChainRise` 续接上浮；需求为点本体立即打断上浮、停住位移，随机播 Idle2/Idle3 反应待机；点空白维持连续点击上移。
+- [落地·CC deepseek-flash] `JellyViewController.cs` 新增 `TryPlayReactionInterrupt()`：Idle 复用原 `TryPlayReaction()`；仅 Up 态打断——`_basePos=当前位置` 并同步朝向，清上浮/蓄力/挂起标记，复位档位/形变/海雪/尾迹，停音效、`SetHold(false)`，置 `Phase.Reaction` 后 CrossFade 切入 Idle2/Idle3，Idle3 飘标+提示音；两态都不存在则返回 false 不打断。`InputHandler.cs` 本体命中改调打断入口，成功则本次手势不 `BeginHold`、不置 `_jellyStarted`。
+- [边界] Charge 蓄力中点本体维持现状（不打断蓄力）；未改深度数值/蓄力档位/收集物/相机/动画 clip。
+- [验证] `dotnet build Assembly-CSharp.csproj` 0 error，9 既有 warning 无新增。会话 `62bc6e81-1f58-4c48-920f-9e017e3238d4`；任务书 `Docs/CC任务_上移中点水母打断上浮播反应.md`；工程台账已由 CC 追加。
+- [遗留] 打断后停位/反应切换/回 Idle 恢复需真机验收；随下一次出包进入调试包。
+
+## 2026-12-20 只读排查：潮涌井结算广告点击无响应/延迟（CC 只读，未改代码）
+- [现象] 真机结算点看广告：有时点了没反应，有时要等很久才播。
+- [A 代码可修缺陷]
+  1. 忙锁无超时兜底：`SleepBugAd.Busy` 仅宿主 Update 收到结果才释放；OnClose/OnError/Show fail 一旦丢失，五入口共用锁一直 busy，后续请求被静默忽略。
+  2. 实例懒加载无预热：点击才 `CreateRewardedVideoAd` 立刻 Show，无预热/显式 Load；Show 失败销毁实例，下次仍冷启动，首次/失败后等待久。
+  3. Host 回调未按 nonce 隔离：每次 Show 重置 `_completed`，迟到/重复旧回调可能误结束新请求（SleepBugAd 层有 nonce，Host 层未隔离）。
+  4. 静默条件无反馈：加载中无提示；busy 时多数入口直接 return；宝箱确认后遇 busy 直接回收不给奖。
+  5. 补球入口：源码局内加球已于 2026-11-28 下线，`OnSettleVideoPlus` 未绑按钮且直接加球不走广告；真机若仍见该按钮疑为旧包。
+- [B SDK 侧] 素材异步填充、切后台/断网致回调延迟或丢失。
+- [C 后台侧] 广告位 ID/资质/频次/填充率需后台核对 + 真机日志确认。
+- [修复建议·待拍板] 超时兜底（加载 10s、前台播放 120s 强制复位按失败）；进入玩法/主界面预热广告位；静默条件补可见提示；Host 回调按 nonce 隔离；真机抓 `[SleepBugAd] OnLoad/OnClose/OnError/Show` 日志。
+- [会话] `23e2cf99-ad01-42bb-b324-9d535a7e20dd`；任务书 `Docs/CC任务_只读排查结算广告点击无效延迟.md`；本轮未改业务代码。
+
+## 2026-12-20 广告 A 类缺陷修复落地（交 CC）
+- [落地] `SleepBugAd.cs`：超时兜底（加载 10s、前台播放兜底 120s，`WaitForSecondsRealtime` 协程，超时 `QueueResult(nonce,false)` → `Complete` → `ClearBusy`，编辑器/stub 不挂超时）；新增 `Preload(reason)` 仅微信端预热不 Show；Host 新增 `_pendingNonce/_adShowNonce`，`QueueResult` 校验 nonce 隔离迟到旧回调；暴露 `IsLoading/CurrentReason`。
+- [接入] `DeepSeaBootstrap` 主界面就绪延后一帧预热 tide-double/tide-stamina/morph-trial/reward-box；`TideWellPreview.Awake` 延后一帧预热 tide-double。
+- [反馈] 结算双倍失败短显「广告未看完，请稍后再试」，busy 提示「广告加载中」；宝箱确认遇 busy 不再回收、保留入口；体力/试用/补签 busy 处接既有短提示。
+- [验证] `dotnet build Assembly-CSharp.csproj --no-incremental` 0 error，9 既有 warning 无新增。会话 `14d04f62-f589-4212-aef3-db2ec5700e90`；任务书 `Docs/CC任务_广告A类缺陷修复.md`；工程台账已由 CC 追加。
+- [遗留] 超时/预热/回调隔离效果需真机复核；随下一次出包进入调试包。
+
+## 2026-12-20 后台核对（微信公众平台 深海助眠 wx4e527625e15719d1）
+- [广告位·正常] 流量主 5 个激励广告位 ID 与代码逐一一致、全部「已开启」，组件 2026-12-13 过审；昨日激励拉取 856/曝光 530/曝光率 61.92%/点击 128/点击率 24.15%/eCPM 9.87/收入 5.23，有填充。
+  - 签到补签 adunit-7f965eddb509bbbc；飘浮宝箱 adunit-b23ac6ba9c2e84e2；结算双倍 adunit-d70df4a0b00105df；试用皮肤 adunit-2963692b017f1836；体力恢复 adunit-a5b584e2ee1026fc。
+- [域名·正常] request 合法域名已含 https://api.datanexus.qq.com；socket/upload/download 等为空（当前未用）。
+- [账号·正常] 类目 游戏>休闲游戏；主体个人（李*）；微信认证 2026-09-21 已认证；适龄提示 8+；用户隐私保护指引「已更新」；UGC 场景已声明；最低版本/基础库最低 1.0.0。
+- [待办卡点] ① 小程序备案后台显示「去完善」，未完成（上线硬卡点）；② 订单中心 path 待设置（休闲无支付，确认是否必需）；③ 优先使用本地版本尚未设置。
+- [广告设备差异排查] 后台配置无明显问题；代码侧旧包忙锁无超时兜底/冷加载/Host 回调未隔离，A 类修复已落地未出包；体力入口本身无独立缺陷。设备差异最可能：旧包忙锁死锁（部分设备回调丢失）＞平台按设备画像/地域/网络填充＞微信/基础库版本。复测需抓不能看设备 `[SleepBugAd] OnLoad/OnError/Show` 日志并对比版本/网络。
+
+## 2026-12-20 DN 后台（DataNexus）广告上报核对
+- [入口] DN 走腾讯营销 SSO（sso.e.qq.com），与小程序后台不共享登录；控制台 `https://datanexus.qq.com/web/monitor/logs`，数据源 `1227518365` / AppID `wx4e527625e15719d1`。
+- [结论·链路已通] 近 15 分钟（14:57:36–15:12:36）共 24 条：START_APP 17、REGISTER 4、**AD_VIDEO_FINISH 3**；广告完成事件确有回传，不是没做埋点。
+- [三条广告逐条核对] 原始日志 AppID/数据源 ID/openid 均正确，`ad_reason`：
+  - 15:08:06 `morph-trial`（试用皮肤）
+  - 15:08:10 `tide-double`（结算双倍）
+  - 15:08:44 `tide-stamina`（体力恢复）
+- [缺失待复测] `reward-box`（飘浮宝箱）、`signin-makeup`（签到补签）当前时间窗无记录；需真机分别进这两个入口完整看完一条广告后再回 DN 查，仍无记录再查这两条链路回调。
+- [遗留配置] 代码 `ad_placement_name` 五位置当前全 0（未映射官方枚举），后台暂无法按广告位分项聚合，只能靠 `ad_reason` 字符串区分；事件名 `AD_VIDEO_FINISH` 待对照官方 IAA 事件表确认。
+- [边界] DN 只验证"看完后事件有没有回传"，定位不了广告拉取失败/延迟；本次三条来自同一台 vivo V2366HA（Android 16 / 微信 8.0.80 / 基础库 3.18.2），不代表设备差异。广告加载侧问题须在看不了的设备抓 `wx.createRewardedVideoAd` 的 `onLoad/onError/onClose` 回调。
+
+## 2026-12-20 左上折叠入口改文字按钮 + 三标签错峰入场动画（交 CC）
+- [背景] 原首行三角箭头 ▶/◀ 折叠切换，三标签直接 SetActive 显隐无动画；改为单个文字切换按钮 + 错峰入场/退场动画。
+- [落地·CC deepseek-flash] `DepthHUD.cs`：移除 ArrowTri 图片与 `_topEntriesArrow` 字段；首行透明命中板 Button 内放单个 Text（UiFontBold、16 设计 px、居中、色 (0.91,0.957,1,0.92)），展开态「收起」/收起态「展开」即时切换。三标签运行时挂 CanvasGroup：入场 签到→海榜→音乐 错峰下移 16 设计 px、alpha 0→1、scale 0.8→1（EaseOut cubic）；退场反向 音乐→海榜→签到，上移收回、alpha 归零、scale 归 0.8 后 `SetActive(false)`。参数：单标签 0.18s、错峰 0.06s；unscaledTime 协程，可中断重入不叠加，`OnDisable` 复位；动画进行中标签不可点。
+- [验证] `dotnet build Assembly-CSharp.csproj --no-incremental` 0 error，9 既有 warning 无新增；无 ArrowTri/`_topEntriesArrow` 残留；未 Play/出包/截图/git。会话 `d52cc5d3-1922-463b-952b-6dbf68af5f98`；任务书 `Docs/CC任务_左上折叠按钮改文字与入场动画.md`；工程台账已由 CC 追加。
+- [遗留] 按钮文案切换手感、错峰节奏/位移幅度需编辑器或真机验收；随下一次出包进入调试包。
+
+## 2026-12-20 排行榜水滴一次性奖励显式入账（方案 A，交 CC）
+- [背景] RankBridge 采样速率护栏（200 滴/秒 +50 缓冲）把一次性大额广告奖励（宝箱 +200）误判为基线不连续、剔出日/周账本；总榜读生涯总账不受影响，日/周榜会漏记这笔。
+- [落地·CC deepseek-flash] `RankBridge.cs` 新增 `RecordDropGain(amount, reason)`：显式累加今日 `dropsGain`（按 `MaxDailyDropsGain` 单日上限裁剪），基线对齐（`cleanupBaseline/_lastCleanupTotal/_lastSampleRealtime`）防下次采样重复记账，不走速率护栏。四类一次性奖励入账时调用：宝箱 `reward-box`、奇观 `wonder`、结算翻倍 `tide-settle-bonus`、签到（沿用传入 reason）；`trash` 为空直写存档分支同样记一笔。局内实时收集/得分（CreditDrops/弹珠 pay/小虾 Reward/+1）与调试入口保留采样护栏，不显式入账。
+- [验证] `dotnet build Assembly-CSharp.csproj` 0 error，既有 warning 无新增；未 Play/出包/截图/git。会话 `edf44842-d60f-4fef-9562-1c13f1449d9a`；任务书 `Docs/CC任务_排行榜水滴奖励显式入账.md`；工程台账已由 CC 追加。
+- [遗留] 日/周榜奖励是否完整入账、有无重复累加需编辑器或真机验收；随下一次出包进入调试包。
+
+## 2026-12-20 出调试包真机内测（交 CC，含本轮全部改动）
+- [背景] 本轮音乐调试/签到周期/折叠文字按钮/打断反应/广告 A 类修复/奖励显式入账均未进包；用户选调试包（保留 SLEEPBUG_DEV），先关占用工程的 Unity 再 batchmode。
+- [执行·CC deepseek-flash] 结束占用本工程 Unity 主进程 53240 及子进程（CrashHandler/PackageManager/ILPP.Runner/AutoQuitter/ShaderCompiler），删残留 `Temp/UnityLockfile`；batchmode `-executeMethod SleepBugBuild.BuildWeChatMinigameWithDebug`，工作目录工程根、日志 `Temp/cc-build-debug.log`，未拉起第二实例。
+- [结果] 退出码 0，`Exiting batchmode successfully`、`Build Finished, Result: Success`，DoExport=SUCCEED，0 条 error CS，无致命异常/导出失败/DN 注入失败；SLEEPBUG_DEV 已落盘，产物内检出 `SleepBugDebugHud` 调试面板编入。
+- [包体] 主包 1.15MB（≤4M 合格），minigame 合计 21.59MB（wasmcode 4.78 + data-package 15.67），现行总包 ≤30M 合格；`size-report.txt` 仍按旧 20MB 文案打印"超限"，脚本限额文案待另派更新。
+- [产物核对] `game.json` 含 cloudfunctionRoot/openDataContext+Layout；`cloudfunctions/sleepbugIdentity`、`sleepbugRank` 在位；`dn-sdk.js` 与模板逐字节一致；无调试符号残留。
+- [边界] 未改业务逻辑/广告位/素材，未 git 提交；构建脚本例行改写的角色 prefab/controller 及新建空目录已回滚清理。
+- [会话] `0b07b1a8-77c2-4255-b085-e40ae615cbd9`；任务书 `Docs/CC任务_出调试包真机内测.md`；工程台账 CC 已追加。
+- [遗留] 真机内测待用户：折叠文字按钮+错峰动画、打断反应、广告五入口兜底/预热、奖励入账、音乐/签到调试入口；验收通过后再出正式包提审；备案未完成仍为上线硬卡点。
+
+## 2026-12-20 排查 identity 云函数 `system app error`（只读核查，未改代码/未出包）
+- [现象] 开发者工具 Console 报 `Error: SystemError (appServiceSDKScriptError)`，`scriptCode: .../sleepbugIdentity/index.js:461 system app error`；同屏 `[SleepBugAd] OnClose reason=morph-trial isEnded=True`，皇冠水母试用已生效。
+- [CLI 核查] 环境 `sleepbug-cloud-d1gw3ubdc655bc705`；`sleepbugIdentity`、`sleepbugRank` 均 Active、Nodejs16.13、timeout 3s。CLI 仅有 list/info/deploy/inc-deploy/download，无日志命令。
+- [云端源码比对] 下载云端两份函数与本地模板逐行一致、无差异：identity 106 行/3372B，rank 170 行/5021B；云端跑的是最新代码，非历史 rank 崩包残留。
+- [后台实测·写库正常] `users` 集合 3408 条，最近一条 `lastLoginAt` = 2026-12-20 08:19:15 UTC（北京 16:19:15）被本次调用刷新 → identity 主体 findUser→update 落库成功。`rank` 集合 2 条，最新文档 updatedAt 08:19:14 UTC（depth 296 / droplets 2636 / cleanup 139 / tide 282）→ 排行上传链路正常；首次看到的"rank 空集合"是后台列表未刷新的缓存误判，刷新后有数据。
+- [定性] 报错行号 461 不在业务代码（业务仅 106 行），属 SCF 运行时/SDK 包装层位置；本次调用 users 已落库、业务结果未丢，客户端 `doRequestIdentity` fail 仅 warn、`identityStarted=false`、不阻断不爆刷。倾向工具模拟器侧云函数框架/上报层非阻断异常（冷启动边缘或返回包误判）；真机历史 DN 日志有 REGISTER 入库，真机 identity 正常。
+- [未拿到·待人工核对] 后台新版控制台日志监控页加载卡死、云函数视图切换不彻底、导航被全屏隐藏编辑器遮挡，自动化读不到调用记录；真实 errMsg 需在「云函数 / 托管 → sleepbugIdentity 调用日志」人工查看。若真机复现 identity 失败，再按云函数日志定位。
+- [未覆盖] 广告设备差异（有的设备能看、有的看不了）本轮未定位：后台只能看完播回传，须在看不了的设备抓 `wx.createRewardedVideoAd` 的 `onLoad/onError/onClose` 回调，对比微信版本/基础库/网络。本轮工具 Console 无 `[SleepBugAd]` 记录，尚未进广告位。
+- [排查副本] `_tools/cf-dl/identity`、`_tools/cf-dl/rank` 保留下载的 index.js/package.json 比对副本，node_modules 已清理；未 git 提交。
+
+## 2026-12-20 宝箱广告后红错定性：好友榜托管数据 operateWXData system apperror（只读核查）
+- [现象·第二份截图] reward-box 流程：`OnClose isEnded=True` → `OnLoad 就绪` ×2 → 🔴 `SystemError (appServiceSDKScriptError)`，`err_code:-1, errMsg:"operateWXData... fail system app error"`；其后 `OnClose reason=signin-makeup attempt=0`、`OnLoad 就绪`、`Show 成功`，宝箱奖励照常入账（drops 1591→1696），未阻断。
+- [链路定位] 看完广告 `RankBridge.PushAll`：先 `RankServer.UploadMyRank()`（服务端总榜云函数，后台已验证 users/rank 落库成功），再 `WX.SetUserCloudStorage`（`RankBridge.cs:1020`，开放数据域好友榜托管数据，底层走 operateWXData；`#if UNITY_WEBGL||WEIXINMINIGAME && !UNITY_EDITOR`，工具跑导出包时成立）。
+- [定性] 工具模拟器/游客账号态或关系链 scope 未满足时，底层 operateWXData 抛 `system apperror`，未进入 `fail` 回调，被 AppService 框架全局报红；`_pushing` 已由 fail/异常兜底复位，主流程不阻断。服务端总榜不依赖该托管数据。
+- [检索依据] `operateWXData:fail invalid scope/-12001` 多为云开发/托管数据 scope 或工具账号态；`err_code:-1 system apperror` 为框架通用兜底（getUserProfile/WeRunData/互动存储同类），开放社区同款报错多为工具判游客/账号态问题。
+- [与广告失败无关] 广告 onLoad 就绪、OnClose 正常结束；该红错是看完后的好友榜上报动作，不是广告拉取失败。广告设备差异仍须在问题设备抓 onLoad/onError/onClose 错误码。
+- [黄色警告·待评估] 激励视频每次 `wx.createRewardedVideoAd` 新建、未复用/destroy，工具提示"减少实例创建数量、destroy 销毁无用实例"；频繁建实例可能与部分设备广告加载受限相关，待交 CC 评估单实例复用/用完销毁。
+- [待真机确认] 真机 Console 是否同样报红（区分工具态独有 vs 真机复现）；好友榜（open-data friendRank）一期是否对外展示，决定 SetUserCloudStorage 保留或在未授权/工具态跳过。
+
+## 2026-12-20 调试面板补「模拟 D3 领取」入口（交 CC，真实发奖验证音乐解锁）
+- [背景] 现有调试模拟按钮只铺签到状态位、不调 MusicService.Grant，模拟到 D3 后音乐面板仍锁，无法验证「D3 领奖→音乐解锁」链路。
+- [落地·CC deepseek-flash] `SignInService.cs` 新增 `DebugClaimD3()`：按当前 `cycleIndex` 经 `ResolveTier(3, cycle)` 解析 D3 档位，复用 `GrantTier` 发奖（Music 档走 `MusicService.Grant` 真实授予）；写 D3 领取历史/状态并落盘；`GrantTier` 加可选 `emitEvents=true`，调试调用传 `false` 跳过 signin_* 埋点，原调用行为不变；D3 已领幂等不重复 Grant。`SleepBugDebugHud.cs` 签到区加「模拟 D3 领取」按钮，点击调 `DebugClaimD3()`，面板开着重开刷新并打日志。
+- [验证] `dotnet build Assembly-CSharp.csproj` 0 error，9 既有 warning 无新增；未 Play/出包/截图/git。任务书 `Docs/CC任务_调试面板补模拟D3领取入口.md`；工程台账 CC 已追加。
+- [遗留] 真机/工具验收：点「模拟 D3 领取」后 Console 出 `[MusicService] 获得曲目`，音乐面板对应曲目解锁可切歌；随下一次出包进入调试包。
+
+## 2026-12-20 修复微信包左上「音乐」标签缺「乐」字（字体子集补字）
+- [现象] 导出包左上竖排「签到/海榜/音乐」，音乐标签只显示「音」，「乐」不可见；Unity Editor 预览两字正常；签到、海榜完整。
+- [根因] 包内子集 `Assets/Resources/Font/XiaolaiSC-Regular.ttf` 生成于 2026-12-10，早于「音乐」入口/面板文案加入工程；子集 cmap 缺「乐 U+4E50」。Editor 动态字体会回退系统字体显示，微信小游戏包无系统字体回退，故丢字。排版无问题：Label 宽 64 设计 px、字号 15、Overflow 不换行，`DepthHUD.cs` 未改。
+- [核查] `Tools/subset_xiaolai_font.py` 扫描字符集已含「乐」；母版 `Tools/FontSource/XiaolaiSC-Regular-full.ttf` 含「乐」字形；旧子集缺。
+- [落地] 备份旧子集至 `_tools/font-backup/XiaolaiSC-Regular_20261220_before-resubset.ttf`；用 `py -3.12`（fontTools 4.69.1）重跑子集脚本，从母版重新裁切。新子集 502,268 字节（490KB，1417 字形），复核「乐/音」均已在子集；无缺字告警。
+- [环境备注] 默认 `python` 为 3.13 未装 fontTools 且 py 启动器未注册；必须用 `py -3.12` 跑该脚本。
+- [遗留] 本次为字体资产变更，当前 16:01 调试包仍是旧子集，需下一次出包才带得上；出包后真机/工具确认「音乐」两字完整。业务代码未改、未 Play、未 git。任务书 `Docs/CC任务_音乐入口标签缺字修复.md`。
+
+## 2026-12-20 重打调试测试包（补签预热 + D3 领取入口 + 字体补字一并入包）
+- [带入包改动] ①补签位 `signin-makeup` 纳入启动预热（CC 在 `DeepSeaBootstrap.cs` `CoPreloadCommonAds()` 追加 `SleepBugAd.Preload(ReasonSignInMakeup)`，五广告位全预热）；②调试面板「模拟 D3 领取」入口（`SignInService.DebugClaimD3()` 真实发奖，走 `MusicService.Grant`，跳过 signin_* 埋点）；③字体子集补「乐 U+4E50」（新 TTF 502,268B，复核乐/音均在，1368 字形）。
+- [出包] batchmode 调 `SleepBugBuild.BuildWeChatMinigameWithDebug`（保留 SLEEPBUG_DEV 调试面板）；日志 `Builds/SleepBug_WX/wx-batch-20261220-4.log`。
+- [校验] `DoExport = SUCCEED`；无 error CS / 无 ExportError / 无 Exception；SLEEPBUG_DEV 已落盘；主包 1.15MB（≤4MB 合格），minigame 合计 21.61MB（现行总包 ≤30M，合格）。包体产物 hash：wasm `96bb34f9a2c4e0cb`、data `5fe0c4147043ee2`。
+- [口径备注] size-report 仍按旧 20MB 文案打印"超限"，属 P2 文案待更新，实际未超 30M。
+- [待真机/工具验收] ①启动后五个广告位（tide-double/tide-stamina/morph-trial/reward-box/signin-makeup）均有预热 OnLoad，补签不再点开才首次拉；②「模拟 D3 领取」后 Console 出 `[MusicService] 获得曲目`，音乐面板曲目解锁可切；③左上「音乐」标签两字完整不截断；④观察 `LifeCycle:Show` 监听数是否随轮次上涨（潜在实例泄漏观察项，本轮未改代码）。
+- [状态] 本轮所有改动未 git 提交；正式提审包（清 SLEEPBUG_DEV）尚未出。
+
+## 2026-12-20 出 1.1.0 正式提审包（清调试宏 + 版本号对齐）
+- [背景] 已上线应用的版本更新提审；上一条产物为 16:57 调试包（带 SLEEPBUG_DEV），本次出正式包。后台口径：游戏已备案、其余流程此前跑通，仅版本更新。
+- [落地·CC deepseek-flash] `Assets/Scripts/Editor/SleepBugBuild.cs` 两处 `bundleVersion` 由 `0.1.0` → `1.1.0`：`BuildTo`（约 557 行）与 `BuildWeChatMinigame` 导出流程前（52 行），确保微信/Android/Windows 三端版本号统一。`Docs/工程工作记录.md` CC 已追加；`dotnet build` 0 error、9 既有 warning 无新增。任务书 `Docs/CC任务_版本号1.1.0正式提审包.md`。
+- [出包] batchmode 调 `SleepBugBuild.BuildWeChatMinigame`（导出前 `RemoveScriptingDefine(SLEEPBUG_DEV)`、`StripWxDebugSymbols`、IL2CPP Master、High stripping）；日志 `Builds/SleepBug_WX/wx-batch-20261220-5.log`。`DoExport = SUCCEED`、`Exiting batchmode successfully now!`、return code 0。
+- [校验] WebGL `scriptingDefineSymbols` 已无 `SLEEPBUG_DEV`；minigame 内无 `*symbols*` 残留；`ProjectSettings.asset` `bundleVersion: 1.1.0` 落盘。主包根目录约 0.56MB（≤4M 合格），minigame 合计 21.61MB（现行总包 ≤30M 合格）。产物 hash：wasm `9d222d4b6fb6e5ca.webgl.wasm.code.unityweb.wasm.br`（5,006,306B）、data `5b889117235bb8f8.webgl.data.unityweb.bin.br`（16,447,340B）。
+- [产物配置在位] `project.config.json`：appid `wx4e527625e15719d1`、compileType=game、cloudfunctionRoot、packOptions 忽略 `.symbols.unityweb(.br)`；`game.json`：portrait 竖屏、openDataContext=open-data、iOSHighPerformance、wasmcode/data-package 双分包 + 并行预加载、UnityPlugin 1.3.13、Layout 1.0.16、workers。
+- [后台核对·MP 后台] 线上版本 1.0.9（2026-12-13 13:00 发布）在跑，无审核中版本，开发版本 1.0.9；主体个人、微信认证已认证、类目游戏>休闲游戏、适龄 8+；违规记录暂无数据；流量主账户正常（昨日 5.23 / 近 7 日 21.89 / 累计 24.88 元），五广告位（签到补签/飘浮宝箱/结算双倍/试用皮肤/体力恢复）全部已开启、组件 2026-12-13 13:09 过审；用户隐私保护指引已更新、UGC 场景声明已声明。
+- [后台待留意] ①「小程序备案」入口仍显示「去完善」，备案 subApp 在内置浏览器白屏未读到详情；线上 1.0.9 已成功发布并运行，佐证上线必需备案环节当时已过，建议手机端/本地浏览器用管理员微信复核，勿沿旧台账「未完成」判断；②订单中心 path 待设置（休闲无支付，一般可不填）；③优先使用本地版本尚未设置。
+- [遗留/待办] ①后台提审填写版本号 `1.1.0`；②本轮代码改动尚未 git 提交；③size-report 仍按旧 20MB 文案打印"超限"，属 P2 文案待更新（实际未超 30M）；④真机/工具验收项沿用调试包清单：五广告位预热 OnLoad、模拟 D3 领取出 `[MusicService] 获得曲目`、音乐标签「乐」字完整、`LifeCycle:Show` 监听数观察。

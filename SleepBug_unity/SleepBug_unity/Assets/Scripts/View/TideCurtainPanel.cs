@@ -475,7 +475,11 @@ public class TideCurtainPanel : MonoBehaviour
     /// <summary>看广告恢复 1 点体力的确认窗（黑 92% 遮罩 + 取消/确定文字按钮）。</summary>
     void ShowAdConfirm()
     {
-        if (SleepBugAd.Busy) return;   // 广告播放中不重复弹确认窗
+        if (SleepBugAd.Busy)
+        {
+            SetStickyHint("广告加载中，请稍后再试。", 2f);
+            return;   // 广告播放中不重复弹确认窗
+        }
 
         var save = SleepBugSave.Ensure();
         int s = save != null ? save.TideStamina : SleepBugSave.TideStaminaMax;

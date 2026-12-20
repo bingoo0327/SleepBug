@@ -1069,12 +1069,14 @@ public class SleepBugSave : MonoBehaviour
         if (trash != null && trash.DropsHydrated && I == this && SleepBugSave.I != null)
         {
             trash.AddDrops(amount);
+            RankBridge.Ensure().RecordDropGain(amount, reason);
             return;
         }
         _data.droplet = Mathf.Clamp(_data.droplet + amount, 0, MaxDroplets);
         _data.cleanupTotal = Mathf.Clamp(_data.cleanupTotal + amount, 0, MaxCleanupTotal);
         _dirty = true;
         Flush(reason);
+        RankBridge.Ensure().RecordDropGain(amount, reason);
     }
 
     public int TideStamina

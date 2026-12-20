@@ -759,6 +759,49 @@ public class RankBridge : MonoBehaviour
         if (forcePersist) PersistLedger();
     }
 
+    // ——————————————————— 一次性奖励显式入账 ———————————————————
+
+    /// <summary>
+    /// 一次性奖励显式入账：绕过采样速率护栏，直接累加今日账本 dropsGain（受单日上限裁剪），
+    /// 并把采样基线对齐到当前总账，保证下次采样不会把本笔奖励再重复计入。
+    /// 仅用于单次、成笔发放的奖励（宝箱/奇观/结算/签到等）；局内游玩收集仍走采样护栏。
+    /// </summary>
+    public void RecordDropGain(int amount, string reason)
+    {
+        if (amount <= 0) return;
+        LoadLedger();
+        var save = SleepBugSave.I != null ? SleepBugSave.I : SleepBugSave.Ensure();
+        if (save == null || save.Data == null) return;
+        int cleanupTotal = Mathf.Clamp(save.CleanupTotal, 0, SleepBugSave.MaxCleanupTotal);
+        int trashMeets = Mathf.Clamp(save.TotalTrashMeets(), 0, MaxTotalTrashMeets);
+        int today = BeijingDayKeyNow();
+        long now = NowUnix();
+        var entry = EnsureTodayEntry(today, cleanupTotal, trashMeets);
+        if (entry == null) return;
+
+        int room = Mathf.Max(0, MaxDailyDropsGain - entry.dropsGain);
+        int granted = amount;
+        if (granted > room)
+        {
+            Debug.LogWarning("[RankBridge] 显式水滴账本达到单日上限，裁剪 amount=" + amount + " room=" + room + " reason=" + reason);
+            granted = room;
+        }
+        if (granted > 0)
+        {
+            entry.dropsGain += granted;
+            entry.updatedAt = now;
+        }
+        // 基线对齐（与 ReconcileLedgerWithSave / SampleNow 同口径）：
+        // cleanupBaseline = 当前总账 - 今日已记水滴，使总账与账本保持同一处基线，
+        // 下次采样增量从当前总账起算，不会把本笔显式入账再算一遍。
+        entry.cleanupBaseline = Mathf.Clamp(cleanupTotal - entry.dropsGain, 0, SleepBugSave.MaxCleanupTotal);
+        _lastLedgerDay = today;
+        _lastCleanupTotal = cleanupTotal;
+        _lastSampleRealtime = Time.realtimeSinceStartup;
+        _ledgerDirty = true;
+        Debug.Log("[RankBridge] 显式水滴入账 amount=" + granted + " reason=" + reason + " dropsGain=" + entry.dropsGain);
+    }
+
     // ——————————————————— 潮涌单局最佳 ———————————————————
 
     /// <summary>

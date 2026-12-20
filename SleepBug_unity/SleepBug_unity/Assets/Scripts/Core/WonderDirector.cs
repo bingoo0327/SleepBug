@@ -122,7 +122,10 @@ public class WonderDirector : MonoBehaviour
         int drops = WonderCodex.DropRewardOf(e.Level);
         var trash = Object.FindObjectOfType<TrashSpawner>();
         if (trash != null && drops > 0)
+        {
             trash.AddDrops(drops);
+            RankBridge.Ensure().RecordDropGain(drops, "wonder");
+        }
 
         if (SurfaceWonder.I == null) return;
 

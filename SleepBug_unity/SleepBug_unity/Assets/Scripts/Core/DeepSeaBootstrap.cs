@@ -186,6 +186,9 @@ public class DeepSeaBootstrap : MonoBehaviour
         if (_gameplayLive) yield break;
         _gameplayLive = true;
 
+        // 主界面/主 HUD 就绪后延后一帧预热常用广告位（不阻塞首屏；编辑器/非微信为空操作）。
+        StartCoroutine(CoPreloadCommonAds());
+
         // 常驻试用到期监测（场景内只挂一个）
         if (GetComponent<MorphTrialWatcher>() == null)
             gameObject.AddComponent<MorphTrialWatcher>();
@@ -244,6 +247,16 @@ public class DeepSeaBootstrap : MonoBehaviour
         }
 
         SleepBugSave.I?.Flush("gameplay-live");
+    }
+
+    IEnumerator CoPreloadCommonAds()
+    {
+        yield return null;
+        SleepBugAd.Preload(SleepBugAd.ReasonTideDouble);
+        SleepBugAd.Preload(SleepBugAd.ReasonTideStamina);
+        SleepBugAd.Preload(SleepBugAd.ReasonMorphTrial);
+        SleepBugAd.Preload(SleepBugAd.ReasonRewardBox);
+        SleepBugAd.Preload(SleepBugAd.ReasonSignInMakeup);
     }
 
     IEnumerator PlayOfflineAfterGuide(string body)

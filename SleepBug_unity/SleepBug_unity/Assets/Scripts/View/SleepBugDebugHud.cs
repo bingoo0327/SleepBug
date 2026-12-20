@@ -23,7 +23,6 @@ public class SleepBugDebugHud : MonoBehaviour
     Slider _roseSlider;
     InputField _wonderIndexField;
     Text _wonderPickLabel;
-    Text _wonderCatalogLabel;
     bool _sliderDrag;
     bool _built;
 
@@ -110,6 +109,31 @@ public class SleepBugDebugHud : MonoBehaviour
         MakeButton(_panel.transform, "解锁全部角色",
             new Vector2(10f, y), new Vector2(320f, 36f),
             new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugUnlockAllForms);
+        y -= 44f;
+
+        // 背景音乐（调试专用：不走正式埋点）
+        MakeLabel(_panel.transform, "MusicTitle", 16, TextAnchor.MiddleLeft,
+            new Vector2(10f, y), new Vector2(300f, 24f)).text = "背景音乐";
+        y -= 26f;
+        MakeButton(_panel.transform, "解锁全部曲目",
+            new Vector2(10f, y), new Vector2(320f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugUnlockAllMusic);
+        y -= 40f;
+        var musicTracks = MusicService.Catalog();
+        int musicCount = musicTracks.Length;
+        float musicW = musicCount > 0 ? (320f - 8f * (musicCount - 1)) / musicCount : 100f;
+        for (int i = 0; i < musicCount; i++)
+        {
+            string trackId = musicTracks[i].Id;
+            string trackName = musicTracks[i].Name;
+            MakeButton(_panel.transform, trackName,
+                new Vector2(10f + (musicW + 8f) * i, y), new Vector2(musicW, 32f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => DebugPlayMusic(trackId, trackName));
+        }
+        y -= 38f;
+        MakeButton(_panel.transform, "重置音乐",
+            new Vector2(10f, y), new Vector2(320f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugResetMusic);
         y -= 44f;
 
         // 快捷 ±
@@ -233,52 +257,6 @@ public class SleepBugDebugHud : MonoBehaviour
             new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugLogWonderCatalog);
         y -= 34f;
 
-        // 新增 9 条快捷触发：Entries 按深度带排序，新增条目并非 22–30，按标题解析真实编号
-        MakeLabel(_panel.transform, "WonderNewTitle", 16, TextAnchor.MiddleLeft,
-            new Vector2(10f, y), new Vector2(320f, 24f)).text = "新增 9 条（实际编号见按钮）";
-        y -= 26f;
-        string[] newWonderTitles =
-        {
-            "化石珊瑚林", "盐晶峰", "青铜神树",
-            "背向的石像", "碟形残骸", "蛇颈龙骨",
-            "偕老同穴", "甲烷冰丘", "齿轮残件"
-        };
-        for (int i = 0; i < newWonderTitles.Length; i++)
-        {
-            int num = 0;
-            var entries = WonderCodex.Entries;
-            if (entries != null)
-            {
-                for (int j = 0; j < entries.Length; j++)
-                {
-                    if (entries[j].Title == newWonderTitles[i])
-                    {
-                        num = j + 1;
-                        break;
-                    }
-                }
-            }
-            if (num <= 0) continue;
-            int wonderNo = num;
-            var btn = MakeButton(_panel.transform, wonderNo + " " + newWonderTitles[i],
-                new Vector2(10f + (i % 3) * 108f, y - (i / 3) * 34f),
-                new Vector2(100f, 30f),
-                new Vector2(0f, 1f), new Vector2(0f, 1f));
-            btn.onClick.AddListener(() =>
-            {
-                if (wonderNo < 1 || wonderNo > WonderCount) return;
-                _wonderIndexField.text = wonderNo.ToString(CultureInfo.InvariantCulture);
-                RefreshWonderPickLabel();
-                DebugSpawnWonderSelected();
-            });
-        }
-        y -= 102f;
-
-        // 序号表：普通文本块，随外层面板一起滚动（不再嵌套 ScrollRect）
-        float catalogH = WonderCount * 18f + 8f;
-        BuildWonderCatalogBlock(_panel.transform, new Vector2(10f, y), 320f);
-        y -= catalogH + 12f;
-
         MakeButton(_panel.transform, "打开潮涌井",
             new Vector2(10f, y), new Vector2(156f, 36f),
             new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() =>
@@ -304,6 +282,28 @@ public class SleepBugDebugHud : MonoBehaviour
         MakeButton(_panel.transform, "重置本轮签到",
             new Vector2(10f, y), new Vector2(320f, 36f),
             new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugResetSignInCycle);
+        y -= 40f;
+        MakeButton(_panel.transform, "切到第 1 轮",
+            new Vector2(10f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => DebugSetSignInCycle(1));
+        MakeButton(_panel.transform, "切到第 2 轮",
+            new Vector2(174f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => DebugSetSignInCycle(2));
+        y -= 38f;
+        MakeButton(_panel.transform, "模拟明天 Day2",
+            new Vector2(10f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => DebugPreviewSignInDay(2));
+        MakeButton(_panel.transform, "模拟 Day7",
+            new Vector2(174f, y), new Vector2(156f, 34f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(() => DebugPreviewSignInDay(7));
+        y -= 38f;
+        MakeButton(_panel.transform, "模拟满轮下一轮",
+            new Vector2(10f, y), new Vector2(320f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugPreviewSignInNextCycle);
+        y -= 40f;
+        MakeButton(_panel.transform, "模拟 D3 领取",
+            new Vector2(10f, y), new Vector2(320f, 36f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f)).onClick.AddListener(DebugClaimSignInD3);
         y -= 40f;
 
         // —— 反应表情池陈列：仅预览 Resources/UI 下的占位图，不接头顶反应逻辑 ——
@@ -657,6 +657,46 @@ public class SleepBugDebugHud : MonoBehaviour
         Debug.Log("调试重置本轮签到完成");
     }
 
+    /// <summary>调试：切到指定签到周期（仅预览该周期 7 天档位，不发奖、不写正式埋点）。</summary>
+    void DebugSetSignInCycle(int cycleIndex)
+    {
+        SleepBugAudio.I?.Ui();
+        SignInService.DebugSetCycle(cycleIndex);
+        if (SignInPanel.IsOpen)
+            SignInPanel.Open();   // 同一 Page Id 复用内部 OnShown → Refresh + RefreshAll
+        Debug.Log("调试切换到签到第 " + cycleIndex + " 轮");
+    }
+
+    /// <summary>调试：预览跨天后第 dayIndex 天待签状态（不发奖、不写正式埋点）。</summary>
+    void DebugPreviewSignInDay(int dayIndex)
+    {
+        SleepBugAudio.I?.Ui();
+        SignInService.DebugPreviewDay(dayIndex);
+        if (SignInPanel.IsOpen)
+            SignInPanel.Open();   // 同一 Page Id 复用内部 OnShown → Refresh + RefreshAll
+        Debug.Log("调试模拟签到第 " + dayIndex + " 天待签完成");
+    }
+
+    /// <summary>调试：预览本轮签满后进入下一轮 Day1 待签状态（不发奖、不写正式埋点）。</summary>
+    void DebugPreviewSignInNextCycle()
+    {
+        SleepBugAudio.I?.Ui();
+        SignInService.DebugPreviewNextCycle();
+        if (SignInPanel.IsOpen)
+            SignInPanel.Open();   // 同一 Page Id 复用内部 OnShown → Refresh + RefreshAll
+        Debug.Log("调试模拟签到满轮进入下一轮完成");
+    }
+
+    /// <summary>调试：按当前周期真实发放 D3 奖励（音乐档解锁曲目，不写正式 signin_* 埋点）。</summary>
+    void DebugClaimSignInD3()
+    {
+        SleepBugAudio.I?.Ui();
+        SignInService.DebugClaimD3();
+        if (SignInPanel.IsOpen)
+            SignInPanel.Open();   // 同一 Page Id 复用内部 OnShown → Refresh + RefreshAll
+        Debug.Log("调试模拟领取当前周期 D3 奖励完成");
+    }
+
     void DebugUnlockAllForms()
     {
         SleepBugAudio.I?.Ui();
@@ -664,6 +704,34 @@ public class SleepBugDebugHud : MonoBehaviour
         if (MorphShopPanel.IsOpen)
             MorphShopPanel.Close();
         Debug.Log("调试解锁全部角色 ×" + n + "（可在形态商城切换）");
+    }
+
+    /// <summary>调试：一键解锁全部曲目（不上报 music_unlock）。</summary>
+    void DebugUnlockAllMusic()
+    {
+        SleepBugAudio.I?.Ui();
+        MusicService.DebugUnlockAll();
+        Debug.Log("调试解锁全部曲目 ×" + MusicService.Catalog().Length +
+                  "（当前 " + MusicService.NameOf(MusicService.CurrentId()) + "）");
+    }
+
+    /// <summary>调试：逐首试听切歌（不上报 music_select）。</summary>
+    void DebugPlayMusic(string id, string name)
+    {
+        SleepBugAudio.I?.Ui();
+        MusicService.DebugUnlockAll();
+        if (MusicService.DebugSetCurrent(id))
+            Debug.Log("调试试听切歌：" + name + " (" + id + ")");
+        else
+            Debug.LogWarning("调试切歌失败：" + name + " (" + id + ")");
+    }
+
+    /// <summary>调试：重置音乐进度到仅默认曲目（不上报埋点）。</summary>
+    void DebugResetMusic()
+    {
+        SleepBugAudio.I?.Ui();
+        MusicService.DebugResetMusic();
+        Debug.Log("调试重置音乐完成（当前 " + MusicService.NameOf(MusicService.CurrentId()) + "）");
     }
 
     int WonderCount => WonderCodex.Entries != null ? WonderCodex.Entries.Length : 0;
@@ -705,14 +773,6 @@ public class SleepBugDebugHud : MonoBehaviour
         _wonderPickLabel.text =
             "#" + one.ToString("00") + "  L" + e.Level + "  " + e.Title + "\n" +
             zone + " · " + form + (seen ? (" · 遇见×" + count) : " · 未见");
-
-        HighlightCatalogLine(one);
-    }
-
-    void HighlightCatalogLine(int oneBased)
-    {
-        if (_wonderCatalogLabel == null) return;
-        _wonderCatalogLabel.text = BuildWonderCatalogText(oneBased);
     }
 
     void DebugLogWonderCatalog()
@@ -753,18 +813,6 @@ public class SleepBugDebugHud : MonoBehaviour
             if (i < entries.Length - 1) sb.Append('\n');
         }
         return sb.ToString();
-    }
-
-    /// <summary>序号表普通文本块：高度按行数固定，随外层 ScrollRect 一起滚动。</summary>
-    void BuildWonderCatalogBlock(Transform parent, Vector2 anchoredPos, float width)
-    {
-        float h = WonderCount * 18f + 8f;
-        _wonderCatalogLabel = MakeLabel(parent, "WonderCatalogText", 12, TextAnchor.UpperLeft,
-            anchoredPos, new Vector2(width, h));
-        _wonderCatalogLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
-        _wonderCatalogLabel.verticalOverflow = VerticalWrapMode.Overflow;
-        _wonderCatalogLabel.color = new Color(0.75f, 0.88f, 0.95f, 0.95f);
-        _wonderCatalogLabel.text = BuildWonderCatalogText(1);
     }
 
     void DebugUnlockWonderSelected()

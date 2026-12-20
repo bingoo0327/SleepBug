@@ -120,10 +120,11 @@ public static class SleepBugTrack
     /// 编辑器/非微信只打日志；失败不影响游戏主流程。参数统一为 reason / 档位天次 / 奖励类型。
     /// </summary>
     public static void TrackEvent(string eventName, string reason = null, int day = 0,
-        string rewardType = null, int amount = 0, int cycle = 0, int streak = 0)
+        string rewardType = null, int amount = 0, int cycle = 0, int streak = 0,
+        string trackId = null)
     {
         if (string.IsNullOrEmpty(eventName)) return;
-        string payload = BuildEventPayload(reason, day, rewardType, amount, cycle, streak);
+        string payload = BuildEventPayload(reason, day, rewardType, amount, cycle, streak, trackId);
 
 #if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
         try
@@ -148,9 +149,11 @@ public static class SleepBugTrack
         public int amount;
         public int cycle;
         public int streak;
+        public string track_id;
     }
 
-    static string BuildEventPayload(string reason, int day, string rewardType, int amount, int cycle, int streak)
+    static string BuildEventPayload(string reason, int day, string rewardType, int amount, int cycle, int streak,
+        string trackId = null)
     {
         var p = new EventPayload
         {
@@ -160,6 +163,7 @@ public static class SleepBugTrack
             amount = amount,
             cycle = cycle,
             streak = streak,
+            track_id = trackId ?? "",
         };
         return JsonUtility.ToJson(p);
     }

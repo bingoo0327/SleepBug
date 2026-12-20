@@ -48,6 +48,9 @@ public static class SleepBugBuild
         AssignPreviewRefs();
         EditorSceneManager.SaveOpenScenes();
 
+        // 微信小游戏不走 BuildTo，导出前在此统一写入正式提审版本号。
+        PlayerSettings.bundleVersion = "1.1.0";
+
         var cfg = UnityUtil.GetEditorConf();
         if (cfg == null)
         {
@@ -551,7 +554,7 @@ public static class SleepBugBuild
         var apk = Path.Combine(Directory.GetCurrentDirectory(), relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(apk));
 
-        PlayerSettings.bundleVersion = "0.1.0";
+        PlayerSettings.bundleVersion = "1.1.0";
         PlayerSettings.productName = "深海助眠";
 
         var opts = new BuildPlayerOptions

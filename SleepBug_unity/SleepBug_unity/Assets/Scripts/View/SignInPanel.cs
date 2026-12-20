@@ -562,7 +562,13 @@ public class SignInPanel : MonoBehaviour
 
     void OnMakeupClicked()
     {
-        if (UiModalHost.IsBusy || SleepBugAd.Busy) return;
+        if (UiModalHost.IsBusy) return;
+        if (SleepBugAd.Busy)
+        {
+            _feedback = "广告加载中，请稍后再试";
+            RefreshAll();
+            return;
+        }
         var snap = SignInService.GetSnapshot();
         if (!snap.CanMakeup)
         {

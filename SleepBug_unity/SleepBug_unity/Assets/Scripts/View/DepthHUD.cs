@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -93,6 +94,28 @@ public class DepthHUD : MonoBehaviour
     Button _signInBtn, _rankBtn, _musicBtn;
     Image _signInDot;
     float _signInDotTimer;
+    RectTransform _topEntriesRoot;
+    Button _topEntriesToggleBtn;
+    Text _topEntriesToggleLabel;
+    bool _topEntriesExpanded = true;
+
+    // —— 左上三标签错峰入场/退场动画 ——
+    const float TopEntryAnimDuration = 0.18f;    // 单标签时长（秒，unscaled）
+    const float TopEntryAnimStagger  = 0.06f;    // 相邻标签错峰间隔（秒）
+    const float TopEntryAnimUpPx     = 16f;      // 起始位置相对固定槽位上移（设计 px）
+    const float TopEntryAnimScale    = 0.8f;     // 起始 scale（退场终点同值）
+
+    sealed class TopEntryItem
+    {
+        public Button button;
+        public RectTransform rect;
+        public CanvasGroup group;
+        public Vector2 basePos;
+        public Vector3 baseScale;
+    }
+
+    List<TopEntryItem> _topEntries;
+    Coroutine _topEntriesAnim;
 
     DriftSystem _drift;
     DepthZoneSystem _zones;
@@ -324,6 +347,25 @@ public class DepthHUD : MonoBehaviour
     /// </summary>
     void EnsureTopEntries(DepthHudView view)
     {
+        // 统一父容器：左上锚定，顶部较原 topInset=44 下移 50 → 94 设计 px（经 UiSlices.D 换算）。
+        const float leftInset = 18f;
+        const float topInset = 44f + 50f;
+        const float arrowRowH = 44f;
+        const float entryW = 64f;
+        const float entryH = 44f;
+        const float entryGap = 10f;
+        const float totalH = arrowRowH + entryGap + 3f * entryH + 2f * entryGap;
+        if (_topEntriesRoot == null && _canvas != null)
+        {
+            var rootGo = new GameObject("TopEntriesRoot");
+            rootGo.transform.SetParent(_canvas.transform, false);
+            _topEntriesRoot = rootGo.AddComponent<RectTransform>();
+            UiSlices.Anchor(_topEntriesRoot, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(UiSlices.D(leftInset), -UiSlices.D(topInset)),
+                UiSlices.Ds(entryW, totalH));
+            EnsureTopEntriesToggle(_topEntriesRoot, arrowRowH);
+        }
+
         if (view != null && _signInBtn == null) _signInBtn = view.signInButton;
         if (view != null && _rankBtn == null) _rankBtn = view.rankButton;
         if (_signInBtn == null)
@@ -346,22 +388,216 @@ public class DepthHUD : MonoBehaviour
         BindClick(_rankBtn, () => OnHudTap(null, () => RankPanel.Open()));
         BindClick(_musicBtn, () => OnHudTap(null, () => MusicPanel.Open()));
         HideNamedChild(_canvas != null ? _canvas.transform : null, "RankBtn");
+
+        CacheTopEntries();
+
+        // 每次进入主界面默认展开，不写存档（首次直接落到展开态，不播动画）。
+        _topEntriesExpanded = true;
+        ApplyTopEntriesState(false);
+    }
+
+    /// <summary>折叠按钮：容器内第一行，透明命中板 + 单个文字按钮（展开「收起」/ 收起「展开」）。</summary>
+    void EnsureTopEntriesToggle(RectTransform parent, float rowH)
+    {
+        var hit = MakeClearHit(parent, "TopEntriesToggle");
+        UiSlices.Anchor(hit.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            Vector2.zero, UiSlices.Ds(64f, rowH));
+        var btn = hit.gameObject.AddComponent<Button>();
+        btn.transition = Selectable.Transition.None;
+        btn.targetGraphic = hit;
+        _topEntriesToggleBtn = btn;
+
+        // 字体比三标签稍粗一档：走 UiFontBold（小赖单字重，NewText 不叠 Unity 伪粗），字号 16。
+        var label = NewText(hit.transform, "Label", Mathf.RoundToInt(UiSlices.D(16f)),
+            FontStyle.Bold, TextAnchor.MiddleCenter);
+        UiSlices.Anchor(label.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, UiSlices.Ds(64f, rowH));
+        label.color = new Color(0.91f, 0.957f, 1f, 0.92f);
+        label.text = "收起";
+        _topEntriesToggleLabel = label;
+
+        BindClick(_topEntriesToggleBtn, ToggleTopEntries);
+    }
+
+    /// <summary>收集三标签动画节点：运行时挂/复用 CanvasGroup，记录固定槽位与基础缩放。</summary>
+    void CacheTopEntries()
+    {
+        _topEntries = new List<TopEntryItem>();
+        AddTopEntry(_signInBtn);
+        AddTopEntry(_rankBtn);
+        AddTopEntry(_musicBtn);
+    }
+
+    void AddTopEntry(Button btn)
+    {
+        if (btn == null) return;
+        var rt = btn.transform as RectTransform;
+        if (rt == null) return;
+        var group = btn.GetComponent<CanvasGroup>();
+        if (group == null) group = btn.gameObject.AddComponent<CanvasGroup>();
+        _topEntries.Add(new TopEntryItem
+        {
+            button = btn,
+            rect = rt,
+            group = group,
+            basePos = rt.anchoredPosition,
+            baseScale = rt.localScale,
+        });
+    }
+
+    void ToggleTopEntries()
+    {
+        _topEntriesExpanded = !_topEntriesExpanded;
+        ApplyTopEntriesState(true);
+    }
+
+    void UpdateTopEntriesToggleLabel()
+    {
+        if (_topEntriesToggleLabel != null)
+            _topEntriesToggleLabel.text = _topEntriesExpanded ? "收起" : "展开";
+    }
+
+    /// <summary>按目标状态立即复位三标签（无动画）。</summary>
+    void SnapTopEntries(bool expanded)
+    {
+        if (_topEntries == null) return;
+        Vector2 up = new Vector2(0f, UiSlices.D(TopEntryAnimUpPx));
+        for (int i = 0; i < _topEntries.Count; i++)
+        {
+            var it = _topEntries[i];
+            if (it.button == null) continue;
+            bool active = expanded;
+            it.button.gameObject.SetActive(active);
+            it.rect.anchoredPosition = active ? it.basePos : it.basePos + up;
+            it.rect.localScale = active ? it.baseScale : it.baseScale * TopEntryAnimScale;
+            it.group.alpha = active ? 1f : 0f;
+            it.group.blocksRaycasts = active;
+            it.group.interactable = active;
+            it.button.interactable = active;
+        }
+    }
+
+    /// <summary>展开/收起：文案即时切换；animated=false 时直接落到目标态。</summary>
+    void ApplyTopEntriesState(bool animated)
+    {
+        UpdateTopEntriesToggleLabel();
+        if (_topEntriesAnim != null)
+        {
+            StopCoroutine(_topEntriesAnim);
+            _topEntriesAnim = null;
+        }
+        if (_topEntries == null || _topEntries.Count == 0 || !animated)
+        {
+            SnapTopEntries(_topEntriesExpanded);
+            return;
+        }
+        _topEntriesAnim = StartCoroutine(CoAnimateTopEntries(_topEntriesExpanded));
+    }
+
+    /// <summary>
+    /// 三标签错峰动画（unscaledTime）：展开 签到→海榜→音乐 自上而下落入槽位；
+    /// 收起 音乐→海榜→签到 反向错峰收回，结束后 SetActive(false) 并关闭交互。
+    /// </summary>
+    System.Collections.IEnumerator CoAnimateTopEntries(bool expand)
+    {
+        int n = _topEntries.Count;
+        Vector2 up = new Vector2(0f, UiSlices.D(TopEntryAnimUpPx));
+
+        // 复位到本次动画起点：展开从隐藏态起；收起先把所有标签复位为完全展开态作退场起点。
+        for (int i = 0; i < n; i++)
+        {
+            var it = _topEntries[i];
+            it.button.gameObject.SetActive(true);
+            it.group.blocksRaycasts = false;
+            it.group.interactable = false;
+            it.button.interactable = false;
+            if (expand)
+            {
+                it.rect.anchoredPosition = it.basePos + up;
+                it.rect.localScale = it.baseScale * TopEntryAnimScale;
+                it.group.alpha = 0f;
+            }
+            else
+            {
+                it.rect.anchoredPosition = it.basePos;
+                it.rect.localScale = it.baseScale;
+                it.group.alpha = 1f;
+            }
+        }
+
+        float elapsed = 0f;
+        while (true)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            bool allDone = true;
+            for (int i = 0; i < n; i++)
+            {
+                var it = _topEntries[i];
+                int order = expand ? i : (n - 1 - i);
+                float delay = order * TopEntryAnimStagger;
+                float t = Mathf.Clamp01((elapsed - delay) / TopEntryAnimDuration);
+                float e = 1f - Mathf.Pow(1f - t, 3f);   // EaseOut cubic
+                if (expand)
+                {
+                    it.group.alpha = e;
+                    it.rect.localScale = Vector3.LerpUnclamped(it.baseScale * TopEntryAnimScale, it.baseScale, e);
+                    it.rect.anchoredPosition = Vector2.LerpUnclamped(it.basePos + up, it.basePos, e);
+                }
+                else
+                {
+                    it.group.alpha = 1f - e;
+                    it.rect.localScale = Vector3.LerpUnclamped(it.baseScale, it.baseScale * TopEntryAnimScale, e);
+                    it.rect.anchoredPosition = Vector2.LerpUnclamped(it.basePos, it.basePos + up, e);
+                }
+                it.group.blocksRaycasts = false;
+                it.group.interactable = false;
+                it.button.interactable = false;
+                if (t < 1f) allDone = false;
+            }
+            if (allDone) break;
+            yield return null;
+        }
+
+        for (int i = 0; i < n; i++)
+        {
+            var it = _topEntries[i];
+            if (expand)
+            {
+                it.group.alpha = 1f;
+                it.rect.localScale = it.baseScale;
+                it.rect.anchoredPosition = it.basePos;
+                it.group.blocksRaycasts = true;
+                it.group.interactable = true;
+                it.button.interactable = true;
+            }
+            else
+            {
+                it.group.alpha = 0f;
+                it.rect.localScale = it.baseScale * TopEntryAnimScale;
+                it.rect.anchoredPosition = it.basePos + up;
+                it.group.blocksRaycasts = false;
+                it.group.interactable = false;
+                it.button.interactable = false;
+                it.button.gameObject.SetActive(false);
+            }
+        }
+        _topEntriesAnim = null;
     }
 
     Button MakeTopEntry(string goName, string label, int slot, bool withDot, out Image dot)
     {
         dot = null;
-        // 左上竖排：同一左边距、同一顶部安全偏移，按槽位向下排（设计 px，经 UiSlices.D 换算）。
-        const float topInset = 44f;
-        const float leftInset = 18f;
+        // 左上竖排：挂在 TopEntriesRoot 内，箭头行（44）之下按槽位向下排（设计 px，经 UiSlices.D 换算）。
+        const float arrowRowH = 44f;
         const float entryW = 64f;
         const float entryH = 44f;
         const float entryGap = 10f;
+        Transform parent = _topEntriesRoot != null ? (Transform)_topEntriesRoot : _canvas.transform;
         var go = new GameObject(goName);
-        go.transform.SetParent(_canvas.transform, false);
+        go.transform.SetParent(parent, false);
         var rt = go.AddComponent<RectTransform>();
         UiSlices.Anchor(rt, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-            new Vector2(UiSlices.D(leftInset), -UiSlices.D(topInset + slot * (entryH + entryGap))),
+            new Vector2(0f, -UiSlices.D(arrowRowH + entryGap + slot * (entryH + entryGap))),
             UiSlices.Ds(entryW, entryH));
         var hit = go.AddComponent<Image>();
         hit.sprite = UiSlices.White();
@@ -1006,6 +1242,14 @@ public class DepthHUD : MonoBehaviour
         // HUD 被整体隐藏时动画随之中断；真实水滴已入账，重新显示时直接落到真实值。
         _gainActive = false;
         ResetGainIconScale();
+        // 三标签动画中断并复位到当前目标状态（展开/收起），避免停在中间帧。
+        if (_topEntriesAnim != null)
+        {
+            StopCoroutine(_topEntriesAnim);
+            _topEntriesAnim = null;
+        }
+        UpdateTopEntriesToggleLabel();
+        SnapTopEntries(_topEntriesExpanded);
     }
 
     /// <summary>水滴图标屏幕坐标（供垃圾飞向芯片）。</summary>

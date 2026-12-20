@@ -51,6 +51,7 @@ public class RewardBoxSpawner : MonoBehaviour
     bool _active;
     bool _tapping;           // 已点击、等待确认/广告回调；期间不再命中
     GameObject _adConfirm;   // 「是否看广告」确认窗；同一时间只允许一个
+    Text _adConfirmMsg;      // 确认窗正文；忙锁时借它显示“稍后再试”提示
     float _spawnTimer;
     float _interval;
     float _velX;
@@ -389,6 +390,7 @@ public class RewardBoxSpawner : MonoBehaviour
         msgText.lineSpacing = 1.2f;
         // 2026-12-12：字距在 0.09 基础上再放宽 50%（0.09 × 1.5 = 0.135），行距与字号不动。
         SurfaceWonderLetterSpacing.Ensure(msgText, 0.135f, true);
+        _adConfirmMsg = msgText;
 
         // 2026-12-12：按钮整体 ×1.2。两按钮间距等比放大（36 → 43.2），
         // 中心横移 ±(144 + 43.2) / 2 = ±93.6；纵向下移 4.4 使按钮顶边保持在原位，不压提示文字。
@@ -415,13 +417,14 @@ public class RewardBoxSpawner : MonoBehaviour
     void ConfirmAd()
     {
         if (!_tapping) return;
-        DestroyAdConfirm();
         if (SleepBugAd.Busy)
         {
-            _tapping = false;
-            Recycle();
+            // 忙锁时不得静默回收宝箱：保留确认窗与入口，在现窗正文提示稍后再试。
+            if (_adConfirmMsg != null)
+                _adConfirmMsg.text = "广告加载中，请稍后再试";
             return;
         }
+        DestroyAdConfirm();
         SleepBugAd.ShowRewarded(SleepBugAd.ReasonRewardBox, OnAdDone);
     }
 
@@ -430,6 +433,7 @@ public class RewardBoxSpawner : MonoBehaviour
         if (_adConfirm == null) return;
         Destroy(_adConfirm);
         _adConfirm = null;
+        _adConfirmMsg = null;
     }
 
     void OnAdDone(bool ok)
@@ -581,7 +585,11 @@ public class RewardBoxSpawner : MonoBehaviour
     {
         var trash = FindObjectOfType<TrashSpawner>();
         int from = trash != null ? trash.WaterDrops : 0;
-        if (trash != null) trash.AddDrops(n);
+        if (trash != null)
+        {
+            trash.AddDrops(n);
+            RankBridge.Ensure().RecordDropGain(n, "reward-box");
+        }
         int to = trash != null ? trash.WaterDrops : from + n;
 
         SleepBugAudio.I?.PlaySfx(SleepBugAssets.SfxDropTick, 0.40f);

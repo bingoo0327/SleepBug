@@ -602,6 +602,64 @@ public class JellyViewController : MonoBehaviour
         return true;
     }
 
+    /// <summary>
+    /// 点戳本体（Up 上浮中）：随机选 Idle2/Idle3，立即打断上浮并停在当前位置播反应待机。
+    /// Idle 复用 TryPlayReaction；Charge 蓄力中维持现状不打断，返回 false。
+    /// 两条反应态都缺失时返回 false，不打断、维持原有流程。
+    /// </summary>
+    public bool TryPlayReactionInterrupt()
+    {
+        if (_instance == null || !HasAnim) return false;
+        if (_phase == Phase.Idle)
+            return TryPlayReaction();
+        if (_phase != Phase.Up)
+            return false;
+
+        string state = ReactionStates[Random.Range(0, ReactionStates.Length)];
+        if (!HasState(state)) return false;
+
+        // 当前位置作为新基准：不瞬移、不补完未走位移、不回退
+        _basePos = _instance.transform.position;
+        yawDegrees = Mathf.DeltaAngle(0f, _instance.transform.eulerAngles.y);
+        _upStarted = false;
+        _pendingCharge = false;
+        _holding = false;
+        _fingerDown = false;
+        _upReplayPress = false;
+        _upReplayScreenPos = Vector3.zero;
+        _holdSuspended = false;
+        _suspendScreenPos = Vector3.zero;
+        _holdResumePending = false;
+        _interruptBlend = false;
+        _idleHandoff = false;
+        _longRise = false;
+        _pressAt = -1f;
+        _holdEmitting = false;
+        _chargeSfxPlayed = false;
+        ResetChargeTier();
+        _riseMul = 1f;
+        _holdDeformT = 0f;
+        _holdSquash = 0f;
+        _holdSink = 0f;
+        _holdSinkT = 0f;
+        _bubbleTrailAcc = 0f;
+        _snow?.EndRise();
+        EndHoldParticles();
+        SleepBugAudio.I?.StopAnimSfx();
+        SetHold(false);
+
+        _phase = Phase.Reaction;
+        _anim.ResetTrigger(GoParam);
+        _anim.CrossFadeInFixedTime(state, ReactionBlend, 0, 0f);
+        SleepBugAudio.I?.PlayReaction(_form.Id);
+        if (state == ReactionIdle3)
+        {
+            ShowAlertMark();
+            SleepBugAudio.I?.PlayUiAlert();
+        }
+        return true;
+    }
+
     /// <summary>反应启动成功：显示头顶表情（五形态通用，加载失败静默跳过）。</summary>
     void ShowAlertMark()
     {

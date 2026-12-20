@@ -86,8 +86,35 @@ public static class SleepBugAd
         !string.IsNullOrEmpty(AdUnitTideStamina) &&
         !string.IsNullOrEmpty(AdUnitRewardBox);
 
-    /// <summary>正在播广告（防重入）。</summary>
+    /// <summary>正在播广告（含加载/展示全过程，防重入）。</summary>
     public static bool Busy => _busy;
+
+    /// <summary>广告请求进行中但尚未真正展示（加载阶段；入口可用于置灰或提示“广告加载中”）。</summary>
+    public static bool IsLoading => _busy && (SleepBugAdHost.I == null || !SleepBugAdHost.I.AdShown);
+
+    /// <summary>当前进行中的广告 reason；空闲时为 null。</summary>
+    public static string CurrentReason => _activeReason;
+
+    /// <summary>
+    /// 提前创建实例并拉取广告素材（仅微信端生效；编辑器/非微信忽略）。
+    /// 只创建/加载，不 Show、不弹广告、不写奖励埋点；失败静默，下次 Show 按现有失败重建逻辑重新拉取。
+    /// </summary>
+    public static void Preload(string reason)
+    {
+#if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
+        if (!IsKnownReason(reason) || !TryGetAdUnitId(reason, out _)) return;
+        try
+        {
+            SleepBugAdHost.Ensure().Preload(reason);
+        }
+        catch (Exception e)
+        {
+            Debug.Log("[SleepBugAd] 预热失败已忽略 reason=" + reason + " " + e.Message);
+        }
+#else
+        // 编辑器 / 非微信：无预热，保持 0.35s stub 行为不变。
+#endif
+    }
 
     /// <summary>
     /// 播放一支激励视频。<paramref name="onDone"/> 一定在主线程回调；true=完整看完，false=中途关闭/失败/占位走 stub。
@@ -129,7 +156,7 @@ public static class SleepBugAd
         _busy = true;
         try
         {
-            SleepBugAdHost.Ensure().Show(reason, ok => Complete(reason, nonce, ok, onDone));
+            SleepBugAdHost.Ensure().Show(reason, nonce, ok => Complete(reason, nonce, ok, onDone));
         }
         catch (Exception e)
         {
@@ -166,12 +193,28 @@ public class SleepBugAdHost : MonoBehaviour
     readonly object _gate = new object();
     Action<bool> _current;
     string _currentReason;
+    string _pendingNonce;
     bool _completed;
     bool _hasPending;
     bool _pendingOk;
+    bool _shown;
+
+    /// <summary>当前请求的广告是否已回调 Show 成功（加载结束、进入展示/播放阶段）。</summary>
+    public bool AdShown
+    {
+        get { lock (_gate) { return _shown; } }
+    }
 
 #if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
+    const float LoadTimeoutSeconds = 10f;
+    const float PlayTimeoutSeconds = 120f;
+
     readonly Dictionary<string, WXRewardedVideoAd> _ads = new Dictionary<string, WXRewardedVideoAd>();
+    // reason -> 本次 Show 的 nonce；用于把缓存的广告实例回调绑定到当前请求并隔离迟到旧回调。
+    readonly Dictionary<string, string> _adShowNonce = new Dictionary<string, string>();
+    string _shownNonce;
+    Coroutine _loadTimeoutCo;
+    Coroutine _playTimeoutCo;
 #endif
 
     public static SleepBugAdHost I => _i;
@@ -213,39 +256,140 @@ public class SleepBugAdHost : MonoBehaviour
 #endif
     }
 
-    public void Show(string reason, Action<bool> onDone)
+    public void Show(string reason, string nonce, Action<bool> onDone)
     {
         _current = onDone;
         _currentReason = reason;
         _completed = false;
-        lock (_gate) { _hasPending = false; }
+        lock (_gate)
+        {
+            _hasPending = false;
+            _pendingNonce = nonce;
+            _shown = false;
+#if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
+            _shownNonce = null;
+#endif
+        }
+        CancelTimeouts();
 
         // 再兜一层：未知 reason / 无广告位不落 stub，直接失败关闭。
         if (!SleepBugAd.IsKnownReason(reason) || !SleepBugAd.TryGetAdUnitId(reason, out _))
         {
             Debug.LogWarning("[SleepBugAd] Host 拒绝播放：reason=" + reason);
-            QueueResult(false);
+            QueueResult(nonce, false);
             return;
         }
 
 #if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
         if (SleepBugAd.TryGetAdUnitId(reason, out var adUnitId))
         {
-            ShowWeChat(reason, adUnitId);
+            ShowWeChat(reason, adUnitId, nonce);
             return;
         }
 #endif
-        StartCoroutine(CoStub(reason));
+        StartCoroutine(CoStub(reason, nonce));
     }
 
-    IEnumerator CoStub(string reason)
+    IEnumerator CoStub(string reason, string nonce)
     {
         Debug.Log("[SleepBugAd][Stub] reason=" + reason + "，0.35s 后返回 true");
         yield return new WaitForSecondsRealtime(0.35f);
-        QueueResult(true);
+        QueueResult(nonce, true);
+    }
+
+    /// <summary>取消当前请求的加载/播放超时协程（仅微信端有计时；需在主线程调用）。</summary>
+    void CancelTimeouts()
+    {
+#if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
+        if (_loadTimeoutCo != null)
+        {
+            StopCoroutine(_loadTimeoutCo);
+            _loadTimeoutCo = null;
+        }
+        if (_playTimeoutCo != null)
+        {
+            StopCoroutine(_playTimeoutCo);
+            _playTimeoutCo = null;
+        }
+#endif
     }
 
 #if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
+    /// <summary>预热：仅创建实例并拉取素材，不 Show、不写埋点；失败静默，下次 Show 自动重建。</summary>
+    public void Preload(string reason)
+    {
+        if (!SleepBugAd.IsKnownReason(reason) || !SleepBugAd.TryGetAdUnitId(reason, out var adUnitId)) return;
+        if (_ads.TryGetValue(reason, out var cached) && cached != null) return;
+        try
+        {
+            var ad = EnsureAd(reason, adUnitId);
+            if (ad != null)
+                Debug.Log("[SleepBugAd] 预热已发起 reason=" + reason);
+        }
+        catch (Exception e)
+        {
+            Debug.Log("[SleepBugAd] 预热失败已忽略 reason=" + reason + " " + e.Message);
+        }
+    }
+
+    void StartLoadTimeout(string reason, string nonce)
+    {
+        if (_loadTimeoutCo != null) StopCoroutine(_loadTimeoutCo);
+        _loadTimeoutCo = StartCoroutine(CoLoadTimeout(reason, nonce));
+    }
+
+    IEnumerator CoLoadTimeout(string reason, string nonce)
+    {
+        yield return new WaitForSecondsRealtime(LoadTimeoutSeconds);
+        _loadTimeoutCo = null;
+        if (!IsPendingRequest(reason, nonce)) yield break;
+        OnTimeout(reason, nonce, "加载超时(" + LoadTimeoutSeconds + "s)");
+    }
+
+    void StartPlayTimeout(string reason, string nonce)
+    {
+        if (_playTimeoutCo != null) StopCoroutine(_playTimeoutCo);
+        _playTimeoutCo = StartCoroutine(CoPlayTimeout(reason, nonce));
+    }
+
+    IEnumerator CoPlayTimeout(string reason, string nonce)
+    {
+        yield return new WaitForSecondsRealtime(PlayTimeoutSeconds);
+        _playTimeoutCo = null;
+        if (!IsPendingRequest(reason, nonce)) yield break;
+        OnTimeout(reason, nonce, "前台播放兜底(" + PlayTimeoutSeconds + "s)");
+    }
+
+    bool IsPendingRequest(string reason, string nonce)
+    {
+        lock (_gate)
+        {
+            if (_completed || string.IsNullOrEmpty(nonce) || nonce != _pendingNonce) return false;
+            return _adShowNonce.TryGetValue(reason, out var n) && n == nonce;
+        }
+    }
+
+    void OnTimeout(string reason, string nonce, string timeoutKind)
+    {
+        Debug.LogWarning("[SleepBugAd] " + timeoutKind + " 兜底复位 reason=" + reason);
+        lock (_gate)
+        {
+            if (_completed || string.IsNullOrEmpty(nonce) || nonce != _pendingNonce) return;
+            if (_adShowNonce.TryGetValue(reason, out var n) && n == nonce)
+                _adShowNonce.Remove(reason);
+        }
+        // 走既有 QueueResult -> Update -> Complete 路径，统一复位 busy / 请求态并回调 ok=false。
+        QueueResult(nonce, false);
+    }
+
+    string GetAdShowNonce(string reason)
+    {
+        lock (_gate)
+        {
+            return _adShowNonce.TryGetValue(reason, out var n) ? n : null;
+        }
+    }
+
     WXRewardedVideoAd EnsureAd(string reason, string adUnitId)
     {
         if (_ads.TryGetValue(reason, out var cached) && cached != null) return cached;
@@ -268,16 +412,25 @@ public class SleepBugAdHost : MonoBehaviour
         {
             bool ended = res != null && res.isEnded;
             Debug.Log("[SleepBugAd] OnClose reason=" + reason + " isEnded=" + ended);
-            QueueResult(ended);
+            QueueResult(GetAdShowNonce(reason), ended);
         });
         ad.OnError(err =>
         {
+            string nonce = GetAdShowNonce(reason);
+            if (nonce == null)
+            {
+                // 预热/空闲态失败：静默回收实例，不报错、不弹窗，下次 Show 重新拉取。
+                Debug.Log("[SleepBugAd] OnError(预热/空闲) 静默回收 reason=" + reason +
+                          " errMsg=" + (err != null ? err.errMsg : "null"));
+                DisposeAd(reason, ad);
+                return;
+            }
             Debug.LogWarning("[SleepBugAd] OnError reason=" + reason +
                              " errCode=" + (err != null ? err.errCode.ToString() : "null") +
                              " errMsg=" + (err != null ? err.errMsg : "null"));
             // 微信激励视频拉取失败后实例会持续 reject，必须销毁，下次重新 Create 拉取。
             DisposeAd(reason, ad);
-            QueueResult(false);
+            QueueResult(nonce, false);
         });
 
         _ads[reason] = ad;
@@ -309,42 +462,96 @@ public class SleepBugAdHost : MonoBehaviour
         }
     }
 
-    void ShowWeChat(string reason, string adUnitId)
+    void ShowWeChat(string reason, string adUnitId, string nonce)
     {
         var ad = EnsureAd(reason, adUnitId);
         if (ad == null)
         {
             Debug.LogWarning("[SleepBugAd] CreateRewardedVideoAd 失败 reason=" + reason);
-            QueueResult(false);
+            QueueResult(nonce, false);
             return;
         }
+        lock (_gate) { _adShowNonce[reason] = nonce; }
+        // 加载超时 10s：Show 后 10s 内未收到 Show 成功 / OnClose / OnError 则按失败复位。
+        StartLoadTimeout(reason, nonce);
         ad.Show(
-            res => { Debug.Log("[SleepBugAd] Show 成功 reason=" + reason); },
+            res =>
+            {
+                Debug.Log("[SleepBugAd] Show 成功 reason=" + reason);
+                lock (_gate)
+                {
+                    if (_completed || nonce != _pendingNonce) return;
+                    if (!_adShowNonce.TryGetValue(reason, out var n) || n != nonce) return;
+                    _shown = true;
+                    _shownNonce = nonce;
+                }
+            },
             res =>
             {
                 Debug.LogWarning("[SleepBugAd] Show 失败 reason=" + reason +
                                  " errMsg=" + (res != null ? res.errMsg : "null"));
+                if (!IsPendingRequest(reason, nonce))
+                {
+                    Debug.Log("[SleepBugAd] 忽略过期 Show 失败回调 reason=" + reason);
+                    return;
+                }
                 // Show 失败同样说明该实例已失效，销毁后下次重新拉取。
                 DisposeAd(reason, ad);
-                QueueResult(false);
+                QueueResult(nonce, false);
             });
     }
 #endif
 
     /// <summary>SDK 回调（可能在 JS 线程）只写标志；由 Update 在主线程统一回 UI。</summary>
-    void QueueResult(bool ok)
+    void QueueResult(string nonce, bool ok)
     {
+        bool ignored = false;
         lock (_gate)
         {
             if (_completed) return;
-            _completed = true;
-            _pendingOk = ok;
-            _hasPending = true;
+            if (string.IsNullOrEmpty(nonce) || nonce != _pendingNonce)
+            {
+                ignored = true;
+            }
+            else
+            {
+                _completed = true;
+                _pendingOk = ok;
+                _hasPending = true;
+            }
         }
+        if (ignored)
+            Debug.Log("[SleepBugAd] 忽略迟到/重复/不匹配的广告回调");
     }
 
     void Update()
     {
+#if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
+        // Show 成功回调可能来自 SDK 线程：主线程收到标记后取消加载超时，改挂 120s 前台播放兜底。
+        string shownNonce = null;
+        lock (_gate)
+        {
+            if (_shown && !string.IsNullOrEmpty(_shownNonce))
+            {
+                shownNonce = _shownNonce;
+                _shownNonce = null;
+            }
+        }
+        if (shownNonce != null)
+        {
+            string shownReason = _currentReason;
+            if (shownReason != null && IsPendingRequest(shownReason, shownNonce))
+            {
+                if (_loadTimeoutCo != null)
+                {
+                    StopCoroutine(_loadTimeoutCo);
+                    _loadTimeoutCo = null;
+                }
+                StartPlayTimeout(shownReason, shownNonce);
+            }
+        }
+#endif
+
         bool has;
         bool ok;
         lock (_gate)
@@ -352,9 +559,23 @@ public class SleepBugAdHost : MonoBehaviour
             has = _hasPending;
             ok = _pendingOk;
             _hasPending = false;
+            if (has)
+            {
+#if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
+                string nonce = _pendingNonce;
+                _shownNonce = null;
+                if (!string.IsNullOrEmpty(nonce) && _currentReason != null &&
+                    _adShowNonce.TryGetValue(_currentReason, out var n) && n == nonce)
+                    _adShowNonce.Remove(_currentReason);
+#endif
+                _pendingNonce = null;
+                _completed = false;
+                _shown = false;
+            }
         }
         if (!has) return;
 
+        CancelTimeouts();
         var cb = _current;
         var reason = _currentReason;
         _current = null;

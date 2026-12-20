@@ -237,6 +237,7 @@ public class TideWellPreview : MonoBehaviour
     bool _settleDoubled;
     int _settleBaseScore;
     Coroutine _flipCo;
+    Coroutine _settleHintCo;
     bool _adPlaying;
 
     // 退出确认弹窗（中途退出收获不保全）与离场状态
@@ -317,6 +318,8 @@ public class TideWellPreview : MonoBehaviour
             // 切场景后重绑 Listener + 进潮涌井 BGM；再延后一帧巩固（防第二局 Listener 未就绪）
             audio?.EnterTideBgm();
             StartCoroutine(CoEnsureTideAudio());
+            // 进入潮涌井延后一帧预热结算双倍广告位（不阻塞首帧/场景构建）。
+            StartCoroutine(CoPreloadSettleAd());
             BeginNewRun();
             ResetRound(keepRound: false);
             SpawnInitialTrash();
@@ -330,6 +333,12 @@ public class TideWellPreview : MonoBehaviour
         var audio = EnsureAudio();
         // 相机/Listener 已就绪后再强制进潮涌井音频态
         audio?.EnterTideBgm();
+    }
+
+    System.Collections.IEnumerator CoPreloadSettleAd()
+    {
+        yield return null;
+        SleepBugAd.Preload(SleepBugAd.ReasonTideDouble);
     }
 
     static SleepBugAudio EnsureAudio()
@@ -363,6 +372,7 @@ public class TideWellPreview : MonoBehaviour
         _settleDoubled = false;
         _settleBaseScore = 0;
         _flipCo = null;
+        _settleHintCo = null;
         _adPlaying = false;
         _playHud = null;
         _scoreLabel = null;
@@ -3497,6 +3507,11 @@ public class TideWellPreview : MonoBehaviour
             StopCoroutine(_flipCo);
             _flipCo = null;
         }
+        if (_settleHintCo != null)
+        {
+            StopCoroutine(_settleHintCo);
+            _settleHintCo = null;
+        }
         if (_settleScore != null) _settleScore.rectTransform.localScale = Vector3.one;
         _adPlaying = false;
         if (_settleRoot != null) _settleRoot.SetActive(false);
@@ -3506,6 +3521,16 @@ public class TideWellPreview : MonoBehaviour
     void ShowSettlePanel()
     {
         if (_settleRoot == null) return;
+        if (_flipCo != null)
+        {
+            StopCoroutine(_flipCo);
+            _flipCo = null;
+        }
+        if (_settleHintCo != null)
+        {
+            StopCoroutine(_settleHintCo);
+            _settleHintCo = null;
+        }
         if (_settleHud != null && _settleHud.titleText != null)
             _settleHud.titleText.text = _timeUp ? "时间到" : "结算";
         _settleDoubled = false;
@@ -3672,8 +3697,20 @@ public class TideWellPreview : MonoBehaviour
     void OnSettleDouble()
     {
         if (_leaving || _settleDoubled || _adPlaying || _settleBaseScore <= 0) return;
+        if (SleepBugAd.Busy)
+        {
+            ShowSettleAdHint("广告加载中，请稍候…");
+            return;
+        }
         _adPlaying = true;
         EnsureAudio()?.Ui();
+        if (_settleHintCo != null)
+        {
+            StopCoroutine(_settleHintCo);
+            _settleHintCo = null;
+        }
+        if (_settleHud != null && _settleHud.doubleLabel != null)
+            _settleHud.doubleLabel.text = "看广告双倍";
         if (_settleDoubleBtn != null) _settleDoubleBtn.interactable = false;
         if (_settleHud != null && _settleHud.confirmButton != null)
             _settleHud.confirmButton.interactable = false;   // 广告 / 翻转期间锁「确定」
@@ -3688,6 +3725,7 @@ public class TideWellPreview : MonoBehaviour
                 if (_settleHud != null && _settleHud.confirmButton != null)
                     _settleHud.confirmButton.interactable = true;
                 Debug.Log("[TideSettle] 广告未看完，取消双倍");
+                ShowSettleAdHint("广告未看完，请稍后再试");
                 return;
             }
 
@@ -3705,6 +3743,29 @@ public class TideWellPreview : MonoBehaviour
             RefreshSideHud();
             _flipCo = StartCoroutine(CoFlipSettleScore(_settleBaseScore, _score, 0.55f));
         });
+    }
+
+    /// <summary>结算按钮上的短提示：复用双倍按钮文字短暂展示，随后恢复，不新增 UI 节点。</summary>
+    void ShowSettleAdHint(string msg)
+    {
+        if (_settleHud == null || _settleHud.doubleLabel == null) return;
+        if (_settleHintCo != null) StopCoroutine(_settleHintCo);
+        _settleHintCo = StartCoroutine(CoSettleAdHint(msg));
+    }
+
+    System.Collections.IEnumerator CoSettleAdHint(string msg)
+    {
+        var label = _settleHud != null ? _settleHud.doubleLabel : null;
+        if (label == null)
+        {
+            _settleHintCo = null;
+            yield break;
+        }
+        label.text = msg;
+        yield return new WaitForSecondsRealtime(1.8f);
+        if (_settleHud != null && _settleHud.doubleLabel == label && !_settleDoubled && _settleBaseScore > 0)
+            label.text = "看广告双倍";
+        _settleHintCo = null;
     }
 
     System.Collections.IEnumerator CoFlipSettleScore(int from, int to, float dur)
@@ -3765,12 +3826,19 @@ public class TideWellPreview : MonoBehaviour
     {
         if (n <= 0) return;
         var trash = Object.FindObjectOfType<TrashSpawner>();
-        if (trash != null) trash.AddDrops(n);
+        if (trash != null)
+        {
+            trash.AddDrops(n);
+            RankBridge.Ensure().RecordDropGain(n, "tide-settle-bonus");
+        }
         else
         {
             var save = SleepBugSave.Ensure();
             if (save != null && save.Data != null)
+            {
                 save.NotifyDroplets(save.Data.droplet + n, true, n);
+                RankBridge.Ensure().RecordDropGain(n, "tide-settle-bonus");
+            }
         }
         DropIconAnim.NotifyCollect(flash: true);
     }

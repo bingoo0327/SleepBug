@@ -837,7 +837,11 @@ public class MorphShopPanel : MonoBehaviour
     /// </summary>
     public static void StartTrialFlow()
     {
-        if (SleepBugAd.Busy) return;
+        if (SleepBugAd.Busy)
+        {
+            HintOrLog("广告加载中，请稍后再试。");
+            return;
+        }
 
         if (MorphShop.IsTrialActive)
         {
@@ -871,7 +875,11 @@ public class MorphShopPanel : MonoBehaviour
     /// <summary>看广告确认窗（黑 92% 遮罩 + 取消/看广告文字按钮），参照潮涌井广告确认窗。</summary>
     static void ShowTrialAdConfirm(MorphShop.Form pick)
     {
-        if (SleepBugAd.Busy) return;
+        if (SleepBugAd.Busy)
+        {
+            HintOrLog("广告加载中，请稍后再试。");
+            return;
+        }
         if (_trialAdConfirm != null)
         {
             _trialAdConfirm.transform.SetAsLastSibling();
@@ -938,6 +946,11 @@ public class MorphShopPanel : MonoBehaviour
 
     static void ConfirmTrialAd()
     {
+        if (SleepBugAd.Busy)
+        {
+            HintOrLog("广告加载中，请稍后再试。");
+            return;
+        }
         string id = _trialPickId;
         DestroyTrialAdConfirm();
         if (string.IsNullOrEmpty(id)) return;
