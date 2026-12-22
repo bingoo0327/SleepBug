@@ -8,7 +8,7 @@ using UnityEngine.UI;
 public class ProfileSectionView : MonoBehaviour
 {
     /// <summary>资料区设计稿高度（含反馈行与编辑条），旧 Prefab 滑杆整体下移量。</summary>
-    public const float SectionHeightDesign = 180f;
+    public const float SectionHeightDesign = 208f;
 
     static readonly Color CaptionColor = new Color(0.54f, 0.66f, 0.72f, 0.9f);
     static readonly Color NicknameColor = new Color(0.91f, 0.957f, 1f, 1f);
@@ -55,34 +55,34 @@ public class ProfileSectionView : MonoBehaviour
         plate.raycastTarget = false;
 
         var caption = MakeLabel(rt, "Caption", "个人资料", 12, FontStyle.Normal, TextAnchor.MiddleLeft,
-            14f, 4f, 120f, 16f);
+            14f, 6f, 120f, 16f);
         caption.color = CaptionColor;
 
         var nick = MakeLabel(rt, "Nickname", ProfileServer.FallbackNickname, 17, FontStyle.Bold,
-            TextAnchor.MiddleLeft, 14f, 24f, 214f, 34f);
+            TextAnchor.MiddleLeft, 14f, 30f, 214f, 34f);
         nick.color = NicknameColor;
         view.nicknameText = nick;
 
         Text modifyLabel;
-        view.modifyButton = MakeButton(rt, "ModifyButton", "修改昵称", 236f, 25f, 92f, 32f, 13,
+        view.modifyButton = MakeButton(rt, "ModifyButton", "修改昵称", 236f, 31f, 92f, 32f, 13,
             out modifyLabel);
 
         var uid = MakeLabel(rt, "Uid", "UID：" + ProfileServer.PlaceholderUid, 12, FontStyle.Normal,
-            TextAnchor.MiddleLeft, 14f, 62f, 232f, 22f);
+            TextAnchor.MiddleLeft, 14f, 72f, 232f, 22f);
         uid.color = UidColor;
         view.uidText = uid;
 
         Text copyLabel;
-        view.copyButton = MakeButton(rt, "CopyButton", "复制", 264f, 61f, 64f, 24f, 12,
+        view.copyButton = MakeButton(rt, "CopyButton", "复制", 264f, 71f, 64f, 24f, 12,
             out copyLabel);
 
         var rule = MakeLabel(rt, "Rule", RuleText(1), 11, FontStyle.Normal, TextAnchor.MiddleLeft,
-            14f, 88f, 312f, 16f);
+            14f, 102f, 312f, 16f);
         rule.color = RuleColor;
         view.ruleText = rule;
 
         var feedback = MakeLabel(rt, "Feedback", "", 11, FontStyle.Normal, TextAnchor.MiddleLeft,
-            14f, 106f, 312f, 16f);
+            14f, 126f, 312f, 16f);
         feedback.color = FeedbackColor;
         view.feedbackText = feedback;
 
@@ -90,7 +90,7 @@ public class ProfileSectionView : MonoBehaviour
         var editGo = new GameObject("EditStrip");
         editGo.transform.SetParent(rt, false);
         var editRt = editGo.AddComponent<RectTransform>();
-        PlaceTopLeft(editRt, 8f, 126f, 324f, 44f);
+        PlaceTopLeft(editRt, 8f, 150f, 324f, 44f);
         var editPlate = editGo.AddComponent<Image>();
         editPlate.sprite = cardSprite != null ? cardSprite : UiSlices.White();
         editPlate.type = cardSprite != null ? Image.Type.Sliced : Image.Type.Simple;
