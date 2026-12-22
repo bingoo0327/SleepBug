@@ -428,6 +428,19 @@ public static class TurtleTool
         else if (lastKey > 0.05f && settings.stopTime > lastKey + 0.05f)
             settings.stopTime = lastKey;
         AnimationUtility.SetAnimationClipSettings(clip, settings);
+        DisableHighQualityCurve(clip);
+        EditorUtility.SetDirty(clip);
+    }
+
+    /// <summary>关闭独立 clip 的高质量曲线切线权重标记（不删键、不改采样率/形态）。</summary>
+    static void DisableHighQualityCurve(AnimationClip clip)
+    {
+        if (clip == null) return;
+        var so = new SerializedObject(clip);
+        var hq = so.FindProperty("m_UseHighQualityCurve");
+        if (hq == null || !hq.boolValue) return;
+        hq.boolValue = false;
+        so.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(clip);
     }
 

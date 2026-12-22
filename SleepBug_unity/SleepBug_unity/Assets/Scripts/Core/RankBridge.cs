@@ -11,7 +11,7 @@ using WeChatWASM;
 public enum RankMetric
 {
     Depth = 0,     // 深度榜：最深上浮深度（米）
-    Droplets = 1,  // 水滴榜：总榜为生涯累计获得水滴 CleanupTotal（日/周为账本窗口增量）
+    Droplets = 1,  // 水滴榜：总榜为当前余额 droplet（与 HUD 一致，消费会减少；日/周为账本窗口增量）
     Cleanup = 2,   // 清理榜：日/周为点击垃圾次数，总榜为生涯遇见次数合计 TotalTrashMeets()
     Tide = 3,      // 潮涌榜：潮涌井单局最佳水滴（日/周为窗口内各日最佳，总榜为生涯历史最佳）
 }
@@ -931,12 +931,13 @@ public class RankBridge : MonoBehaviour
         else if (metric == RankMetric.Droplets)
         {
             var save = SleepBugSave.I != null ? SleepBugSave.I : SleepBugSave.Ensure();
-            int total = save != null ? Mathf.Clamp(save.CleanupTotal, 0, SleepBugSave.MaxCleanupTotal) : 0;
-            // 水滴榜：总榜口径改为生涯累计获得水滴 CleanupTotal（与清理榜生涯口径一致，消费不扣）；
+            // SleepBugSave.MaxDroplets 为私有常量，这里用同一上限 999999 夹取当前余额。
+            int balance = save != null && save.Data != null ? Mathf.Clamp(save.Data.droplet, 0, 999999) : 0;
+            // 水滴榜：总榜口径为当前余额 droplet（与 HUD 一致，消费会减少）；
             // 日/周仍保留账本窗口增量，供开放数据域 KV 使用。
-            v.day = dayDrops; v.week = weekDrops; v.month = total;
+            v.day = dayDrops; v.week = weekDrops; v.month = balance;
             v.dayTs = dayTs; v.weekTs = weekTs;
-            v.monthTs = total > 0 ? NowUnix() : 0;
+            v.monthTs = balance > 0 ? NowUnix() : 0;
         }
         else if (metric == RankMetric.Tide)
         {

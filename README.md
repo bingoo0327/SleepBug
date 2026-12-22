@@ -61,6 +61,15 @@ SleepBug/
 
 4. 导出：`Assets/Scripts/Editor/SleepBugBuild.cs` 是构建入口，产物输出到 `Builds/SleepBug_WX/minigame`（`Builds/` 不入库）。
 
+### 发版版本号同步纪律（长期规则）
+
+每次发版（提审 / 灰度 / 体验版）前，必须同步游戏内设置面板底部 About 的版本号：
+
+- About 文案由 `SettingsPanel` 运行时拼接 `"深海助眠 · 版本 " + Application.version`，**版本号取自包版本 `Application.version`，不在代码 / Prefab 里写死数字**。
+- 发版时把包版本 `bundleVersion` 一并升到新版本号，共三处：`ProjectSettings/ProjectSettings.asset` 的 `bundleVersion`，以及 `SleepBugBuild.cs` 微信专用方法与通用 `BuildTo` 内两处 `PlayerSettings.bundleVersion`；改完设置页自动跟随显示新号。
+- 微信后台上传时填写的版本号，必须与工程 `bundleVersion` 一致（DN 上报 `app_version` 取后台填写值，与工程是两个字段，互不影响）。
+- 注意：`SleepBugBuild.cs` 里开放数据域 Layout 模板的 `"version": "1.0.16"` 是 wx openData 插件版本号，**与游戏版本无关，不要改动**。
+
 ---
 
 ## 未入库内容

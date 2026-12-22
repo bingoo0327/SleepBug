@@ -154,13 +154,14 @@ public static class SleepBugAd
         _activeReason = reason;
         _activeConsumed = false;
         _busy = true;
+        Debug.Log("[SleepBugAd] Show start reason=" + reason + " nonce=" + nonce);
         try
         {
             SleepBugAdHost.Ensure().Show(reason, nonce, ok => Complete(reason, nonce, ok, onDone));
         }
         catch (Exception e)
         {
-            Debug.LogWarning("[SleepBugAd] 播放异常：" + e.Message);
+            Debug.LogWarning("[SleepBugAd] 播放异常 reason=" + reason + " nonce=" + nonce + " err=" + e.Message);
             _busy = false;
             Complete(reason, nonce, false, onDone);
         }
@@ -170,12 +171,17 @@ public static class SleepBugAd
     {
         if (_activeConsumed || nonce != _activeNonce || reason != _activeReason)
         {
-            Debug.LogWarning("[SleepBugAd] 忽略不匹配或已消费的广告回调 reason=" + reason);
+            Debug.LogWarning("[SleepBugAd] 拒绝 Complete 回调(不匹配或已消费) reason=" + reason +
+                             " nonce=" + nonce + " ok=" + ok +
+                             " consumed=" + _activeConsumed +
+                             " activeReason=" + (_activeReason ?? "null") +
+                             " activeNonce=" + (_activeNonce ?? "null"));
             return;
         }
         _activeConsumed = true;
         _activeNonce = null;
         _activeReason = null;
+        Debug.Log("[SleepBugAd] Complete 交付回调 reason=" + reason + " nonce=" + nonce + " ok=" + ok);
         onDone?.Invoke(ok, nonce);
     }
 
@@ -275,7 +281,7 @@ public class SleepBugAdHost : MonoBehaviour
         // 再兜一层：未知 reason / 无广告位不落 stub，直接失败关闭。
         if (!SleepBugAd.IsKnownReason(reason) || !SleepBugAd.TryGetAdUnitId(reason, out _))
         {
-            Debug.LogWarning("[SleepBugAd] Host 拒绝播放：reason=" + reason);
+            Debug.LogWarning("[SleepBugAd] Host 拒绝播放 reason=" + reason + " nonce=" + nonce + " err=unknown-reason-or-no-adunit");
             QueueResult(nonce, false);
             return;
         }
@@ -371,7 +377,7 @@ public class SleepBugAdHost : MonoBehaviour
 
     void OnTimeout(string reason, string nonce, string timeoutKind)
     {
-        Debug.LogWarning("[SleepBugAd] " + timeoutKind + " 兜底复位 reason=" + reason);
+        Debug.LogWarning("[SleepBugAd] " + timeoutKind + " 兜底复位 reason=" + reason + " nonce=" + nonce);
         lock (_gate)
         {
             if (_completed || string.IsNullOrEmpty(nonce) || nonce != _pendingNonce) return;
@@ -411,8 +417,10 @@ public class SleepBugAdHost : MonoBehaviour
         ad.OnClose(res =>
         {
             bool ended = res != null && res.isEnded;
-            Debug.Log("[SleepBugAd] OnClose reason=" + reason + " isEnded=" + ended);
-            QueueResult(GetAdShowNonce(reason), ended);
+            string closeNonce = GetAdShowNonce(reason);
+            Debug.Log("[SleepBugAd] OnClose 收到回调 reason=" + reason +
+                      " isEnded=" + ended + " nonce=" + (closeNonce ?? "null"));
+            QueueResult(closeNonce, ended);
         });
         ad.OnError(err =>
         {
@@ -425,7 +433,7 @@ public class SleepBugAdHost : MonoBehaviour
                 DisposeAd(reason, ad);
                 return;
             }
-            Debug.LogWarning("[SleepBugAd] OnError reason=" + reason +
+            Debug.LogWarning("[SleepBugAd] OnError reason=" + reason + " nonce=" + nonce +
                              " errCode=" + (err != null ? err.errCode.ToString() : "null") +
                              " errMsg=" + (err != null ? err.errMsg : "null"));
             // 微信激励视频拉取失败后实例会持续 reject，必须销毁，下次重新 Create 拉取。
@@ -467,7 +475,7 @@ public class SleepBugAdHost : MonoBehaviour
         var ad = EnsureAd(reason, adUnitId);
         if (ad == null)
         {
-            Debug.LogWarning("[SleepBugAd] CreateRewardedVideoAd 失败 reason=" + reason);
+            Debug.LogWarning("[SleepBugAd] CreateRewardedVideoAd 失败 reason=" + reason + " nonce=" + nonce);
             QueueResult(nonce, false);
             return;
         }
@@ -488,11 +496,11 @@ public class SleepBugAdHost : MonoBehaviour
             },
             res =>
             {
-                Debug.LogWarning("[SleepBugAd] Show 失败 reason=" + reason +
+                Debug.LogWarning("[SleepBugAd] Show 失败 reason=" + reason + " nonce=" + nonce +
                                  " errMsg=" + (res != null ? res.errMsg : "null"));
                 if (!IsPendingRequest(reason, nonce))
                 {
-                    Debug.Log("[SleepBugAd] 忽略过期 Show 失败回调 reason=" + reason);
+                    Debug.Log("[SleepBugAd] 忽略过期 Show 失败回调 reason=" + reason + " nonce=" + nonce);
                     return;
                 }
                 // Show 失败同样说明该实例已失效，销毁后下次重新拉取。
@@ -506,10 +514,14 @@ public class SleepBugAdHost : MonoBehaviour
     void QueueResult(string nonce, bool ok)
     {
         bool ignored = false;
+        bool alreadyCompleted = false;
         lock (_gate)
         {
-            if (_completed) return;
-            if (string.IsNullOrEmpty(nonce) || nonce != _pendingNonce)
+            if (_completed)
+            {
+                alreadyCompleted = true;
+            }
+            else if (string.IsNullOrEmpty(nonce) || nonce != _pendingNonce)
             {
                 ignored = true;
             }
@@ -520,8 +532,12 @@ public class SleepBugAdHost : MonoBehaviour
                 _hasPending = true;
             }
         }
-        if (ignored)
-            Debug.Log("[SleepBugAd] 忽略迟到/重复/不匹配的广告回调");
+        if (alreadyCompleted)
+            Debug.Log("[SleepBugAd] QueueResult 丢弃(本请求已完成) nonce=" + (nonce ?? "null") +
+                      " ok=" + ok + " reason=" + (_currentReason ?? "null"));
+        else if (ignored)
+            Debug.Log("[SleepBugAd] QueueResult 丢弃(迟到/重复/不匹配) nonce=" + (nonce ?? "null") +
+                      " ok=" + ok + " reason=" + (_currentReason ?? "null"));
     }
 
     void Update()

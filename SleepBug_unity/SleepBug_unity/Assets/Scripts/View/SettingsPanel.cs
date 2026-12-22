@@ -9,6 +9,10 @@ public class SettingsPanel : MonoBehaviour
     static SettingsPanel _instance;
 
     SettingsContentView _content;
+    ProfileServer.ProfileResult _profile;
+    bool _editing;
+    bool _submitting;
+    int _pageToken;
 
     public static bool IsOpen => UiModalHost.CurrentId == "settings";
 
@@ -29,6 +33,10 @@ public class SettingsPanel : MonoBehaviour
 
     void Show()
     {
+        _pageToken++;
+        _editing = false;
+        _submitting = false;
+        SleepBugNativeUi.CancelKeyboard();
         UiModalHost.Show(new UiModalHost.Page
         {
             Id = "settings",
@@ -44,9 +52,11 @@ public class SettingsPanel : MonoBehaviour
             {
                 RefreshFromAudio();
                 RefreshFooterDrops();
+                RefreshProfileFromServer();
             },
             OnHidden = () =>
             {
+                CancelProfileInteraction();
                 _content = null;
             },
         });
@@ -59,7 +69,19 @@ public class SettingsPanel : MonoBehaviour
 
     void OnDestroy()
     {
+        CancelProfileInteraction();
         if (_instance == this) _instance = null;
+    }
+
+    /// <summary>关闭 / 销毁 / 重开设置页时统一收尾：解绑键盘监听、收起键盘、清理回调并作废在途请求。</summary>
+    void CancelProfileInteraction()
+    {
+        _editing = false;
+        _submitting = false;
+        _pageToken++;
+        SleepBugNativeUi.CancelKeyboard();
+        if (_content != null && _content.profileSection != null)
+            _content.profileSection.HideEditStrip();
     }
 
     SettingsContentView BuildOrLoadContent(RectTransform parent)
@@ -105,7 +127,10 @@ public class SettingsPanel : MonoBehaviour
         var rt = root.AddComponent<RectTransform>();
         UiModalShell.StretchToContentRoot(rt);
 
-        float y = -UiSlices.D(8f);
+        var profile = ProfileSectionView.Create(rt);
+
+        // 资料区顶置：滑杆整体下移到资料区下方（预留 8 设计 px 间距）。
+        float y = -UiSlices.D(8f + ProfileSectionView.SectionHeightDesign + 8f);
 
         Slider master, bgm, sfx;
         y = AddSliderRow(rt, y, "总音量", out master);
@@ -128,6 +153,7 @@ public class SettingsPanel : MonoBehaviour
         view.resetLabel = null;
         view.guideButton = null;
         view.guideLabel = null;
+        view.profileSection = profile;
         view.masterBarStyle = master != null ? master.GetComponent<UiGlowBarStyle>() : null;
         view.bgmBarStyle = bgm != null ? bgm.GetComponent<UiGlowBarStyle>() : null;
         view.sfxBarStyle = sfx != null ? sfx.GetComponent<UiGlowBarStyle>() : null;
@@ -161,6 +187,8 @@ public class SettingsPanel : MonoBehaviour
         HideLegacySwitchRows(c);
         HideLegacyResetButton(c);
         HideLegacyGuideButton(c);
+        EnsureProfileSection(c);
+        WireProfileSection(c);
         // 入口已去掉静音/深夜静默：清掉旧档可能留下的静音，避免无声
         if (SleepBugAudio.I != null)
         {
@@ -196,6 +224,223 @@ public class SettingsPanel : MonoBehaviour
         c.resetLabel = null;
         c.guideButton = null;
         c.guideLabel = null;
+    }
+
+    /// <summary>旧 Prefab 没有资料区时运行时补建节点，并把原有滑杆/About 整体下移。</summary>
+    static void EnsureProfileSection(SettingsContentView c)
+    {
+        if (c == null) return;
+        if (c.profileSection == null)
+        {
+            var existing = c.transform.Find("ProfileSection");
+            if (existing != null)
+            {
+                var view = existing.GetComponent<ProfileSectionView>();
+                if (view != null) c.profileSection = view;
+            }
+        }
+        if (c.profileSection != null) return;
+
+        c.profileSection = ProfileSectionView.Create(c.GetComponent<RectTransform>());
+        float delta = UiSlices.D(ProfileSectionView.SectionHeightDesign);
+        for (int i = 0; i < c.transform.childCount; i++)
+        {
+            var ch = c.transform.GetChild(i);
+            if (ch == null || ch == c.profileSection.transform) continue;
+            if (!ch.gameObject.activeSelf) continue;
+            var rt = ch as RectTransform;
+            if (rt == null) continue;
+            var p = rt.anchoredPosition;
+            rt.anchoredPosition = new Vector2(p.x, p.y - delta);
+        }
+    }
+
+    void WireProfileSection(SettingsContentView c)
+    {
+        if (c == null || c.profileSection == null) return;
+        var s = c.profileSection;
+
+        _profile = ProfileServer.LoadCachedProfile();
+        RefreshProfileView(c);
+
+        if (s.modifyButton != null)
+        {
+            UiButtonPressSound.Attach(s.modifyButton, PressSoundKind.Ui);
+            s.modifyButton.onClick.RemoveAllListeners();
+            s.modifyButton.onClick.AddListener(OnModifyNicknameClicked);
+        }
+        if (s.copyButton != null)
+        {
+            UiButtonPressSound.Attach(s.copyButton, PressSoundKind.Ui);
+            s.copyButton.onClick.RemoveAllListeners();
+            s.copyButton.onClick.AddListener(OnCopyUidClicked);
+        }
+        if (s.cancelButton != null)
+        {
+            UiButtonPressSound.Attach(s.cancelButton, PressSoundKind.Ui);
+            s.cancelButton.onClick.RemoveAllListeners();
+            s.cancelButton.onClick.AddListener(OnCancelEditClicked);
+        }
+        s.HideEditStrip();
+        s.SetFeedback("", false);
+    }
+
+    void RefreshProfileView(SettingsContentView c)
+    {
+        if (c == null || c.profileSection == null) return;
+        c.profileSection.RefreshDisplay(_profile.nickname, _profile.uid, _profile.remaining);
+    }
+
+    void RefreshProfileFromServer()
+    {
+        int token = _pageToken;
+        ProfileServer.FetchProfile(res =>
+        {
+            if (token != _pageToken) return;
+            _profile = res;
+            if (_content != null) RefreshProfileView(_content);
+        });
+    }
+
+    void OnModifyNicknameClicked()
+    {
+        if (_content == null || _content.profileSection == null) return;
+        if (_submitting) return;
+        var section = _content.profileSection;
+
+        string initial;
+        if (section.IsEditing)
+        {
+            initial = section.EditValue;
+        }
+        else
+        {
+            string normalized, error;
+            initial = ProfileServer.ValidateNickname(_profile.nickname, out normalized, out error) ? normalized : "";
+        }
+
+        bool started = SleepBugNativeUi.ShowTextKeyboard(initial, SleepBugNativeUi.KeyboardMaxLength,
+            OnKeyboardInput, OnKeyboardConfirm, OnKeyboardCancel);
+        if (!started)
+        {
+            Debug.Log("[SettingsPanel] native keyboard unavailable in current platform");
+            section.SetFeedback("当前环境不支持修改昵称", true);
+            return;
+        }
+        _editing = true;
+        section.ShowEditStrip(initial);
+        section.SetFeedback("", false);
+    }
+
+    void OnKeyboardInput(string value)
+    {
+        if (!_editing) return;
+        if (_content == null || _content.profileSection == null) return;
+        _content.profileSection.SetEditValue(value);
+    }
+
+    void OnKeyboardConfirm(string value)
+    {
+        if (!_editing) return;
+        _editing = false;
+        if (_content == null || _content.profileSection == null) return;
+        _content.profileSection.SetEditValue(value);
+        SubmitNickname(value);
+    }
+
+    void OnKeyboardCancel(string value)
+    {
+        _editing = false;
+        if (_content == null || _content.profileSection == null) return;
+        _content.profileSection.HideEditStrip();
+    }
+
+    void OnCancelEditClicked()
+    {
+        _editing = false;
+        SleepBugNativeUi.CancelKeyboard();
+        if (_content != null && _content.profileSection != null)
+            _content.profileSection.HideEditStrip();
+    }
+
+    void SubmitNickname(string raw)
+    {
+        if (_content == null || _content.profileSection == null) return;
+        if (_submitting) return;
+
+        string normalized, error;
+        if (!ProfileServer.ValidateNickname(raw, out normalized, out error))
+        {
+            _content.profileSection.SetFeedback(error, true);
+            return;
+        }
+
+        _submitting = true;
+        _content.profileSection.SetFeedback("保存中…", false);
+        int token = _pageToken;
+        ProfileServer.SubmitNickname(normalized, res =>
+        {
+            if (token != _pageToken) return;
+            _submitting = false;
+            if (_content == null || _content.profileSection == null) return;
+            HandleSubmitResult(res);
+        });
+    }
+
+    void HandleSubmitResult(ProfileServer.NicknameSubmitResult res)
+    {
+        if (_content == null || _content.profileSection == null) return;
+        var section = _content.profileSection;
+
+        if (res.ok)
+        {
+            string nick = !string.IsNullOrEmpty(res.nickname) ? res.nickname : _profile.nickname;
+            _profile = new ProfileServer.ProfileResult
+            {
+                ok = true,
+                uid = res.uid,
+                nickname = nick,
+                lastNicknameAt = res.lastNicknameAt,
+                remaining = res.remaining,
+                weekResetAt = res.weekResetAt,
+            };
+            RefreshProfileView(_content);
+            section.HideEditStrip();
+            section.SetFeedback(res.changed ? "昵称已更新" : "昵称未修改", false);
+            return;
+        }
+
+        if (res.code == "weekly_limit")
+        {
+            _profile.remaining = 0;
+            if (!string.IsNullOrEmpty(res.uid)) _profile.uid = res.uid;
+            if (res.weekResetAt > 0) _profile.weekResetAt = res.weekResetAt;
+            RefreshProfileView(_content);
+            section.HideEditStrip();
+            section.SetFeedback("本周昵称已修改，下周一起可再改", false);
+            return;
+        }
+
+        if (res.code == "invalid_nickname")
+        {
+            string msg = string.IsNullOrEmpty(res.message) ? "昵称需为 2~12 个字符" : res.message;
+            section.SetFeedback(msg, true);
+            return;
+        }
+
+        string failMsg = string.IsNullOrEmpty(res.message) ? "保存失败，请稍后重试" : res.message;
+        section.SetFeedback(failMsg, true);
+    }
+
+    void OnCopyUidClicked()
+    {
+        if (_content == null || _content.profileSection == null) return;
+        string uid = ProfileServer.DisplayUid(_profile.uid);
+        SleepBugNativeUi.SetClipboard(uid, ok =>
+        {
+            if (_content == null || _content.profileSection == null) return;
+            _content.profileSection.SetFeedback(ok ? "UID 已复制" : "复制失败，请重试", !ok);
+        });
     }
 
     /// <summary>旧 Prefab / 运行时补挂的「重置进度」一律藏掉。</summary>

@@ -49,7 +49,7 @@ public static class CrownTool
     [MenuItem("SleepBug/角色/上架/Crown 皇冠", false, 11)]
     public static void MenuSetupAll()
     {
-        SetupAll(true);
+        SetupAll(true, true);
     }
 
     [MenuItem("SleepBug/角色/修复 Rig/Crown", false, 12)]
@@ -77,7 +77,7 @@ public static class CrownTool
         }
     }
 
-    public static void SetupAll(bool log)
+    public static void SetupAll(bool log, bool rebuildExistingClips = true)
     {
         EnsureFolder(Runtime);
         EnsureGelMaterial(log);
@@ -91,11 +91,11 @@ public static class CrownTool
         PrepareAnimFbx(Idle3Fbx, log);
         AssetDatabase.Refresh();
 
-        var idle = ExtractFromFbx(IdleFbx, IdleAnim, true, log);
-        var charge = ExtractFromFbx(ChargeFbx, ChargeAnim, false, log);
-        var up = ExtractFromFbx(UpFbx, UpAnim, false, log);
-        var idle2 = ExtractOptionalFromFbx(Idle2Fbx, Idle2Anim, log);
-        var idle3 = ExtractOptionalFromFbx(Idle3Fbx, Idle3Anim, log);
+        var idle = ExtractFromFbx(IdleFbx, IdleAnim, true, log, rebuildExistingClips);
+        var charge = ExtractFromFbx(ChargeFbx, ChargeAnim, false, log, rebuildExistingClips);
+        var up = ExtractFromFbx(UpFbx, UpAnim, false, log, rebuildExistingClips);
+        var idle2 = ExtractOptionalFromFbx(Idle2Fbx, Idle2Anim, log, rebuildExistingClips);
+        var idle3 = ExtractOptionalFromFbx(Idle3Fbx, Idle3Anim, log, rebuildExistingClips);
         if (idle == null || charge == null || up == null)
         {
             if (log) Debug.LogError("Crown clip extract failed. Check Import Animation on FBX.");
@@ -294,7 +294,8 @@ public static class CrownTool
         }
     }
 
-    static AnimationClip ExtractFromFbx(string fbxPath, string animPath, bool loop, bool log)
+    static AnimationClip ExtractFromFbx(string fbxPath, string animPath, bool loop, bool log,
+        bool rebuildExistingClips)
     {
         var src = AssetDatabase.LoadAllAssetsAtPath(fbxPath)
             .OfType<AnimationClip>()
@@ -309,6 +310,7 @@ public static class CrownTool
         copy.name = Path.GetFileNameWithoutExtension(animPath);
         copy.frameRate = 30f;
         AlignClipPathsToModel(copy);
+        DisableHighQualityCurve(copy);
         var settings = AnimationUtility.GetAnimationClipSettings(copy);
         settings.loopTime = loop;
         AnimationUtility.SetAnimationClipSettings(copy, settings);
@@ -316,10 +318,23 @@ public static class CrownTool
         var existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
         if (existing != null)
         {
+            if (!rebuildExistingClips)
+            {
+                // 打包链路沿用现有 .anim（如 Python 瘦身版），不覆盖曲线数据。
+                AlignClipPathsToModel(existing);
+                DisableHighQualityCurve(existing);
+                var sKeep = AnimationUtility.GetAnimationClipSettings(existing);
+                sKeep.loopTime = loop;
+                AnimationUtility.SetAnimationClipSettings(existing, sKeep);
+                EditorUtility.SetDirty(existing);
+                UnityEngine.Object.DestroyImmediate(copy);
+                return existing;
+            }
             EditorUtility.CopySerialized(copy, existing);
             existing.name = copy.name;
             existing.frameRate = 30f;
             AlignClipPathsToModel(existing);
+            DisableHighQualityCurve(existing);
             var s2 = AnimationUtility.GetAnimationClipSettings(existing);
             s2.loopTime = loop;
             AnimationUtility.SetAnimationClipSettings(existing, s2);
@@ -329,14 +344,17 @@ public static class CrownTool
         }
 
         AssetDatabase.CreateAsset(copy, animPath);
-        return AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
+        var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
+        DisableHighQualityCurve(clip);
+        return clip;
     }
 
     /// <summary>
     /// 可选待机 FBX（Idle2/Idle3）：缺失时静默跳过，不阻断三态接入。
     /// 已有同路径 .anim 时沿用，便于美术分批交付。
     /// </summary>
-    static AnimationClip ExtractOptionalFromFbx(string fbxPath, string animPath, bool log)
+    static AnimationClip ExtractOptionalFromFbx(string fbxPath, string animPath, bool log,
+        bool rebuildExistingClips)
     {
         if (AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath) == null)
         {
@@ -344,7 +362,7 @@ public static class CrownTool
             return AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
         }
         PrepareAnimFbx(fbxPath, log);
-        return ExtractFromFbx(fbxPath, animPath, false, log);
+        return ExtractFromFbx(fbxPath, animPath, false, log, rebuildExistingClips);
     }
 
     static void SetLoop(AnimationClip clip, bool loop)
@@ -353,6 +371,19 @@ public static class CrownTool
         var settings = AnimationUtility.GetAnimationClipSettings(clip);
         settings.loopTime = loop;
         AnimationUtility.SetAnimationClipSettings(clip, settings);
+        DisableHighQualityCurve(clip);
+        EditorUtility.SetDirty(clip);
+    }
+
+    /// <summary>关闭独立 clip 的高质量曲线切线权重标记（不删键、不改采样率/形态）。</summary>
+    static void DisableHighQualityCurve(AnimationClip clip)
+    {
+        if (clip == null) return;
+        var so = new SerializedObject(clip);
+        var hq = so.FindProperty("m_UseHighQualityCurve");
+        if (hq == null || !hq.boolValue) return;
+        hq.boolValue = false;
+        so.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(clip);
     }
 

@@ -109,6 +109,14 @@ public static class RankServer
     }
 #endif
 
+    /// <summary>供 ProfileServer 共用现有云开发初始化（sleepbugIdentity / sleepbugRank 同环境）。</summary>
+    public static void EnsureCloudReady()
+    {
+#if (UNITY_WEBGL || WEIXINMINIGAME) && !UNITY_EDITOR
+        EnsureCloudInit();
+#endif
+    }
+
     public static string MetricKey(RankMetric m)
     {
         switch (m)

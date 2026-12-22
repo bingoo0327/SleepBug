@@ -72,7 +72,7 @@ public static class MoonJellyPrefabTool
         AssetDatabase.Refresh();
 
         // 重建 Prefab 会清空 Controller，立刻挂回三态动画
-        ShuiMuTool.SetupAll(false);
+        ShuiMuTool.SetupAll(false, false);
 
         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(VisiblePrefabPath);
         var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(ClipPath);

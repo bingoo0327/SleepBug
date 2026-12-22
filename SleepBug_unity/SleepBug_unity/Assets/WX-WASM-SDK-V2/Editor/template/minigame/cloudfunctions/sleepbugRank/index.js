@@ -34,12 +34,14 @@ async function findRankDoc(openid) {
   return res.data && res.data.length > 0 ? res.data[0] : null;
 }
 
-// 一期只存生涯总值；同一玩家重复上传一律取 Max，绝不累加。
+// droplets 存当前余额（覆盖写，消费会下降）；depth/cleanup/tide 存历史最高（Max），绝不累加。
 async function upsertOnce(openid, metric, score, nickname, avatar) {
   const existing = await findRankDoc(openid);
   if (existing) {
     const update = { updatedAt: db.serverDate() };
-    update[metric] = Math.max(normalizeScore(existing[metric]), score);
+    update[metric] = metric === 'droplets'
+      ? score
+      : Math.max(normalizeScore(existing[metric]), score);
     // 客户端未传（空字符串/缺省）不覆盖已有昵称头像。
     if (nickname) update.nickname = nickname;
     if (avatar) update.avatar = avatar;

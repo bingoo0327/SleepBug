@@ -49,7 +49,7 @@ public static class SleepBugBuild
         EditorSceneManager.SaveOpenScenes();
 
         // 微信小游戏不走 BuildTo，导出前在此统一写入正式提审版本号。
-        PlayerSettings.bundleVersion = "1.1.0";
+        PlayerSettings.bundleVersion = "1.1.1";
 
         var cfg = UnityUtil.GetEditorConf();
         if (cfg == null)
@@ -161,11 +161,11 @@ public static class SleepBugBuild
     static bool EnsureMorphPipelineReady()
     {
         MoonJellyPrefabTool.EnsureAssets(true);
-        ShuiMuTool.SetupAll(true);
-        ZhangyuTool.SetupAll(true);
-        PangxieTool.SetupAll(true);
-        CannonballTool.SetupAll(true);
-        CrownTool.SetupAll(true);
+        ShuiMuTool.SetupAll(true, false);
+        ZhangyuTool.SetupAll(true, false);
+        PangxieTool.SetupAll(true, false);
+        CannonballTool.SetupAll(true, false);
+        CrownTool.SetupAll(true, false);
         // 本版不上架：MoonJellyfish_01 / PacificSeaNettle / Chrysaora 已挪到 Art/_ShelvedThisBuild
         BigFishSilhouetteTool.Setup(false);
 
@@ -554,7 +554,7 @@ public static class SleepBugBuild
         var apk = Path.Combine(Directory.GetCurrentDirectory(), relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(apk));
 
-        PlayerSettings.bundleVersion = "1.1.0";
+        PlayerSettings.bundleVersion = "1.1.1";
         PlayerSettings.productName = "深海助眠";
 
         var opts = new BuildPlayerOptions

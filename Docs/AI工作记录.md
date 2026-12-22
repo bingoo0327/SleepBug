@@ -1652,3 +1652,193 @@
 - [排除口径] 工程外本地素材未入库：3D 素材（fbx/png）、成品稿音频 wav、KV/APP 图标/截图/UI 成品稿、`_tools`、导出 HTML 等；按 `.gitignore` 与历史口径本地留档。暂存区已复核无工程外素材混入，无 >1MB 文件入库；待入库文档敏感词（token/secret/密码/身份证/私钥）扫描无命中。
 - [备注] 出包产物 `Builds/SleepBug_WX/minigame` 被忽略不入库；git 将旧 `bgm_draft.meta` 删除与新 `Prefabs.meta` 按相似度归为 rename（R077，blob 各自独立）。
 - [遗留] ①后台提审填版本号 `1.1.0`；②备案 subApp 真机复核；③size-report 20MB 文案待更新；④真机验收项沿用调试包清单。
+
+## 2026-12-20 调试包日志排查（开发者工具模拟器，只读）
+- [来源] 上传日志 `Wechat Lib 3.18.2`，18:11:34 启动；systemInfo brand=`devtools`、model=iPhone 12/13 Pro、memorySize 2048、benchmarkLevel -1。**为模拟器日志**，真机表现需复测。
+- [启动时序] 文件系统初始化 487ms（23.26MB/3 文件）、读资源 353ms、下载 wasm 639ms（缓存）、wasm 编译 371ms、callMain 434ms；**游戏启动耗时 1950ms**。首两帧 199/194ms 为资源/纹理/材质集中初始化，属正常启动开销，即用户感知的"开始卡一下然后正常"。
+- [链路正常] 隐私授权通过；DN SDK init ok；identity applied（register=false / reactive=false，老用户）；RankServer 四指标 droplets/cleanup/depth/tide 全部 upload ok；五广告位 tide-double/tide-stamina/morph-trial/reward-box/signin-makeup 预热发起且 OnLoad 全部就绪；morph-trial Show 成功、OnClose isEnded=True、OnLoad 复用就绪，皇冠水母试用激活、水滴入账（1915→1920）均正常。
+- [问题1·P2] `LifeCycle:Show` 已挂 **31 个 listener**，插件提示潜在内存泄漏。JS 侧 common.js / unity-audio.js / open-data.js / index.js(DN) / framework 多处 `wx.onShow`；framework 在 focus/show 反复挂载桥接回调。C# 业务面板 `OnShown` 是面板委托、并非 `wx.onShow`。下版本结合 SDK/插件生命周期评估挂载与注销。
+- [问题2·P2] ETC/ETC2 压缩纹理运行时解压（202/209 行 `ETC UNorm / ETC2 sRGB not supported, decompressing texture`）。WebGL 贴图 `textureFormat=-1` 自动压缩，模拟器 GPU 不支持 ETC 回退 RGBA 解压，占显存、首帧偏慢；真机安卓多支持 ETC2、iOS 不支持需 fallback，待真机核对。
+- [提示·可忽略] `Hidden/Universal/HDRDebugView shader is not supported on this GPU`（URP 内置 HDR 调试视图，正常渲染不调用）；开头两条 cloudfunctions 目录静态提示；工具态关闭合法域名/HTTPS 校验（开发版正常）。
+- [待真机确认] ①**IndexedDB 不可用告警**（59 行）：但 idbfs 写盘 save.json 成功（908/1797），疑启动早期句柄未就绪；真机若复现告警会导致存档不持久，需复测存档保留。②**DN 初始化早于 identity**：916 缺 openid/unionid，1457 才补 openid；启动/隐私事件在缺 openid 阶段可能归因不上，待 ID Mapping 后真机回流复测。
+- [第二份日志·新红错] morph-trial 试用激活后出现 `Error: SystemError (appServiceSDKScriptError) {"err_code":-1,"errMsg":"operateWXDataForAd:fail system apperror"}`（2759 行，截图红框同源）。排查：业务产物 JS 未直接调 `operateWXData`；`WX.SetUserCloudStorage` 失败只走 `fail` warn 回调、不抛红；判定为**广告组件内部数据通道在模拟器的框架兜底错**，与 #344/#1612 同类。业务结果（试用皮肤切换、水滴、广告复用）均未丢。待真机复核：若真机复现，确认是否影响广告奖励归因/托管数据。
+- [第二份日志·非业务告警] ①2679 提示接入 `WX.ReportGameStart` 做启动上报（开发阶段提示，不影响线上）；②2692 `[worker] reportRealtimeAction:fail not support`（worker 实时动作上报在当前环境不支持，环境能力缺失）；③2783 切皇冠水母贴图时 `RGBA Compressed ASTC4X4 sRGB not supported, decompressing texture`（模拟器不支持 ASTC，运行时解压，同问题2 纹理压缩口径）。
+- [未改代码 / 未出包 / 未提交]。
+
+## 2026-12-20 灰度版本后台数据核对（两台白名单设备测试，只读）
+- [CloudBase 数据库] 环境 `sleepbug-cloud-d1gw3ubdc655bc705`，实例 tnt-iwqiie31y。
+  - `users` 集合：共 **3468 条**（历史累计，非本次新增）；最新两条 lastLoginAt 北京 19:36:52（openid `o1t9s3SFabT5…`）、19:39:39（openid `o1t9s3VrgyYGs…`），与 rank 两条对应。
+  - `rank` 集合：共 **3 条**，三个 openid；最新一条 updatedAt 北京 19:39:14（droplets 2636 / cleanup 139 / depth 304 / tide 282），实时上报链路通。`nickname`/`avatar` 仍全空（已知：昵称兜底「深海旅人」+ 后4位，上传 nickname=""）。
+- [DN 腾讯营销] 数据源 1227518365，最近 4 小时（15:40–19:40）共 **345 条**；前 100 条（18:36–19:39）START_APP 50 / REGISTER 22 / AD_VIDEO_FINISH 28，最新 19:39:39，接入方式小游戏SDK。归因结果全部「归因中」、归因账户/营销单元为「-」——灰度自然流量无投放渠道可归因，属正常；接投放点击链路后才会有归因账户。
+- [观察] 19:30–19:39 启动事件偏密集（前100条内 50 次 START_APP），疑似两台设备反复进出/刷新；真机稳定后若仍高频 START_APP，需排查是否崩溃重启。
+- [未改代码 / 未出包 / 未提交]。
+
+## 2026-12-20 榜单水滴口径改「当前余额」（交 CC，代码已落盘）
+- [排查结论] 老存档无消费账号反馈：游戏内 HUD 水滴与排行榜水滴对不上。代码核实：HUD 余额 = 存档 `droplet`（消费减少）；原榜单水滴 = `cleanupTotal`（生涯累计，消费不扣），两套口径必然偏差。另发现云函数 `sleepbugRank.upsertOnce` 四指标重复上传一律取 `Math.max`，历史峰值/调试加水滴残留会留在榜上（榜单 ≥ 本地）；打开面板先 fetch 旧快照、upload 异步覆盖也会短时显示旧值。入账路径（收集/签到/奖励箱/奇观/潮涌井）余额与累计成对更新，未发现漏记累计分支。
+- [产品拍板] 总榜水滴改为展示**当前余额**，与 HUD 水滴图标一致；`cleanupTotal` 累计字段保留（账本日/周基线、潮涌解锁判断仍在用），仅水滴榜不再取它。
+- [CC 落地] 任务书 `SleepBug_unity/.../Docs/CC任务_榜单水滴口径改当前余额.md`。①`RankBridge.cs`：Droplets 分支总榜 `v.month` 由 `CleanupTotal` 改取 `save.Data.droplet`（Clamp 0–999999），day/week 账本增量不动；枚举注释同步。②云函数两份 `sleepbugRank/index.js`（模板源 + Builds 产物）：仅 `droplets` 覆盖写当前余额，`depth/cleanup/tide` 维持历史最高 Max；昵称头像空值不覆盖逻辑不变。
+- [编译/校验] `dotnet build` 0 error，9 个既有 warning 无新增；两份 index.js `node --check` 通过、逐字节一致。偏差：`MaxDroplets` 在 SleepBugSave 为 private const 不可访问，CC 按任务边界未改 SleepBugSave.cs，改用字面量 999999 并加注释。
+- [未执行] 未 git 提交、未 Unity 重出包、未云函数 CLI deploy（在线部署与重出包待用户决定）；历史 rank 残留旧高值在下次对应玩家上传后自然覆盖 droplets，灰度测试号可不主动清库。
+- [待验收] 用户实机：无消费账号 HUD 余额与本人榜单水滴一致；消费后榜单随余额下降；depth/cleanup/tide 三榜排名口径未变。
+## 2026-12-20 深度入账改「真正起跳」时机（方案 A，交 CC，代码已落盘）
+- [现象] 灰度真机：连续快速点击时，宠物视觉几乎没上移，顶部深度数值却涨得很快。
+- [根因] 深度原在松手瞬间由 `ReleaseHold()` 返回米数、`InputHandler` 直接 `AddDepth`；视觉上浮要等 Charge 播完进 Up（`BeginRise`）角色才被曲线推上去。快按快松未真正起跳就被打断/挂起，深度已记，数值与画面脱节。
+- [方案 A] 深度只在本次按压真正开始上浮（`BeginRise`）时入账；太早松开、被打断、挂起、点本体反应、取消等废按一律不计；`ChainRise` 续接重播不重复入账。
+- [CC 落地] 任务书 `SleepBug_unity/.../Docs/CC任务_深度入账改起跳时机.md`。①`JellyViewController.BeginRise`：防重入判断通过后、重置 `_riseMul` 前，按当前倍率取米数 `ShortTapMeters * max(1,_riseMul)` 调 `AddDepth`；视觉位移/曲线/海雪不动；`ChainRise` 未加入账；`ReleaseHold` 保留收尾与返回签名，返回值仅供兼容、不再被消费。②`InputHandler` 正常松手与丢帧兜底两处删除 `_drift.AddDepth(meters)`，仅保留 `ReleaseHold()` 收尾调用，其余手势逻辑不变。
+- [编译/自检] `dotnet build` 0 error，9 个既有 warning 无新增；业务侧 `AddDepth` 只剩 `BeginRise` 起跳入账与 `DriftSystem` 自动上浮两处；`AddTap` 死代码未动。
+- [未执行] 未 git 提交、未 Unity 重出包、未部署云函数、未进 Play 截图。
+- [待验收] 用户实机：狂点屏幕未起跳时深度数字不再快速上涨；成功起跳一次深度对应加一段；Up 段内连点重播不重复累计深度。
+## 2026-12-20 重出 1.1.0 正式提审包（含榜单水滴口径 + 深度入账时机）
+- [出包方式] Unity 2022.3.62f3 batchmode `-executeMethod SleepBugBuild.BuildWeChatMinigame`；导出前退出占用本工程的 Unity 实例；正式包自动移除 `SLEEPBUG_DEV`、Master 优化、High stripping；版本号 `1.1.0`。`DoExport = SUCCEED`、退出码 0。
+- [纳入改动] ①榜单水滴总榜取当前余额（RankBridge）+ 云函数 droplets 覆盖写；②深度入账移到 BeginRise 真正起跳（JellyViewController/InputHandler），废按/打断/挂起/反应/ChainRise 不入账。
+- [产物校验] game.json openDataContext/Layout provider/portrait 通过；open-data 三件套齐全；game.js hideAfterCallmain:false、iconConfig.visible:false；无 symbols/.br 调试变体；appid `wx4e527625e15719d1`；DN SDK 进包；云函数 identity+rank 进包，rank 产物与模板源 MD5 一致。
+- [⚠️包体] minigame 合计 **21.60 MB（22,654,337 字节），超 20 MB 限制约 1.60 MB**；主包 1.15 MB 合格。超限与本轮脚本改动无关（上一版 21.61MB 即已超限），大头在 data-package 15.68MB（奇观剪影图）。提审分包校验可能被卡，需另开体积优化任务。
+- [产物路径] `SleepBug_unity/SleepBug_unity/Builds/SleepBug_WX/minigame`；报告 `Builds/SleepBug_WX/build-report-20261220-11.0.0.md`；旧包备份 `Builds/SleepBug_WX_prev_20261220`。
+- [未执行] 未 git 提交、未上传提审、未部署云函数到线上。
+- [待办] ①`sleepbugRank` 云函数须重新 deploy 到 `sleepbug-cloud-d1gw3ubdc655bc705`，否则线上仍是旧 Max 逻辑、消费后榜单不降；②包体超限待优化；③实机验收：无消费号 HUD 与榜单水滴一致、成功起跳深度加一段、狂点未起跳不刷深度、Up 段重播不重复累计。
+## 2026-12-20 包体瘦身：动画曲线压缩 + 打包链路保留瘦身 clip（出 18.77MB 测试包）
+- [背景] 上一版 minigame 21.60MB 超 20MB 限制约 1.60MB；data-package 15.68MB 为大头，根源是 7 个上架形态 35 条 .anim 未压缩/高质量曲线/逐帧（磁盘合计 331MB）。
+- [瘦身动作]
+  - Python 压缩：`_anim_slim_work/slim_anim.py` 压 35 条（Pangxie/Zhangyu/Cannonball/ShuiMu/Crown/Turtle/Mofang），静态通道剔除 + 常量压单键 + 误差有界 Hermite 减帧；`verify_anim.py` 独立校验 ALL_OK，最大连续误差 9.97e-05（容差 1e-4），stopTime/loop/绑定/事件/preamble 不变；磁盘 331.09→18.40MB（5.56%），运行时关键帧 25.36 万→3.81 万。
+  - 链路保留（交 CC）：5 个角色 Tool 增加 `rebuildExistingClips` 参数，打包链路传 `false`，不再用 FBX 副本 `CopySerialized` 覆盖已有 .anim；菜单手动重抽传 `true`。
+  - 游离目录 `Art/_ShelvedThisBuild`（42.05MB，无引用）归档到工程外 `_archive/ShelvedThisBuild`；32 个贴图 .meta 补 WebGL 512 覆盖/压缩。
+- [出包] Unity 2022.3.62f3 batchmode `-executeMethod SleepBugBuild.BuildWeChatMinigame`，`DoExport = SUCCEED`；minigame **18.77MB（19,684,302 B）合格**，较上版 −2.83MB；data-package 12.85 / wasmcode 4.78 / 主包 1.15。
+- [产物校验] 8 项通过：appid `wx4e527625e15719d1`；openDataContext/Layout/portrait；open-data 三件套；hideAfterCallmain:false；iconConfig.visible:false；无调试符号；DN SDK + 两云函数进包；rank/identity 产物与模板源 MD5 一致；调试宏 SLEEPBUG_DEV 已剥离。
+- [产物路径] `SleepBug_unity/SleepBug_unity/Builds/SleepBug_WX/minigame`；报告 `Builds/SleepBug_WX/build-report-20261220-slim.md`；旧包备份 `Builds/SleepBug_WX_prev_20261220_slim`；动画原版备份 `_anim_slim_work/backup`（35 条）。
+- [待办] ① `sleepbugRank` 云函数须重新 deploy 到 `sleepbug-cloud-d1gw3ubdc655bc705`，否则线上仍是旧 Max 逻辑、消费后榜单不降；② 动效手感待实机验收（减帧在 1e-4 容差内，发飘/发僵回 Maya 源调整）；③ 未 git 提交、未提审、未部署云函数到线上。
+
+## 2026-12-20 修复「有节奏点击深度不涨」回归：ChainRise 续接上浮补入账
+- [背景] 方案 A 把入账只挂 BeginRise（首次起跳），ChainRise 续接重播被排除；实机有节奏点击第二次常落在上一段 Up 内走 ChainRise，视觉上浮一段但深度不累计，表现为一点不涨；狂点打断重开进 BeginRise 才加，显得快涨。
+- [根因] JellyViewController.ChainRise（约 906 行）续接重播无 AddDepth；一次手势仅触发一次 ChainRise，ReleaseHold 不调，无重复入账风险。
+- [修复] 交 CC：ChainRise 在 _riseMul=1 之后按与 BeginRise 同口径补短按 1 倍入账（ShortTapMeters * max(1,_riseMul)，空判齐全）；BeginRise/InputHandler/DriftSystem 不动；挂起/取消/Reaction/废按仍不计深度；自动上浮保留。
+- [编译] Assembly-CSharp 0 error / 9 既有 warning；业务 AddDepth 调用点：BeginRise 起跳、ChainRise 续接、DriftSystem 自动上浮三处；AddTap 死代码未动。
+- [任务书] SleepBug_unity/SleepBug_unity/Docs/CC任务_续接上浮补入账修复节奏点击不涨.md；工程台账 CC 已追加。
+- [未执行] 未 git 提交、未 Unity 重出包、未部署云函数、未进 Play 截图。
+- [待验收] 用户实机：有节奏点击每次有效起跳/续接都正常累计深度；未起跳废按不刷深度；狂点不再出现位移没动深度先涨的脱节。
+
+## 2026-12-20 贴图 WebGL 压缩改 ASTC：批量脚本落地 + 出 18.98MB 测试包
+- [背景] 真机日志（vivo V2366HA，WebGL2 / OpenGL ES 3.2）反复刷 `DXT1|BC1` / `DXT5|BC3 sRGB not supported, decompressing texture`；设备扩展仅 ASTC/ETC/ETC1，无 BC/DXT。当前 WebGL 格式 Automatic 落 BC1/BC3，运行时解压成未压缩纹理，占显存并加重首帧卡顿。Unity 2022.3.62f3 高于 2021，走引擎自带 ASTC；未接微信压缩纹理工具（那套需 AB 分离 + CDN 托管，本项目未具备）。
+- [方案] 交 CC 新建 `Assets/Scripts/Editor/SleepBugTextureAstcTool.cs`：遍历白名单目录（Resources/Characters、Art/Characters/Turtle、Art/Wonders2D、Resources/UI、Resources/VFX、Art/UI），排除 `_backup`/Screenshots/TutorialInfo/WebGLTemplates/WX-WASM-SDK-V2/Resources/UI/Generated；按 mipmap 分流——带 mipmap 的 3D/场景/剪影/图鉴图 WebGL override 设 `ASTC_RGBA_6x6`(56)，无 alpha 图 Unity 自动落 `ASTC_RGB_6x6`(50)；无 mipmap 的 UI Sprite 保持 Automatic 不动；其余导入设置（textureType/spriteMode/PPU/边框/sRGB/滤波/mipmap 开关等）一律不改。
+- [重导入] batchmode 执行 `SleepBugTextureAstcTool.ApplyWebglAstc`：处理 98 张，跳过 180 张（UI Sprite 157 / 黑名单 23 / 非贴图 0）；Assembly-CSharp-Editor 0 error、9 既有 warning 无新增。抽查角色/剪影 meta：WebGL textureFormat=56/50、overridden=1。
+- [出包] batchmode `-executeMethod SleepBugBuild.BuildWeChatMinigame`，`DoExport = SUCCEED`、退出码 0；minigame **18.98MB（19,905,102 B）合格**，较上版 18.77MB +0.21MB；data-package 13.05 / wasmcode 4.78 / 主包 1.15。
+- [产物校验] 8 项通过：appid `wx4e527625e15719d1`；game.json openDataContext="open-data"、Layout provider `wx7a727ff7d940bb3f`、deviceOrientation=portrait；open-data 三件套齐全；game.js hideAfterCallmain:false、iconConfig.visible:false；无 symbols/.br 调试变体；DN SDK 进包；cloudfunctions 内 sleepbugIdentity+sleepbugRank 进包，两函数 index.js 与模板源 MD5 一致。
+- [已知遗留] ① 58 张 UI 图标历史遗留 WebGL=RGBA32(4) 未压缩（上版备份即如此，本轮脚本未触碰），包体/显存影响有限，下版本评估；② 磁盘独立 .anim 合计 63.62MB（包内 data 未膨胀，磁盘占用问题留待下版本核查瘦身是否被回退）；③ 产物 `USED_TEXTURE_COMPRESSION=false`（未走微信工具，符合预期）。
+- [待真机验收] ASTC 在真机硬解是否生效、角色/剪影贴图有无发糊或边缘异常；深度手感（节奏点击累计/废按不刷/狂点不脱节）随本包一并实机确认。
+- [产物路径] `SleepBug_unity/SleepBug_unity/Builds/SleepBug_WX/minigame`；日志 `Builds/wx-batch-20261220-astc.log`、`Builds/wx-astc-20261220.log`；旧包备份 `Builds/SleepBug_WX_prev_20261220_astc`；任务书 `Docs/CC任务_贴图WebGL压缩ASTC批量落地.md`。
+- [未执行] 未 git 提交、未上传提审、未部署云函数到线上。
+- [待办] `sleepbugRank` 云函数须重新 deploy 到 `sleepbug-cloud-d1gw3ubdc655bc705`，否则线上仍是旧 Max 逻辑、消费后榜单不降。
+
+## 2026-12-20 云函数 sleepbugRank 重新部署上线（CLI）
+- [背景] 榜单水滴口径已在代码层改好（droplets 覆盖写当前余额、depth/cleanup/tide 维持 Max），但线上 rank 云函数仍是旧 Max 逻辑，消费后榜单不降。
+- [本地核对] 模板源 `Assets/WX-WASM-SDK-V2/Editor/template/minigame/cloudfunctions/sleepbugRank/index.js` 与产物 `Builds/SleepBug_WX/minigame/cloudfunctions/sleepbugRank/index.js` MD5 一致（`7B783362C5511AD768D316FCA2E0431F`）；代码 line 42–44 droplets 覆盖写、其余 Max，即为待上线版本。`sleepbugIdentity` 本轮未改，不重新部署。
+- [部署] 微信开发者工具 CLI：`cli cloud functions deploy --env sleepbug-cloud-d1gw3ubdc655bc705 -r --names sleepbugRank --project <产物目录>`，云端安装依赖、不上传 node_modules。首次撞上 `当前函数处于 Updating 状态` 瞬时冲突，退避 20s 后 info 回到 Active，二次部署 `success=true`（2 文件 / 2.3KB）。
+- [云端核对] list 在线函数：`sleepbugIdentity`、`sleepbugRank`；info 两者均 `Active`、timeout 3、runtime `Nodejs16.13`（region ap-shanghai）。
+- [遗留] 未 git 提交；线上 rank 口径已生效，需真机验证消费后榜单水滴随余额下降。
+
+## 2026-12-20　rank 云函数 145 崩溃修复（依赖锁定随包部署）+ 本版真机日志分级
+- [现象] 21:47 真机日志：`sleepbugRank` 的 upload（depth/cleanup/tide/droplets，多轮）与 fetch 全部 `-504002 / 145 code exit unexpected`，InitFunction 0ms、业务代码未加载；`sleepbugIdentity` 正常。
+- [根因] 上一轮 rank 部署误用 `-r`（云端在线装依赖），云端 npm 浮动解析到新版 typescript/sax（带 wasm/wasi 产物），触发 SCF node16 框架初始化打包异常。此病根 2026-12-19 已闭环过一次，明令禁止 rank 云端在线装依赖。
+- [修复] 从备份 `Builds/SleepBug_WX_prev_20261219_worldrank` 取回锁定 node_modules（typescript 7.0.2 / sax 1.6.1 / wx-server-sdk 2.6.3 / @cloudbase/node-sdk 2.9.1 / tcb-admin-node 1.23.0）落到产物 `cloudfunctions/sleepbugRank/`；CLI deploy **不带 -r**，本地依赖随包上传（6513 文件 / 19.6MB）。
+- [核对] download 云端函数回临时目录比对：typescript 7.0.2、sax 1.6.1、wx-server-sdk 2.6.3 已上线；云端 index.js MD5 `7B783362…` 与模板/产物一致（droplets 覆盖写口径）；info rank `Active` / Node16.13。临时目录已清理。
+- [BC 残留排查] 全量扫描 320 张贴图：ASTC 109（48:11 / 50:80 / 56:18），Automatic(-1) 129，RGBA32(4) 58，无 WebGL 段 24。日志 BC 警告共 3 条（BC3×1、BC1×2），系 Automatic 图打包自动落 BC。
+  - 应修漏压：`Resources/Characters/Mofang/Mofang_Palette.png`（3D 角色贴图，`enableMipMap=0` 被上一轮脚本按 mipmap 判据误跳过）；脚本分流应改按 textureType/spriteMode 区分 3D 贴图与 UI Sprite，而非只看 mipmap。
+  - 暂缓：80 张 wonder 剪影 + Codex/UI 散图标（UI Sprite，ASTC 对透明边缘可能糊，留待下版本结合真机观感评估）。
+  - 无关黑名单：_backup / Screenshots / TutorialInfo / WebGLTemplates / SDK / OpenData / Generated / 两张无引用图，不处理。
+- [其他无害项] HDRDebugView shader 不支持（URP 内置调试 shader）；Additional Lights Cookie GrayscaleHigh 回退 RGBA8；backgroundfetch privacy fail；DN no-http2 检测 warn；广告预下载失败；getVolume 权限拒绝；ReportGameStart 未接入（历史待办）；identity 缺 openid/unionid 回喂（历史待办）。
+- [待办] ① 真机复测榜单 upload/fetch 不再 145、消费后榜单水滴随余额下降；② 下版本修 Mofang 漏压脚本分流；③ 本轮改动仍未 git 提交。
+
+## 2026-12-20 ASTC 判据修正包出包（1.1.0 真机测试版）
+- [背景] 上轮 ASTC 脚本按 mipmap 判 3D/UI，漏压无 mipmap 的 3D 角色贴图 `Mofang_Palette.png`；本轮修正判据并重出包。
+- [脚本改动·交 CC] `Assets/Scripts/Editor/SleepBugTextureAstcTool.cs`：分流改为 `textureType==Sprite` 跳过，其余 Default 3D 贴图纳入 ASTC_RGBA_6x6(56)，无 alpha 图 Unity 自动回退 RGB 6x6(50)；编译 0 error、9 条既有 warning 无新增。
+- [重导入] batchmode `ApplyWebglAstc`：处理 113 张，跳过 165（UI Sprite 142 / 黑名单 23 / 非贴图 0）；Mofang WebGL 段已 override 为 ASTC 6x6（format 50，无 alpha）。
+- [出包] batchmode `BuildWeChatMinigame`，`DoExport=SUCCEED`；运行时 minigame 18.82MB（≤20MB 合格），主包 1.15MB（≤4MB 合格），data-package 12.89MB，wasmcode 4.78MB；磁盘 81.11MB 含 rank 云函数锁定依赖 62.3MB（不占小游戏主包额度）。
+- [产物校验 8 项] appid/名称 ✓；game.js/json ✓；云函数（identity 云端在线装、rank 6511 锁定依赖）✓；开放域 22 文件 ✓；DN SDK ✓；无调试符号 ✓；bundleVersion=1.1.0 ✓；rank index.js MD5 `7B783362C5511AD768D316FCA2E0431F` 与模板一致 ✓。
+- [依赖补回] DoExport 会清空产物 cloudfunctions 的 node_modules，出包后从备份 `prev_20261220_astc2` 补回 rank 锁定依赖（typescript 7.0.2 / sax 1.6.1 / wx-server-sdk ~2.6.3）。
+- [遗留] ① 真机复测榜单 145 消除、消费后榜单水滴随余额下降、3D 贴图 ASTC 无发糊、深度手感；② UI 剪影/图鉴/散图标仍 Sprite 未压 ASTC，留下版本按真机观感评估压缩块大小；③ 本轮改动仍未 git 提交。
+- [产物路径] `SleepBug_unity/SleepBug_unity/Builds/SleepBug_WX/minigame`；报告 `Builds/SleepBug_WX/build-report-20261220-fix.md`；日志 `Builds/wx-astc-20261220-fix.log`、`Builds/wx-batch-20261220-fix.log`；备份 `Builds/SleepBug_WX_prev_20261220_astc2`；任务书 `Docs/CC任务_ASTC脚本分流判据修正.md`。
+
+## 2026-12-20 1.1.0 灰度真机日志复盘（日志 EgkiaOLAwJ，48808 字符）
+- [已闭环·rank] 145 崩溃消除：boot/open-panel/resume 多轮 upload，depth/cleanup/tide/droplets 四条指标全 `upload ok`，无 -504002/无 145；水滴随当前余额回传 8600→8620→8664→8708→8712→8753→8851；tide-settle-bonus 显式入账 44/69 滴水；depthMax 防刷裁剪多次生效（239.25→238.75、240.5→239.75、240.75→240 等）。
+- [已闭环·3D 贴图] 角色 6 张 base color（Cannonball/Crown/Pangxie/ShuiMu/Zhangyu/Mofang）WebGL 全部 ASTC；两张 Art 存疑图 `Art/Characters/未标题-1.png`、`Art/Characters/Pangxie/pangxie_Base_color_1002.png` 文件名与 GUID 均无引用，不进包。
+- [P1·残留 BC] 真机 BC1(DXT1)×N / BC3(DXT5)×N 警告全部来自 `Resources/UI` 131 张 Sprite（奇观剪影/图鉴/散图标）；BC3 对应带 alpha 边缘图，BC1 对应无 alpha 实色块。上一轮刻意暂缓：ASTC 压二值刻线与透明小边缘有发糊风险，待真机观感后再定压缩块大小（4x4 最清晰 / 6x6 折中）。
+- [P2·广告实例] 5 个 reason（tide-double/tide-stamina/morph-trial/reward-box/signin-makeup）各建激励视频实例、用完未销毁，微信提示「实例过多，请减少创建或 destroy」；伴生一次 `operateVideoPlayer:fail:internal error` errno=4。下版本评估单例复用或切场景 destroy。
+- [历史无害·不阻断] getVolume 音量权限拒绝 errno102；HDRDebugView shader 不支持；Additional Lights Cookie GrayscaleHigh 回退 RGBA8；backgroundfetch privacy fail errno4；DN no-http2 检测 warn；ReportGameStart 未接入（开发阶段提示）；identity 缺 openid/unionid 回喂；广告实验 -13903 uv expt not hit（微信侧未命中）。
+- [待补测] 本日志仅见 upload、无榜单 fetch 记录；需真机切日/周/总榜各打开一次，核对拉取正常、自身名次与水滴数和 HUD 余额对齐。
+- [启动耗时] 启动 2903ms（callMain 427ms + 资源下载 2054ms + 解压 240ms）；首帧卡顿主要在下载/解压，UI Sprite 运行时解压在进场景时叠加。
+
+## 2026-12-20 DN 后台灰度回传核查（只读，无代码改动）
+- [链路通] DataNexus 日志查询（数据源 1227518365，AppID wx4e527625e15719d1，小游戏SDK，SDK 1.5.11）：全天 12-20 00:00–22:51 共 1,013 条，三类事件 START_APP / REGISTER / AD_VIDEO_FINISH 均回传；最新 22:44:24，覆盖 21:47 那版（21:46:50 广告看完、21:47:09 启动、21:49:18 注册），retry 0、无上报失败。
+- [字段核对] 抽查 JSON：openid、AppID、app_version、app_env_version=release、设备型号/系统/网络/微信版本、场景值、ad_reason（如 tide-stamina）、session_id/device_id/action_id 齐全；1.1.0 新包事件版本号正确。
+- [口径疑点·下版本评估] ① REGISTER 的 action_param 为空，未带新客/老客/回流标记，且与 START_APP 多次成对出现；若每次启动都打 REGISTER，注册数会虚高——建议仅身份云函数判定新注册时打，或 param 带 isRegisterUser/isReactiveUser 供后台去重。② 混有 1.0.9 旧版本设备回传（OPPO 一条 REGISTER app_version=1.0.9），白名单内旧包手机属正常，分析时按版本区分。③ install_time/update_time/ad_trace_time 均为 0，客户端未回填安装/更新时间（接 identity 历史缺口），新旧客归因偏弱，投流前最好补。
+- [归因状态] 归因结果「归因中」、归因账户/营销单元「-」：灰度自然量未挂广告计划、无归因对象，属正常；接投放后才会挂到广告单元。
+- [后台状态] 跳转「营销效果监测」后会话掉线回登录页；汇总图表需重新登录 + 配好转化规则并有投放数据后才出。排行榜/水滴/深度等业务数据走 CloudBase rank 自有库，不在 DN 埋点内。
+- [待真机补验] 榜单 fetch（日/周/总榜拉取）后台无记录可查，需真机各打开一次核对列表、名次、昵称头像、水滴与 HUD 对齐。
+
+## 2026-12-21 DN 后台补签广告核查（只读，无代码改动）
+- [现象] 灰度账号看视频补签，看完广告但签到格子未补上。
+- [DN 侧结论·埋点正常] 全天 12-21 00:00–11:44 共 65 条；补签时段三条 AD_VIDEO_FINISH（11:39:46 / 11:41:19 / 11:41:46）逐条点开核对：同一 openid `o1t9s3SFabT5IrdOwQ6kHJwky6kg`、同一 device_id `1bac1756…`、同一 session `fb0b85ff…`，`action_param.ad_reason` 全部为 `signin-makeup`；app_env_version=release、app_version **1.1.1**、iPhone 15 Pro Max / iOS 27.2.1 / 微信 8.0.81 / lib 3.18.2 / 场景 1089；retry=false、retry_count=0、SDK 1.5.11、数据源 1227518365。即广告「看完」信号已正常回传 DN，无上报失败、无重试。
+- [范围边界] 补签是否入账、签到格子是否补上属客户端业务结果，DN 不记录；签到状态走本地存档，rank 云函数只存 depth/cleanup/tide/droplets，不存签到格子，后台查不到补签成败。
+- [待客户端核查方向·交 CC 前先定] ① 激励视频 OnClose 回调 isEnded 是否严格判 true 才发奖（提前关闭/异常关也可能触发看完上报）；② 看完回调后补签入账/写存档是否真正执行；③ 补签次数/今日已补签限制是否导致重复观看不再发奖；④ 补签状态改后 UI 是否刷新、存档是否持久化（重启回退）。该账号 2 分钟内连续看 3 次补签广告（11:39:46、11:41:19、11:41:46，间隔约 1.5min/27s），像反复点补签、回调后发奖/状态更新未生效。
+- [版本号待核对] 灰度包上报 app_version=1.1.1，与此前记录的 1.1.0 不一致，需确认工程当前版本号设置。
+
+## 2026-12-21 补签链路 CC 只读排查（plan 模式，未改代码）
+- [结论] 正常路径代码逻辑通顺，未发现 isEnded 写反、reason 错接、补签资格写反、存档 key 不一致、面板回退这类确定性缺陷。最可疑环节在「广告封装把 OnClose 结果交接给补签业务」的边界与可观测性。
+- [P0 最可能] ① 加载超时/票据已消费或不匹配，OnClose 被 `Complete` 静默丢弃，业务回调根本没被调用；② 业务回调 `TryMakeup` 内部抛异常，面板不刷新、不写反馈。两者都会被 `SleepBugAdHost.Update` 的 `finally` 完播上报掩盖——所以后台有 `AD_VIDEO_FINISH` 只能证明 Host 收到 ok=true，**不能证明 TryMakeup 被执行或成功**（`SleepBugAd.cs:584-591`）。
+- [P1 次可能] ① `signin-makeup` 是第 5 个常驻激励视频实例（预热新增、新广告位），真机已有「实例过多 / operateVideoPlayer internal error errno4」记录，组件在实例压力下不可靠；② 跨零点/换轮时 `TryMakeup` 用回调时刻 today 重算，missed 变 0 直接失败；③ D3 音乐档已拥有（newly=false）时签到状态只留内存、未无条件落盘。
+- [代码证据要点] OnClose 取 `res.isEnded` 原样传 Complete（SleepBugAd.cs:411-416）；Complete 票据/reason 不匹配即 return（169-180）；面板 `!ok` 走 CancelMakeupAttempt+提示，ok 才 TryMakeup（SignInPanel.cs:588-596）；资格判定 BeginMakeupAttempt 与 TryMakeup 同组条件，未写反（SignInService.cs:470-473、622-659、669-760）；入账先改状态再 GrantTier，存档同步写回，无旧档覆盖路径（SignInService.cs:742-752、SleepBugSave.cs:1066-1080）。
+- [待真机分流] 后台是否出现 `signin_makeup / signin_tier_claim / signin_success / music_unlock`（仅真正进发奖成功才打，SignInService.cs:826-833、MusicService.cs:153）：有→问题在落盘/刷新；无→根本没进发奖分支，优先查 finally 误发完播与 [SleepBugAd]/[SignIn] 日志。真机控制台关键字：`OnClose reason=signin-makeup isEnded=`、`加载超时(10s)`、`忽略迟到/重复/不匹配的广告回调`、`[SignIn] 发奖成功 makeup=True`、`Flush(signin-makeup-attempt)/Flush(droplet)/Flush(signin-grant)` 及任何 Exception 栈。
+- [建议改动·待确认再全权] P0a 全链路加诊断日志（OnClose/丢弃分支/Complete 拒绝/面板出入口/TryMakeup 各 fail 分支），不改行为；P0b 完播埋点从 finally 移到业务回调确认成功之后（口径变严，需投放侧确认）；P1 超时票据归属、常驻实例按需懒加载/闲置销毁、跨天按票据兑现、音乐档无条件落盘。
+- [约束] 广告实例/超时改动属广告封装，需主 Agent 明确放行；建议先只加诊断日志跑一次真机，再决定动哪一处。
+
+## 2026-12-21 偶发「角色卡 Idle 不动」CC 只读排查（plan 模式，未改代码）
+- [现象] 偶发非必现：其它 UI/收集物可点，点上浮角色卡住一直播 Idle、不上浮；切换角色后恢复正常。
+- [主因·高置信] C# `_phase` 与 Animator 状态失配：Charge 中 `CancelPress()`（手指滑到/松在收集物）后，动画 CrossFade 回 Idle，过渡期间 `SyncPhaseFromAnimator()` 见当前状态仍是源状态 Charge，又把刚被 CancelPress 设成 Idle 的 `_phase` 写回 Charge；而「保住 SetTrigger(Go) 后那一帧 Idle」的豁免无条件放过 Charge 且无超时回收，于是永久停在 `_phase=Charge` + Animator `Idle`。后续点击被 `CanAcceptClick()` 挡掉（phase==Charge 拒绝），BeginHold 只挂起、ReleaseHold 不起跳。切角色 `Spawn/RespawnEquipped→BindAnimator` 重建 Animator 并复位 `_phase/_pendingCharge/_holding/_fingerDown` 才恢复。证据：JellyViewController.cs:1199-1208（CancelPress）、1705-1727（Sync inCharge 回写）、1739-1743（Charge 豁免）、812（CanAcceptClick 拒绝）、981-995 / 1137-1148（挂起不起跳）、253-272 / 523-558（切角色复位）；InputHandler.cs:80-87、95-108。
+- [同源伴随缺陷] CancelPress 在 Up 态把 `_upStarted` 置 false，过渡中 Sync 见 `inUp && !_upStarted` 会调 `BeginRise()` 从旧 `_basePos` 重启整段上浮（可能回跳/重复入账），非卡 Idle 但同源，应一并修。
+- [次因·中置信·时序型] `InterruptToCharge()` 从 Reaction/Up 直接 CrossFade 到 Charge，可能被动画机自带的「源状态退出→Idle」过渡抢占（7 个形态控制器均 m_HasExitTime=1 / ExitTime=1 / Duration 0.15 / InterruptionSource=Source），Animator 落到 Idle 后 Sync 清 `_interruptBlend`，又被 Charge 豁免守住，落入同一死锁；触发窗口窄，符合偶发。
+- [潜在缺口·低概率] ① `_pendingCharge` 在 FireGoToCharge 静默 return 时不清、ReleaseHold 也不清，一旦残留 CanAcceptClick 永久拒绝；② `_interruptBlend` 无超时，动画机长期停过渡/Up 则永久拒绝；③ `ClearSuspendedPress()` 只清挂起/重播标记，不清 `_pendingCharge/_phase`。
+- [可排除] Reaction 回 Idle 本身可靠（7 形态均有 Idle2/Idle3 与→Idle 过渡，无 StateMachineBehaviour/动画事件依赖）；全局输入屏蔽/OverBlockingUi 未拦住（收集物能点，且切角色不重置 InputHandler 的 _pressing/_jellyStarted）；链路无 try/catch，真抛异常 Unity 会打日志。
+- [易误判项] `HitsJellyBody()` 用全部 Renderer 合并 AABB，可能偏大且随形态变化；点本体先走 TryPlayReaction/Interrupt，返回 true 则本次手势不进 BeginHold，观感近似 Idle 永不上浮，换形态改包围盒后「恢复」。真机需区分是状态残留还是点本体拦截/AABB 偏大。
+- [建议改动·待确认再全权] P0a CancelPress 置「正在回 Idle」标志，Sync 期间不回写 Charge/Up，稳定 Idle 后清标志，加 ~0.3s 超时兜底 Play("Idle")，顺带修 Up 取消被 BeginRise 重启；P0b Charge 保护加期限（记 `_chargeArmedAt`，Animator 稳定 Idle 超 ~0.2s 即复位并清 `_interruptBlend/_pendingCharge/_upStarted`，仍按住可重试一次）；P1 InterruptToCharge 优先 Play("Charge") 或由看门狗兜底，不先改 7 个 .controller；P1 FireGoToCharge/ReleaseHold 松手清 `_pendingCharge` 并补超时；P2 加可开关诊断日志（[JellyReject]/[JellyCancel]/[JellyInterrupt]/[JellyChargeGuard]）。
+- [真机待盯] 卡住瞬间字段 phase/pendingCharge/holding/fingerDown/holdSuspended/upReplayPress/interruptBlend/upStarted，animator 当前/下一状态、IsInTransition、normalizedTime；复现手势重点看是否含「Charge 中滑到收集物 / 松手落收集物」；点空水面若正常、点本体只播反应，则优先查点本体拦截与 AABB。
+
+## 2026-12-21 CC 全权执行：角色卡 Idle 修复 + 补签诊断日志（编译通过，未出包未 git）
+- [范围] A 角色卡 Idle 按只读排查 P0（+P1 低风险）全权修复；B 补签链路只加诊断日志，业务/埋点口径/广告实例生命周期/超时阈值一律未动。CC 默认 deepseek-flash，编译 0 error / 9 warning（既有，无新增）。
+- [A 改动·JellyViewController.cs] 新增回 Idle 标志 `_cancellingToIdle` 与 0.3s 超时兜底（Play Idle 复位阶段+清过渡/挂起标志）；Charge 保护加 0.2s 期限与 `_chargeArmedAt`，稳定 Idle 超时即复位并清 `_interruptBlend/_pendingCharge/_upStarted`，仍按住可重试一次；Up 态取消以当前位置为新基准，避免被 BeginRise 从旧 `_basePos` 重启整段上浮；`_pendingCharge` 补 0.4s 超时清理，FireGoToCharge/ReleaseHold 松手清残留；InterruptToCharge 改 Play("Charge") 硬切；拒绝/取消/打断/守卫各分支打 `[JellyReject]/[JellyCancel]/[JellyInterrupt]/[JellyChargeGuard]` 诊断日志（含状态快照与 Animator 状态）。InputHandler.cs 未改；未改 7 个 .controller。
+- [B 改动·仅日志] SleepBugAd.cs（OnClose/Complete 拒绝/丢弃分支/超时/OnError/创建与 Show 失败，带 reason/isEnded/nonce）、SignInPanel.cs（忙碌/资格/回调入口/取消/TryMakeup 前后）、SignInService.cs（BeginMakeupAttempt 与 TryMakeup 各 fail 分支、发奖成功分支）。关键字 `[SleepBugAd]` `[SignIn]`；未打印凭据/secret_key；未改完播埋点 finally 位置、未新增 DN 事件。
+- [未执行] 未跑 Unity、未出包、未 git、未真机验收；工程台账 `Docs/工程工作记录.md` 已由 CC 追加条目。补签业务根因待真机采诊断日志后再定修复项；P0b 埋点口径移位、广告实例懒加载/销毁、跨天兑现、音乐档无条件落盘仍待放行。
+- [待出包] 下一步主 Agent 跑 batchmode 出测试包，真机复现卡 Idle 并采集补签日志。
+
+## 2026-12-21 出 Idle 修复 + 补签诊断测试包（batchmode，未 git 未提审）
+- [结果] `DoExport = SUCCEED`、退出码 0；产物 `Builds/SleepBug_WX/minigame`。运行时 18.83 MB（≤20）、主包 1.15 MB（≤4）、wasmcode 4.79、data-package 12.89；rank node_modules 62.29 MB 不计额度。
+- [校验 8 项] appid `wx4e527625e15719d1`/名称深海助眠；game.js+json；identity 无 node_modules、rank 6511；open-data 22；DN SDK 在位；无调试符号；bundleVersion=1.1.0；rank index.js MD5 `7B783362…` 与模板一致。
+- [版本口径] DN `app_version` 取 `wx.getAccountInfoSync().miniProgram.version`（微信后台上传版本），与 Unity `bundleVersion` 是两个字段；灰度上报 1.1.1 来自后台填写，工程内 1.1.0 不影响上报，本轮未改后台版本号。
+- [依赖] DoExport 清空产物云函数 node_modules，出包后从备份 `SleepBug_WX_prev_20261221_idlefix/minigame` 补回 rank 锁定依赖 6511 文件。
+- [真机待验] ① 角色不再偶发卡 Idle（节奏点击/滑到收集物/打断进 Charge 各路径）；② 补签看完广告后抓控制台 `[SleepBugAd]/[SignIn]` 日志，定位回调丢弃/业务失败环节，再定业务修复；P0b 埋点口径移位、广告实例懒加载/销毁、跨天兑现、音乐档无条件落盘仍待放行。
+- [未执行] 未 git、未上传体验版/提审、未进 Play/真机验收。
+
+## 2026-12-21 CC 只读静态复核本轮包（无 P0，4 P1 / 5 P2，未改代码）
+- [结论] 编译 0 error / 9 warning（既有，改动文件无新增）；无 P0：无编译错、无凭据泄露、无必现卡死/错发奖；B 块业务与埋点口径零改动已确认。
+- [P1 待放行] ① Charge 超时复位漏清挂起/重播标志；② `_chargeRetryUsed` 未在每次新按压重置；③ 取基准未扣残余 `_holdSink` 致下沉/漂移；④ 二次 CancelPress 提前清回 Idle 保护。均为状态机边界隐患，单指常态手势不易复现。
+- [P2 可缓] pendingCharge 超时未清按压态；DiagLog release 未宏隔离且 public 可变；B 块日志无统一开关/命名；诊断字符串提前拼接少量分配；nonce/requestId 可截短。
+- [已核无问题] 切角色复位覆盖新增守卫；回 Idle 主闭环/pendingCharge 超时/Interrupt 硬切 trigger 清理齐全；既有手感主路径未破坏；B 块日志覆盖全分支、无敏感凭据。
+- [待决策] P1 是否本轮一并补闭环、P2 日志开关是否留到正式包前处理，待用户拍板；未改源码、未出包、未 git。
+
+## 2026-12-21 [发版规则][版本号][设置页] 包版本号 1.1.0 → 1.1.1 + 发版同步版本号长期规则
+- [改动] 三处包版本号统一升到 1.1.1：`ProjectSettings/ProjectSettings.asset` 的 `bundleVersion`；`SleepBugBuild.cs` 微信专用导出方法与通用 `BuildTo` 内两处 `PlayerSettings.bundleVersion`。设置面板 About 运行时读 `Application.version`，不写死数字，随包版本显示 1.1.1；Prefab 烘焙旧文本由运行时覆盖，未改 Prefab。
+- [规则固化] 新增长期发版纪律：每次发版（提审 / 灰度 / 体验版）前必须同步设置页版本号——三处 `bundleVersion` 一并升级，微信后台上传填写版本号须与工程一致；`SleepBugBuild.cs` 开放数据域 Layout 模板 `"version": "1.0.16"` 为 wx 插件版本号，与游戏版本无关，不动。规则副本落仓库根 `README.md`「发版版本号同步纪律」与工程台账 `Docs/工程工作记录.md`。
+- [验证] Assets / ProjectSettings grep 确认包版本 `1.1.0` 已清零（仅 Docs 历史记录保留）；CC 编译 0 error / 9 warning（既有不增不减）。未启动 Unity、未出包、未 git、未真机验收；设置页显示 1.1.1 待实机核对。
+
+## 2026-12-21 [出包][1.1.1][测试包] 重出 1.1.1 测试包并校验（未 git 未提审）
+- [结果] batchmode `SleepBugBuild.BuildWeChatMinigame`，`DoExport = SUCCEED`、退出码 0；产物 `Builds/SleepBug_WX/minigame`。运行时合计 18.82 MB（≤20）、主包 1.13 MB（≤4）、wasmcode 4.79、data-package 12.89；rank node_modules 62.29 MB（不计额度）。
+- [校验 8 项通过] appid `wx4e527625e15719d1` / 深海助眠；game.js+game.json；identity 无 node_modules、rank 6511 文件；open-data 22 文件；DN SDK 在位；无调试符号残留；bundleVersion=1.1.1；rank index.js MD5 `7B783362…` 与模板一致。
+- [版本] 三处 `1.1.0 → 1.1.1`；设置页运行时读 `Application.version` 自动跟随；DN `app_version` 取微信后台填写值，与工程 bundleVersion 是两个字段，后台上传时填 1.1.1。
+- [依赖补回] DoExport 清空产物云函数 node_modules，出包后从备份 `SleepBug_WX_prev_20261221_ver111/minigame` 补回 rank 锁定依赖 6511 文件。
+- [未执行] 未 git 提交、未上传体验版/提审、未进 Play/真机验收；待真机验：设置页显示 1.1.1、角色不再偶发卡 Idle、补签看完后抓 `[SleepBugAd]/[SignIn]` 日志。报告 `Builds/SleepBug_WX/build-report-20261221-ver111.md`。
+
+## 2026-12-21 [设置页][昵称][UID][个人资料] 昵称+UID 资料功能落地（CC 全权，编译通过，未出包未部署）
+- [范围] 只做昵称 + UID，头像不做。参考「羊毛铺满地」仅借功能点，不照抄美术。定稿：系统键盘手打昵称（小游戏无 nickname 组件）；UID 前缀 `DG`+8 位数字（不用 SB）；自然周（北京时间周一 00:00）重置每周 1 次，无"首次取名免次数"特判，首次主动取名也占次数；同名提交不占次数；老昵称懒迁移不占次数。
+- [改动·新增] `SleepBugNativeUi.cs`（ShowKeyboard/HideKeyboard/键盘三监听+Off 解绑/SetClipboardData 封装，编辑器空实现）、`ProfileServer.cs`（资料 DTO/缓存/FetchProfile/SubmitNickname/校验/调 identity 两 action）、`ProfileSectionView.cs`（资料区视图）。
+- [改动·修改] `RankServer.cs`（仅加 `EnsureCloudReady()` 转发 cloud init）、`SettingsContentView.cs`（加 `profileSection`）、`SettingsPanel.cs`（顶部资料区+滑杆下移+旧 Prefab 运行时补建+OnShown 拉资料+OnHidden/OnDestroy 解绑键盘）、`sleepbugIdentity/index.js`（`getProfile`/`updateNickname`；users 加 uid/nickname/lastNicknameAt；新增 `uids` 集合原子占位防重；UTC+8 周限）。`sleepbugRank` 与 rank 集合未动；头像/广告/签到/音量/版本号未碰。
+- [自检] identity `node --check` 通过；临时 csproj 编译 Assembly-CSharp / Editor 均 0 error / 9 warning（既有）；去 UNITY_EDITOR 临时 csproj 验证微信 #if 分支 0 error；Node 验周限/跨周/昵称过滤码点计数通过。
+- [待跟进] ① identity 云函数未部署、`uids` 集合未建，真机联调前需部署；② `SettingsContent.prefab` 未重新烘焙（运行时已兼容补建，待编辑器烘焙 `profileSection` 引用）；③ 3 个新脚本 .meta 待 Unity 打开自动生成；④ 真机手感待验：键盘拉起/确认收起/剪贴板双提示/资料区与滑杆间距；⑤ 微信后台隐私指引需补录"玩家昵称（用于排行榜展示）"；⑥ 未出包、未 git、未 Play/真机截图。
+- [任务书/Prompt] `SleepBug_unity/Docs/CC任务_设置页昵称与UID资料功能.md`、`CC只读Prompt_昵称UID调研.md`、`CC全权Prompt_昵称UID落地.md`；工程台账已由 CC 追加条目。

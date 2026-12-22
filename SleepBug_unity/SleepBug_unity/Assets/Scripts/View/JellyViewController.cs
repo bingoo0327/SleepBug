@@ -66,6 +66,14 @@ public class JellyViewController : MonoBehaviour
     /// <summary>Charge 开始后这段时间内忽略再点，避免连点永远重开、上不去。</summary>
     const float ChargeRestartLock = 0.25f;
     const float RestartBlend = 0.2f;
+    /// <summary>CancelPress 回 Idle 过渡兜底超时（秒）：超时仍卡在源状态则硬切 Idle。</summary>
+    const float CancelToIdleTimeout = 0.3f;
+    /// <summary>进入 Charge 后 Animator 稳定停在 Idle 的宽限（秒），超时复位 Idle 防止永久失配。</summary>
+    const float ChargeIdleGraceSec = 0.2f;
+    /// <summary>待蓄力挂起超时（秒），避免动画机未响应时永久残留 _pendingCharge。</summary>
+    const float PendingChargeTimeout = 0.4f;
+    /// <summary>关键状态诊断日志开关；仅拒绝/异常/状态切换事件触发，不逐帧打印。</summary>
+    public static bool DiagLog = true;
     /// <summary>长按蓄力：Charge 停住后再按住这么久，松手才走 3 倍距离。</summary>
     const float HoldGrace = 0.2f;
     /// <summary>Up 态按下重播后，超过这段仍按住则按长按转挂起（对齐 HoldGrace）。</summary>
@@ -125,6 +133,16 @@ public class JellyViewController : MonoBehaviour
     bool _chargeSfxPlayed;
     float _breathMix = 1f;
     float _chargeStartedAt = -10f;
+    /// <summary>CancelPress 已启动回 Idle 融合：期间禁止 Sync 把 animator 源状态回写成 Charge/Up。</summary>
+    bool _cancellingToIdle;
+    float _cancellingToIdleAt = -10f;
+    /// <summary>进入 Charge 的时刻；用于 Charge 保护期限判断。</summary>
+    float _chargeArmedAt = -10f;
+    /// <summary>Animator 连续稳定在 Idle（同时 _phase==Charge）的起始时刻；-1 表示未开始计时。</summary>
+    float _chargeIdleSince = -1f;
+    float _pendingChargeAt = -10f;
+    /// <summary>本次按压已用过一次 Charge 重试，避免动画机异常时无限重试。</summary>
+    bool _chargeRetryUsed;
     /// <summary>Up→Charge 融合期间为 true，避免仍判在 Up 而重新起跳或瞬移到终点。</summary>
     bool _interruptBlend;
     bool _fingerDown;
@@ -246,6 +264,7 @@ public class JellyViewController : MonoBehaviour
         _holding = false;
         _chargeSfxPlayed = false;
         _breathMix = 1f;
+        ResetChargeGuards();
         ClearSuspendedState();
     }
 
@@ -548,6 +567,7 @@ public class JellyViewController : MonoBehaviour
         _pendingCharge = false;
         _holding = false;
         _chargeSfxPlayed = false;
+        ResetChargeGuards();
         ClearSuspendedState();
         if (_anim != null && _anim.runtimeAnimatorController != null)
         {
@@ -632,6 +652,7 @@ public class JellyViewController : MonoBehaviour
         _holdResumePending = false;
         _interruptBlend = false;
         _idleHandoff = false;
+        ResetChargeGuards();
         _longRise = false;
         _pressAt = -1f;
         _holdEmitting = false;
@@ -802,22 +823,108 @@ public class JellyViewController : MonoBehaviour
 
     public bool CanAcceptClick()
     {
-        if (_instance == null) return false;
+        if (_instance == null) return RejectClick("instance-null");
         // 反应中不响应上游点击，播完回 Idle 再恢复
-        if (_phase == Phase.Reaction) return false;
+        if (_phase == Phase.Reaction) return RejectClick("reaction");
         // Up：全程可打断，以当前实时位置为起点重播一段 Up
         if (_phase == Phase.Up && _upStarted)
             return true;
         // Charge / 打断融合中：不再重开蓄力，本次点击忽略，等回到 Idle 再响应
         if (_phase == Phase.Charge || _interruptBlend)
-            return false;
+            return RejectClick("charge-or-interruptBlend");
         if (_pendingCharge || _holding || _phase != Phase.Idle)
-            return false;
+            return RejectClick("busy");
         // 无 Animator / 无 Controller 时仍允许点击（微信包曾出现 Controller 丢失导致全屏点不动）
         if (_anim == null || _anim.runtimeAnimatorController == null)
             return true;
         var st = _anim.GetCurrentAnimatorStateInfo(0);
-        return st.IsName("Idle") && !_anim.IsInTransition(0);
+        if (!(st.IsName("Idle") && !_anim.IsInTransition(0)))
+            return RejectClick("anim-not-settled-idle");
+        return true;
+    }
+
+    bool RejectClick(string why)
+    {
+        Diag("[JellyReject]", "CanAcceptClick " + why);
+        return false;
+    }
+
+    /// <summary>清掉 Charge 保护/回 Idle 过渡/待蓄力相关临时标志（重建 Animator、切 Idle 等路径用）。</summary>
+    void ResetChargeGuards()
+    {
+        _cancellingToIdle = false;
+        _cancellingToIdleAt = -10f;
+        _chargeArmedAt = -10f;
+        _chargeIdleSince = -1f;
+        _pendingChargeAt = -10f;
+        _chargeRetryUsed = false;
+    }
+
+    /// <summary>进入 Charge 时调用：记录保护起始时刻，清回 Idle 过渡与稳定 Idle 计时。</summary>
+    void ArmChargeEnter()
+    {
+        _chargeArmedAt = Time.time;
+        _chargeIdleSince = -1f;
+        _cancellingToIdle = false;
+        _cancellingToIdleAt = -10f;
+    }
+
+    void ArmPendingCharge()
+    {
+        _pendingCharge = true;
+        _pendingChargeAt = Time.time;
+    }
+
+    bool ChargeReallyEntered()
+    {
+        if (_phase == Phase.Charge) return true;
+        return HasAnim && IsAnimInOrEntering("Charge");
+    }
+
+    /// <summary>松手等路径：若 Charge 实际未进入，清掉残留 _pendingCharge 避免后续幽灵蓄力。</summary>
+    void ClearPendingChargeIfNotEntered(string where)
+    {
+        if (!_pendingCharge) return;
+        if (ChargeReallyEntered()) return;
+        _pendingCharge = false;
+        _pendingChargeAt = -10f;
+        Diag("[JellyReject]", where + " clear pendingCharge (charge not entered)");
+    }
+
+    string AnimStateLabel(bool next)
+    {
+        if (!HasAnim) return "none";
+        var st = next ? _anim.GetNextAnimatorStateInfo(0) : _anim.GetCurrentAnimatorStateInfo(0);
+        if (st.IsName("Idle")) return "Idle";
+        if (st.IsName("Charge")) return "Charge";
+        if (st.IsName("Up")) return "Up";
+        if (st.IsName(ReactionIdle2)) return ReactionIdle2;
+        if (st.IsName(ReactionIdle3)) return ReactionIdle3;
+        return "other";
+    }
+
+    string StateSnapshot()
+    {
+        bool hasAnim = HasAnim;
+        bool inTrans = hasAnim && _anim.IsInTransition(0);
+        return "phase=" + _phase
+               + " pendingCharge=" + _pendingCharge
+               + " holding=" + _holding
+               + " fingerDown=" + _fingerDown
+               + " holdSuspended=" + _holdSuspended
+               + " upReplayPress=" + _upReplayPress
+               + " interruptBlend=" + _interruptBlend
+               + " upStarted=" + _upStarted
+               + " cancellingToIdle=" + _cancellingToIdle
+               + " anim=" + (hasAnim ? AnimStateLabel(false) : "none")
+               + " next=" + (inTrans ? AnimStateLabel(true) : "-")
+               + " inTrans=" + inTrans;
+    }
+
+    void Diag(string keyword, string detail)
+    {
+        if (!DiagLog) return;
+        Debug.Log(keyword + " " + detail + " | " + StateSnapshot());
     }
 
     public bool TryClick()
@@ -843,7 +950,8 @@ public class JellyViewController : MonoBehaviour
 
         _holding = false;
         SetHold(false);
-        _pendingCharge = true;
+        ArmPendingCharge();
+        _chargeRetryUsed = false;
         _upStarted = false;
         _chargeSfxPlayed = false;
         PulseAt(ScreenToWorld(screenPos));
@@ -871,11 +979,13 @@ public class JellyViewController : MonoBehaviour
 
         _phase = Phase.Charge;
         _pendingCharge = false;
+        _pendingChargeAt = -10f;
         _upStarted = false;
         _holding = false;
         SetHold(false);
         _chargeSfxPlayed = true;
         _chargeStartedAt = Time.time;
+        ArmChargeEnter();
 
         if (HasAnim)
         {
@@ -923,6 +1033,12 @@ public class JellyViewController : MonoBehaviour
         _riseYawFrom = tr.eulerAngles.y;
         _riseYawTo = _riseYawFrom + (Random.value < 0.5f ? -30f : 30f);
 
+        // 续接上浮同样入账一段短按深度（_riseMul 已置 1，与 BeginRise 同口径）
+        float mul = Mathf.Max(1f, _riseMul);
+        float meters = (DriftSystem.Instance != null ? DriftSystem.Instance.ShortTapMeters : 0.25f) * mul;
+        if (DriftSystem.Instance != null && meters > 0f)
+            DriftSystem.Instance.AddDepth(meters);
+
         ReplayUpAnim();
 
         // PlayUp 内部先 StopAnimSfx，不会与上一段 Up 音叠成爆音
@@ -952,7 +1068,11 @@ public class JellyViewController : MonoBehaviour
     /// </summary>
     public bool BeginHold(Vector3 screenPos)
     {
-        if (_instance == null || _fingerDown) return _fingerDown;
+        if (_instance == null || _fingerDown)
+        {
+            if (_instance == null) Diag("[JellyReject]", "BeginHold instance-null");
+            return _fingerDown;
+        }
 
         if (_phase == Phase.Up && _upStarted)
         {
@@ -988,7 +1108,11 @@ public class JellyViewController : MonoBehaviour
             return true;
         }
 
-        if (!CanAcceptClick()) return false;
+        if (!CanAcceptClick())
+        {
+            Diag("[JellyReject]", "BeginHold rejected");
+            return false;
+        }
         ArmIdlePress(screenPos);
         return true;
     }
@@ -996,7 +1120,8 @@ public class JellyViewController : MonoBehaviour
     /// <summary>Idle 正常按压开工：进入 Charge 前的挂起计时与海雪均从这一刻起算。</summary>
     void ArmIdlePress(Vector3 screenPos)
     {
-        _pendingCharge = true;
+        ArmPendingCharge();
+        _chargeRetryUsed = false;
         _upStarted = false;
         _chargeSfxPlayed = false;
         PulseAt(ScreenToWorld(screenPos));
@@ -1047,6 +1172,8 @@ public class JellyViewController : MonoBehaviour
 
         bool rising = _phase == Phase.Up
                       || (HasAnim && IsAnimInOrEntering("Up") && _upStarted);
+        // 从 Reaction/Up 打断进 Charge 时直接 Play 硬切，避免 CrossFade 没接上又退回源态
+        bool hardPlayCharge = rising || _phase == Phase.Reaction;
         if (rising)
             _basePos = _instance.transform.position;
         _longRise = false;
@@ -1059,6 +1186,7 @@ public class JellyViewController : MonoBehaviour
 
         _phase = Phase.Charge;
         _pendingCharge = false;
+        _pendingChargeAt = -10f;
         _upStarted = false;
         _idleHandoff = false;
         _upReplayPress = false;
@@ -1068,9 +1196,10 @@ public class JellyViewController : MonoBehaviour
         _holdResumePending = false;
         _holding = true;
         _riseMul = 1f;
-        _interruptBlend = !sameCharge;
+        _interruptBlend = !sameCharge && !hardPlayCharge;
         _chargeSfxPlayed = true;
         _chargeStartedAt = Time.time;
+        ArmChargeEnter();
 
         // 蓄力三档从打断进 Charge 这一刻重新起算，不计入打断前时间
         _pressAt = Time.time;
@@ -1086,7 +1215,12 @@ public class JellyViewController : MonoBehaviour
             _anim.ResetTrigger(GoParam);
             _anim.SetBool(HoldParam, _fingerDown);
             if (!sameCharge)
-                _anim.CrossFadeInFixedTime("Charge", RestartBlend, 0, 0f);
+            {
+                if (hardPlayCharge)
+                    _anim.Play("Charge", 0, 0f);
+                else
+                    _anim.CrossFadeInFixedTime("Charge", RestartBlend, 0, 0f);
+            }
         }
         if (!sameCharge)
             SleepBugAudio.I?.PlayCharge(ChargeDuration);
@@ -1122,7 +1256,8 @@ public class JellyViewController : MonoBehaviour
 
     /// <summary>
     /// 松手：停蓄力粒子；Charge 播完由动画机自动进 Up（已升档时直接交棒）。
-    /// 返回本次深度（米）。短按（不足 1s）= 1 倍；按住满 1/2/3s 分别按档位倍率 2/3/4 倍。
+    /// 返回本次深度（米），仅保留签名兼容，不再用于外部入账；深度改由 BeginRise 起跳时入账。
+    /// 短按（不足 1s）= 1 倍；按住满 1/2/3s 分别按档位倍率 2/3/4 倍。
     /// </summary>
     public float ReleaseHold()
     {
@@ -1138,6 +1273,7 @@ public class JellyViewController : MonoBehaviour
             _riseMul = 1f;
             EndHoldParticles();
             SetHold(false);
+            ClearPendingChargeIfNotEntered("ReleaseHold(suspended)");
             return 0f;
         }
         _fingerDown = false;
@@ -1148,6 +1284,7 @@ public class JellyViewController : MonoBehaviour
         _holding = false;
         SetHold(false);
         EndHoldParticles();
+        ClearPendingChargeIfNotEntered("ReleaseHold");
 
         int tier = _chargeTier;
         ResetChargeTier();
@@ -1174,13 +1311,22 @@ public class JellyViewController : MonoBehaviour
     /// 已在 Idle 且未启动 Charge 时不重切动画，避免点垃圾时水母抖一下。</summary>
     public void CancelPress()
     {
-        _holding = false;
         bool wasBusy = _pendingCharge || _phase == Phase.Charge || _phase == Phase.Up;
+        bool wasUp = _phase == Phase.Up;
+        if (wasUp && _instance != null)
+        {
+            // 取消上浮：当前位置作为新基准，避免回 Idle 后瞬移回旧 _basePos
+            _basePos = _instance.transform.position;
+            yawDegrees = Mathf.DeltaAngle(0f, _instance.transform.eulerAngles.y);
+        }
+        _holding = false;
         _pendingCharge = false;
+        _pendingChargeAt = -10f;
         _upStarted = false;
         _idleHandoff = false;
         _chargeSfxPlayed = false;
         _interruptBlend = false;
+        _chargeIdleSince = -1f;
         _fingerDown = false;
         ResetChargeTier();
         _holdEmitting = false;
@@ -1190,7 +1336,12 @@ public class JellyViewController : MonoBehaviour
         EndHoldParticles();
         SetHold(false);
         if (!wasBusy)
+        {
+            _cancellingToIdle = false;
+            _cancellingToIdleAt = -10f;
+            Diag("[JellyCancel]", "CancelPress noop wasBusy=false wasUp=false");
             return;
+        }
 
         _phase = Phase.Idle;
         if (HasAnim)
@@ -1198,9 +1349,18 @@ public class JellyViewController : MonoBehaviour
             _anim.ResetTrigger(GoParam);
             _anim.speed = 1f;
             _anim.CrossFadeInFixedTime("Idle", IdleToChargeBlend * 0.5f, 0, 0f);
+            // 回 Idle 过渡期间标记，Sync 不得把源状态 Charge/Up 回写；稳定 Idle 或 0.3s 兜底后清除
+            _cancellingToIdle = true;
+            _cancellingToIdleAt = Time.time;
+        }
+        else
+        {
+            _cancellingToIdle = false;
+            _cancellingToIdleAt = -10f;
         }
         SleepBugAudio.I?.StopAnimSfx();
         _snow?.EndRise();
+        Diag("[JellyCancel]", "CancelPress wasBusy=true wasUp=" + wasUp);
     }
 
     public void TapPulse() { TryClick(); }
@@ -1384,6 +1544,11 @@ public class JellyViewController : MonoBehaviour
         float yawStep = _longRise ? 90f : 30f;
         _riseYawTo = _riseYawFrom + (Random.value < 0.5f ? -yawStep : yawStep);
         _bubbleTrailAcc = 0f;
+        // 深度只在本次按压真正起跳时入账（方案 A）；废按/挂起/取消/点本体不入账
+        float mul = Mathf.Max(1f, _riseMul);
+        float meters = (DriftSystem.Instance != null ? DriftSystem.Instance.ShortTapMeters : 0.25f) * mul;
+        if (DriftSystem.Instance != null && meters > 0f)
+            DriftSystem.Instance.AddDepth(meters);
         _riseTo = _basePos + Vector3.up * RiseMeters * Mathf.Max(1f, _riseMul);
         _riseMul = 1f;
         _riseT = 0f;
@@ -1404,6 +1569,7 @@ public class JellyViewController : MonoBehaviour
         _longRise = false;
         _pendingCharge = false;
         _chargeSfxPlayed = false;
+        ResetChargeGuards();
         _breathMix = 0f;
         if (HasAnim)
         {
@@ -1510,6 +1676,12 @@ public class JellyViewController : MonoBehaviour
 
         if (_phase == Phase.Idle && _pendingCharge)
             FireGoToCharge();
+        if (_pendingCharge && Time.time - _pendingChargeAt >= PendingChargeTimeout)
+        {
+            _pendingCharge = false;
+            _pendingChargeAt = -10f;
+            Diag("[JellyChargeGuard]", "pendingCharge timeout clear");
+        }
 
         TickHold();
         SyncPhaseFromAnimator();
@@ -1621,9 +1793,11 @@ public class JellyViewController : MonoBehaviour
         if (!HasAnim)
         {
             _pendingCharge = false;
+            _pendingChargeAt = -10f;
             _phase = Phase.Charge;
             _chargeSfxPlayed = true;
             _chargeStartedAt = Time.time;
+            ArmChargeEnter();
             ResetHoldTimingOnChargeEntry();
             SleepBugAudio.I?.PlayCharge(ChargeDuration);
             // 无动画机：短蓄力后直接起跳
@@ -1632,12 +1806,21 @@ public class JellyViewController : MonoBehaviour
         }
 
         var st = _anim.GetCurrentAnimatorStateInfo(0);
-        if (!st.IsName("Idle") && !IsAnimEntering("Charge")) return;
+        if (!st.IsName("Idle") && !IsAnimEntering("Charge"))
+        {
+            // 动画机既不在 Idle 也未进入 Charge：清掉残留待蓄力，避免后续幽灵触发
+            _pendingCharge = false;
+            _pendingChargeAt = -10f;
+            Diag("[JellyReject]", "FireGoToCharge silent-return");
+            return;
+        }
 
         _pendingCharge = false;
+        _pendingChargeAt = -10f;
         _phase = Phase.Charge;
         _upStarted = false;
         _chargeStartedAt = Time.time;
+        ArmChargeEnter();
         ResetHoldTimingOnChargeEntry();
         _anim.SetBool(HoldParam, _fingerDown);
         _anim.ResetTrigger(GoParam);
@@ -1668,6 +1851,42 @@ public class JellyViewController : MonoBehaviour
     {
         if (!HasAnim) return;
 
+        if (_cancellingToIdle)
+        {
+            // CancelPress 回 Idle 过渡中：禁止把源状态 Charge/Up 回写成 _phase，否则会永久卡 Idle 动画 + Charge 逻辑
+            if (IsAnimIdleSettled())
+            {
+                _cancellingToIdle = false;
+                _cancellingToIdleAt = -10f;
+                _phase = Phase.Idle;
+                _chargeIdleSince = -1f;
+                return;
+            }
+            if (Time.time - _cancellingToIdleAt >= CancelToIdleTimeout)
+            {
+                Diag("[JellyChargeGuard]", "cancel-to-idle timeout -> Play Idle");
+                _cancellingToIdle = false;
+                _cancellingToIdleAt = -10f;
+                _interruptBlend = false;
+                _pendingCharge = false;
+                _pendingChargeAt = -10f;
+                _upStarted = false;
+                _idleHandoff = false;
+                _holdSuspended = false;
+                _suspendScreenPos = Vector3.zero;
+                _holdResumePending = false;
+                _upReplayPress = false;
+                _upReplayScreenPos = Vector3.zero;
+                _phase = Phase.Idle;
+                _chargeIdleSince = -1f;
+                _anim.ResetTrigger(GoParam);
+                _anim.SetBool(HoldParam, false);
+                _anim.speed = 1f;
+                _anim.Play("Idle", 0, 0f);
+            }
+            return;
+        }
+
         if (_interruptBlend)
         {
             bool inTrans = _anim.IsInTransition(0);
@@ -1675,18 +1894,22 @@ public class JellyViewController : MonoBehaviour
             if (inTrans || curUp)
             {
                 _phase = Phase.Charge;
+                _chargeIdleSince = -1f;
                 // CrossFade 没接上时，硬切回 Charge，避免卡在半截 Up
                 if (curUp && !inTrans && Time.time > _chargeStartedAt + 0.05f)
                     _anim.Play("Charge", 0, 0f);
                 return;
             }
+            Diag("[JellyInterrupt]", "Sync clear interruptBlend");
             _interruptBlend = false;
+            _chargeIdleSince = -1f;
         }
 
         // 点戳本体的 Idle2/Idle3 反应：播放及回 Idle 的融合期间都算 Reaction
         if (IsAnimInOrEntering(ReactionIdle2) || IsAnimInOrEntering(ReactionIdle3))
         {
             _phase = Phase.Reaction;
+            _chargeIdleSince = -1f;
             return;
         }
 
@@ -1696,6 +1919,7 @@ public class JellyViewController : MonoBehaviour
 
         if (inUp)
         {
+            _chargeIdleSince = -1f;
             if (!_upStarted)
                 BeginRise();
             else
@@ -1705,6 +1929,9 @@ public class JellyViewController : MonoBehaviour
 
         if (inCharge)
         {
+            if (_phase != Phase.Charge)
+                _chargeArmedAt = Time.time;
+            _chargeIdleSince = -1f;
             _phase = Phase.Charge;
             if (!_chargeSfxPlayed)
             {
@@ -1713,6 +1940,44 @@ public class JellyViewController : MonoBehaviour
             }
             return;
         }
+
+        if (inIdle && _phase == Phase.Charge)
+        {
+            // Charge 保护期限：仅过渡中/正在进入 Charge/宽限期内保留；Animator 稳定 Idle 超过 0.2s 即复位
+            if (_chargeIdleSince < 0f) _chargeIdleSince = Time.time;
+            if (Time.time - _chargeArmedAt < ChargeIdleGraceSec ||
+                Time.time - _chargeIdleSince < ChargeIdleGraceSec)
+                return;
+            Diag("[JellyChargeGuard]", "charge-idle grace timeout -> reset Idle");
+            _interruptBlend = false;
+            _pendingCharge = false;
+            _pendingChargeAt = -10f;
+            _upStarted = false;
+            _idleHandoff = false;
+            _chargeIdleSince = -1f;
+            _holding = false;
+            ResetChargeTier();
+            _pressAt = -1f;
+            SetHold(false);
+            EndHoldParticles();
+            _phase = Phase.Idle;
+            _anim.ResetTrigger(GoParam);
+            _anim.speed = 1f;
+            // 手指仍按住且本次按压未重试过：允许再排一次 Charge，不永久拒绝
+            if (_fingerDown && !_holdSuspended && !_upReplayPress && !_chargeRetryUsed)
+            {
+                _chargeRetryUsed = true;
+                ArmPendingCharge();
+                _holding = true;
+                _pressAt = Time.time;
+                SetHold(true);
+                Diag("[JellyChargeGuard]", "re-arm pendingCharge retry=1");
+            }
+            return;
+        }
+
+        if (!inIdle)
+            _chargeIdleSince = -1f;
 
         if (inIdle && _phase == Phase.Up && _upStarted)
         {

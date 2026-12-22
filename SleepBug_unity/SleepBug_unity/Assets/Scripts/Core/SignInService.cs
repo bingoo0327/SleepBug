@@ -623,23 +623,59 @@ public static class SignInService
     {
         error = null;
         save = ResolveSave(save);
-        if (save == null || save.Data == null) { error = "存档未就绪"; return null; }
-        if (save.IsRestricted) { error = "存档受限，请联系客服"; return null; }
-        if (_makeupArmed && SleepBugAd.Busy) { error = "补签处理中"; return null; }
+        if (save == null || save.Data == null)
+        {
+            error = "存档未就绪";
+            Debug.Log("[SignIn] BeginMakeupAttempt fail: " + error);
+            return null;
+        }
+        if (save.IsRestricted)
+        {
+            error = "存档受限，请联系客服";
+            Debug.Log("[SignIn] BeginMakeupAttempt fail: " + error);
+            return null;
+        }
+        if (_makeupArmed && SleepBugAd.Busy)
+        {
+            error = "补签处理中";
+            Debug.Log("[SignIn] BeginMakeupAttempt fail: " + error);
+            return null;
+        }
         _makeupArmed = false;
         _makeupArmedId = "";
         int today = TodayKey();
         var st = Refresh(save, today, true);
-        if (st == null) { error = "存档未就绪"; return null; }
+        if (st == null)
+        {
+            error = "存档未就绪";
+            Debug.Log("[SignIn] BeginMakeupAttempt fail: " + error);
+            return null;
+        }
         if (st.blockedCycleStartDay != 0 && st.blockedCycleStartDay == st.cycleStartDay)
         {
             error = "本轮签到状态异常，明天再试";
+            Debug.Log("[SignIn] BeginMakeupAttempt fail: " + error +
+                      " today=" + today + " cycleStart=" + st.cycleStartDay);
             return null;
         }
         int todayIndex = DayIndexFor(st, today);
         int missed = todayIndex >= 1 ? MissedMaskBefore(st.claimedMask, todayIndex) : 0;
-        if (!CanMakeupNow(st, today) || missed == 0) { error = "没有可补签的日期"; return null; }
-        if (st.makeupUsed >= SignInRewardConfig.MaxMakeupPerCycle) { error = "本轮补签次数已用完"; return null; }
+        if (!CanMakeupNow(st, today) || missed == 0)
+        {
+            error = "没有可补签的日期";
+            Debug.Log("[SignIn] BeginMakeupAttempt fail: " + error +
+                      " today=" + today + " todayIndex=" + todayIndex +
+                      " missedMask=" + missed + " timeAnomaly=" + st.timeAnomaly +
+                      " timeBlocked=" + IsTimeBlocked(st, today));
+            return null;
+        }
+        if (st.makeupUsed >= SignInRewardConfig.MaxMakeupPerCycle)
+        {
+            error = "本轮补签次数已用完";
+            Debug.Log("[SignIn] BeginMakeupAttempt fail: " + error +
+                      " makeupUsed=" + st.makeupUsed + "/" + SignInRewardConfig.MaxMakeupPerCycle);
+            return null;
+        }
         if (st.makeupAttemptDay != today)
         {
             st.makeupAttemptDay = today;
@@ -648,6 +684,9 @@ public static class SignInService
         if (st.makeupAttemptCount >= SignInRewardConfig.MaxMakeupAttemptsPerDay)
         {
             error = "今日补签尝试次数已用完";
+            Debug.Log("[SignIn] BeginMakeupAttempt fail: " + error +
+                      " attemptCount=" + st.makeupAttemptCount +
+                      "/" + SignInRewardConfig.MaxMakeupAttemptsPerDay);
             return null;
         }
         st.makeupAttemptCount++;
@@ -655,6 +694,13 @@ public static class SignInService
         _makeupArmedId = Guid.NewGuid().ToString("N");
         save.MarkSignInDirty();
         save.Flush("signin-makeup-attempt");
+        Debug.Log("[SignIn] BeginMakeupAttempt ok requestId=" + _makeupArmedId +
+                  " today=" + today + " todayIndex=" + todayIndex +
+                  " missedMask=" + missed + " missedDay=" + LowestBitDay(missed) +
+                  " makeupUsed=" + st.makeupUsed + "/" + SignInRewardConfig.MaxMakeupPerCycle +
+                  " attemptCount=" + st.makeupAttemptCount +
+                  "/" + SignInRewardConfig.MaxMakeupAttemptsPerDay +
+                  " cycle=" + Mathf.Max(1, st.cycleIndex));
         return _makeupArmedId;
     }
 
@@ -668,17 +714,35 @@ public static class SignInService
 
     public static SignInClaimResult TryMakeup(SleepBugSave save = null, string requestId = null)
     {
-        if (_claiming) return new SignInClaimResult { Error = "补签处理中" };
+        if (_claiming)
+        {
+            Debug.Log("[SignIn] TryMakeup fail: 补签处理中 requestId=" + (requestId ?? "null"));
+            return new SignInClaimResult { Error = "补签处理中" };
+        }
         _claiming = true;
         try
         {
             save = ResolveSave(save);
             var fail = new SignInClaimResult();
-            if (save == null || save.Data == null) { fail.Error = "存档未就绪"; return fail; }
-            if (save.IsRestricted) { fail.Error = "存档受限，请联系客服"; return fail; }
+            if (save == null || save.Data == null)
+            {
+                fail.Error = "存档未就绪";
+                Debug.Log("[SignIn] TryMakeup fail: " + fail.Error + " requestId=" + (requestId ?? "null"));
+                return fail;
+            }
+            if (save.IsRestricted)
+            {
+                fail.Error = "存档受限，请联系客服";
+                Debug.Log("[SignIn] TryMakeup fail: " + fail.Error + " requestId=" + (requestId ?? "null"));
+                return fail;
+            }
             if (!_makeupArmed || string.IsNullOrEmpty(requestId) || requestId != _makeupArmedId)
             {
                 fail.Error = "补签请求已失效，请重新观看广告";
+                Debug.Log("[SignIn] TryMakeup fail: " + fail.Error +
+                          " armed=" + _makeupArmed +
+                          " requestId=" + (requestId ?? "null") +
+                          " armedId=" + (_makeupArmedId ?? ""));
                 return fail;
             }
             _makeupArmed = false;
@@ -686,21 +750,56 @@ public static class SignInService
 
             int today = TodayKey();
             var st = Refresh(save, today, true);
-            if (st == null) { fail.Error = "存档未就绪"; return fail; }
+            if (st == null)
+            {
+                fail.Error = "存档未就绪";
+                Debug.Log("[SignIn] TryMakeup fail: " + fail.Error + " requestId=" + requestId);
+                return fail;
+            }
             if (st.blockedCycleStartDay != 0 && st.blockedCycleStartDay == st.cycleStartDay)
             {
-                fail.Error = "本轮签到状态异常，明天再试"; return fail;
+                fail.Error = "本轮签到状态异常，明天再试";
+                Debug.Log("[SignIn] TryMakeup fail: " + fail.Error +
+                          " requestId=" + requestId + " today=" + today +
+                          " cycleStart=" + st.cycleStartDay);
+                return fail;
             }
-            if (!CanMakeupNow(st, today)) { fail.Error = "时间异常，暂不能补签"; return fail; }
+            if (!CanMakeupNow(st, today))
+            {
+                fail.Error = "时间异常，暂不能补签";
+                Debug.Log("[SignIn] TryMakeup fail: " + fail.Error +
+                          " requestId=" + requestId + " today=" + today +
+                          " timeAnomaly=" + st.timeAnomaly +
+                          " timeBlocked=" + IsTimeBlocked(st, today));
+                return fail;
+            }
 
             int todayIndex = DayIndexFor(st, today);
-            if (todayIndex < 1) { fail.Error = "本轮已结束"; return fail; }
+            if (todayIndex < 1)
+            {
+                fail.Error = "本轮已结束";
+                Debug.Log("[SignIn] TryMakeup fail: " + fail.Error +
+                          " requestId=" + requestId + " today=" + today +
+                          " cycleStart=" + st.cycleStartDay + " cycle=" + Mathf.Max(1, st.cycleIndex));
+                return fail;
+            }
             int missed = MissedMaskBefore(st.claimedMask, todayIndex);
             int missedDay = LowestBitDay(missed);
-            if (missedDay <= 0) { fail.Error = "没有可补签的日期"; return fail; }
+            if (missedDay <= 0)
+            {
+                fail.Error = "没有可补签的日期";
+                Debug.Log("[SignIn] TryMakeup fail: " + fail.Error +
+                          " requestId=" + requestId + " todayIndex=" + todayIndex +
+                          " claimedMask=" + st.claimedMask);
+                return fail;
+            }
             if (st.makeupUsed >= SignInRewardConfig.MaxMakeupPerCycle)
             {
-                fail.Error = "本轮补签次数已用完"; return fail;
+                fail.Error = "本轮补签次数已用完";
+                Debug.Log("[SignIn] TryMakeup fail: " + fail.Error +
+                          " requestId=" + requestId + " makeupUsed=" + st.makeupUsed +
+                          "/" + SignInRewardConfig.MaxMakeupPerCycle);
+                return fail;
             }
 
             string pkey = ProcessKey(st, st.cycleStartDay, missedDay);
@@ -710,6 +809,8 @@ public static class SignInService
                 var copy = existingCopy(prior);
                 copy.AlreadyClaimed = true;
                 copy.NewlyGranted = false;
+                Debug.Log("[SignIn] TryMakeup already-claimed(process-cache) requestId=" + requestId +
+                          " day=" + missedDay + " cycle=" + Mathf.Max(1, st.cycleIndex));
                 return copy;
             }
             var existing = st.FindClaim(st.cycleStartDay, missedDay);
@@ -720,13 +821,27 @@ public static class SignInService
                     Flag(st, SignInState.IntegrityHistory);
                     st.blockedCycleStartDay = st.cycleStartDay;
                     save.MarkSignInDirty();
-                    fail.Error = "签到记录异常，请联系客服"; return fail;
+                    fail.Error = "签到记录异常，请联系客服";
+                    Debug.Log("[SignIn] TryMakeup fail: " + fail.Error +
+                              " requestId=" + requestId + " day=" + missedDay +
+                              " claimedMask=" + st.claimedMask +
+                              " hasRecord=false");
+                    return fail;
                 }
+                Debug.Log("[SignIn] TryMakeup already-claimed(existing) requestId=" + requestId +
+                          " day=" + missedDay + " cycle=" + Mathf.Max(1, st.cycleIndex));
                 return ExistingResult(st, existing);
             }
 
             var tier = SignInRewardConfig.ResolveTier(missedDay, st.cycleIndex);
-            if (tier == null) { fail.Error = "奖励配置缺失"; return fail; }
+            if (tier == null)
+            {
+                fail.Error = "奖励配置缺失";
+                Debug.Log("[SignIn] TryMakeup fail: " + fail.Error +
+                          " requestId=" + requestId + " day=" + missedDay +
+                          " cycle=" + st.cycleIndex);
+                return fail;
+            }
 
             var rec = new SignInClaimRecord
             {
@@ -751,6 +866,13 @@ public static class SignInService
 
             var result = GrantTier(save, st, tier, missedDay, makeup: true, today: today, requestId: requestId);
             Remember(pkey, result);
+            Debug.Log("[SignIn] TryMakeup success requestId=" + requestId +
+                      " day=" + missedDay + " cycle=" + Mathf.Max(1, st.cycleIndex) +
+                      " makeupUsed=" + st.makeupUsed + "/" + SignInRewardConfig.MaxMakeupPerCycle +
+                      " claimedMask=" + st.claimedMask +
+                      " rewardType=" + (result.RewardTypeKey ?? "") +
+                      " newlyGranted=" + result.NewlyGranted +
+                      " cycleComplete=" + result.CycleComplete);
             return result;
         }
         finally

@@ -109,11 +109,7 @@ public class InputHandler : MonoBehaviour
             }
 
             if (_jelly != null && _jellyStarted)
-            {
-                float meters = _jelly.ReleaseHold();
-                if (meters > 0f)
-                    _drift.AddDepth(meters);
-            }
+                _jelly.ReleaseHold();
             _jellyStarted = false;
             return;
         }
@@ -127,11 +123,7 @@ public class InputHandler : MonoBehaviour
                 _pressing = false;
                 _lostFrames = 0;
                 if (!_onTrash && _jellyStarted && _jelly != null)
-                {
-                    float meters = _jelly.ReleaseHold();
-                    if (meters > 0f)
-                        _drift.AddDepth(meters);
-                }
+                    _jelly.ReleaseHold();
                 _onTrash = false;
                 _jellyStarted = false;
             }

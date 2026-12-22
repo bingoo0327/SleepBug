@@ -50,7 +50,7 @@ public static class CannonballTool
     [MenuItem("SleepBug/角色/上架/Cannonball 炮口", false, 9)]
     public static void MenuSetupAll()
     {
-        SetupAll(true);
+        SetupAll(true, true);
     }
 
     [MenuItem("SleepBug/角色/修复 Rig/Cannonball", false, 10)]
@@ -78,7 +78,7 @@ public static class CannonballTool
         }
     }
 
-    public static void SetupAll(bool log)
+    public static void SetupAll(bool log, bool rebuildExistingClips = true)
     {
         EnsureFolder(Runtime);
         EnsureGelMaterial(log);
@@ -90,11 +90,11 @@ public static class CannonballTool
         PrepareAnimFbx(UpFbx, log);
         AssetDatabase.Refresh();
 
-        var idle = ExtractFromFbx(IdleFbx, IdleAnim, true, log);
-        var charge = ExtractFromFbx(ChargeFbx, ChargeAnim, false, log);
-        var up = ExtractFromFbx(UpFbx, UpAnim, false, log);
-        var idle2 = ExtractOptionalFromFbx(Idle2Fbx, Idle2Anim, log);
-        var idle3 = ExtractOptionalFromFbx(Idle3Fbx, Idle3Anim, log);
+        var idle = ExtractFromFbx(IdleFbx, IdleAnim, true, log, rebuildExistingClips);
+        var charge = ExtractFromFbx(ChargeFbx, ChargeAnim, false, log, rebuildExistingClips);
+        var up = ExtractFromFbx(UpFbx, UpAnim, false, log, rebuildExistingClips);
+        var idle2 = ExtractOptionalFromFbx(Idle2Fbx, Idle2Anim, log, rebuildExistingClips);
+        var idle3 = ExtractOptionalFromFbx(Idle3Fbx, Idle3Anim, log, rebuildExistingClips);
         if (idle == null || charge == null || up == null)
         {
             if (log) Debug.LogError("Cannonball Clip 提取失败，请确认三份 FBX 已勾选 Import Animation。");
@@ -292,7 +292,8 @@ public static class CannonballTool
         }
     }
 
-    static AnimationClip ExtractFromFbx(string fbxPath, string animPath, bool loop, bool log)
+    static AnimationClip ExtractFromFbx(string fbxPath, string animPath, bool loop, bool log,
+        bool rebuildExistingClips)
     {
         var src = AssetDatabase.LoadAllAssetsAtPath(fbxPath)
             .OfType<AnimationClip>()
@@ -312,6 +313,15 @@ public static class CannonballTool
         var existing = AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
         if (existing != null)
         {
+            if (!rebuildExistingClips)
+            {
+                // 打包链路沿用现有 .anim（如 Python 瘦身版），不覆盖曲线数据。
+                AlignClipPathsToModel(existing);
+                ApplyClipSettings(existing, loop);
+                EditorUtility.SetDirty(existing);
+                UnityEngine.Object.DestroyImmediate(copy);
+                return existing;
+            }
             EditorUtility.CopySerialized(copy, existing);
             existing.name = copy.name;
             existing.frameRate = 30f;
@@ -330,7 +340,8 @@ public static class CannonballTool
     /// 可选待机 FBX（Idle2/Idle3）：缺失时静默跳过，不阻断三态接入。
     /// 已有同路径 .anim 时沿用，便于美术分批交付。
     /// </summary>
-    static AnimationClip ExtractOptionalFromFbx(string fbxPath, string animPath, bool log)
+    static AnimationClip ExtractOptionalFromFbx(string fbxPath, string animPath, bool log,
+        bool rebuildExistingClips)
     {
         if (AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath) == null)
         {
@@ -338,7 +349,7 @@ public static class CannonballTool
             return AssetDatabase.LoadAssetAtPath<AnimationClip>(animPath);
         }
         PrepareAnimFbx(fbxPath, log);
-        return ExtractFromFbx(fbxPath, animPath, false, log);
+        return ExtractFromFbx(fbxPath, animPath, false, log, rebuildExistingClips);
     }
 
     static void SetLoop(AnimationClip clip, bool loop)
@@ -360,6 +371,19 @@ public static class CannonballTool
         else if (lastKey > 0.05f && settings.stopTime > lastKey + 0.05f)
             settings.stopTime = lastKey;
         AnimationUtility.SetAnimationClipSettings(clip, settings);
+        DisableHighQualityCurve(clip);
+        EditorUtility.SetDirty(clip);
+    }
+
+    /// <summary>关闭独立 clip 的高质量曲线切线权重标记（不删键、不改采样率/形态）。</summary>
+    static void DisableHighQualityCurve(AnimationClip clip)
+    {
+        if (clip == null) return;
+        var so = new SerializedObject(clip);
+        var hq = so.FindProperty("m_UseHighQualityCurve");
+        if (hq == null || !hq.boolValue) return;
+        hq.boolValue = false;
+        so.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(clip);
     }
 

@@ -562,9 +562,14 @@ public class SignInPanel : MonoBehaviour
 
     void OnMakeupClicked()
     {
-        if (UiModalHost.IsBusy) return;
+        if (UiModalHost.IsBusy)
+        {
+            Debug.Log("[SignIn] OnMakeupClicked ignored: modal-busy");
+            return;
+        }
         if (SleepBugAd.Busy)
         {
+            Debug.Log("[SignIn] OnMakeupClicked ignored: ad-busy reason=" + SleepBugAd.ReasonSignInMakeup);
             _feedback = "广告加载中，请稍后再试";
             RefreshAll();
             return;
@@ -572,6 +577,10 @@ public class SignInPanel : MonoBehaviour
         var snap = SignInService.GetSnapshot();
         if (!snap.CanMakeup)
         {
+            Debug.Log("[SignIn] OnMakeupClicked rejected: cannot-makeup makeupUsed=" + snap.MakeupUsed +
+                      "/" + snap.MakeupMax + " missedDay=" + snap.MissedDayIndex +
+                      " restricted=" + snap.Restricted + " timeBlocked=" + snap.TimeBlocked +
+                      " broken=" + snap.Broken);
             _feedback = snap.MakeupUsed >= snap.MakeupMax ? "本轮补签次数已用完" : "没有可补签的日期";
             RefreshAll();
             return;
@@ -580,21 +589,38 @@ public class SignInPanel : MonoBehaviour
         string requestId = SignInService.BeginMakeupAttempt(null, out beginError);
         if (string.IsNullOrEmpty(requestId))
         {
+            Debug.Log("[SignIn] OnMakeupClicked BeginMakeupAttempt failed: " +
+                      (string.IsNullOrEmpty(beginError) ? "unknown" : beginError));
             _feedback = string.IsNullOrEmpty(beginError) ? "补签失败，请稍后再试" : beginError;
             RefreshAll();
             return;
         }
+        Debug.Log("[SignIn] OnMakeupClicked start ad reason=" + SleepBugAd.ReasonSignInMakeup +
+                  " requestId=" + requestId);
         // 补签只走激励视频；回调票据由广告封装校验并一次性消费，业务侧再校验本次预约。
         SleepBugAd.ShowRewarded(SleepBugAd.ReasonSignInMakeup, (ok, nonce) =>
         {
+            Debug.Log("[SignIn] makeup ad callback ok=" + ok + " nonce=" + (nonce ?? "null") +
+                      " requestId=" + requestId);
             if (!ok || string.IsNullOrEmpty(nonce))
             {
                 SignInService.CancelMakeupAttempt(requestId);
+                Debug.Log("[SignIn] makeup cancelled(未看完/无票据) ok=" + ok +
+                          " nonce=" + (nonce ?? "null") + " requestId=" + requestId);
                 _feedback = "需要看完整支广告才能补签";
                 RefreshAll();
                 return;
             }
+            Debug.Log("[SignIn] TryMakeup begin requestId=" + requestId + " nonce=" + nonce);
             var res = SignInService.TryMakeup(null, requestId);
+            Debug.Log("[SignIn] TryMakeup result success=" + res.Success +
+                      " alreadyClaimed=" + res.AlreadyClaimed +
+                      " newlyGranted=" + res.NewlyGranted +
+                      " day=" + res.DayIndex + " cycle=" + res.CycleIndex +
+                      " rewardType=" + (res.RewardTypeKey ?? "") +
+                      " rewardName=" + (res.RewardName ?? "") +
+                      " error=" + (res.Error ?? "") +
+                      " requestId=" + requestId);
             if (!res.Success)
             {
                 _feedback = string.IsNullOrEmpty(res.Error) ? "补签失败，请稍后再试" : res.Error;
