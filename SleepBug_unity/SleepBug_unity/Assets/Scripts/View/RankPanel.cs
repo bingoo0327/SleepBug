@@ -54,6 +54,15 @@ public class RankPanel : MonoBehaviour
     public const string TxtMilestoneNewWeek = "新的一周，重新上浮";
     public const string TxtNicknameLink = "（去设置修改昵称）";
     const string NicknameLinkName = "NicknameLink";
+    // 改名入口：卡外下方一行（独立 Button，挂内容根）
+    const float NicknameLinkWidthDesign = 150f;
+    const float NicknameLinkHeightDesign = 20f;
+    const int NicknameLinkFontDesign = 13;
+    const float NicknameLinkBottomDesign = 4f;  // 入口底边距内容底
+    const float MyCardBottomDesign = 30f;       // 卡底 = 入口顶(24) + 间距 6；卡顶 102 < ListBottom 104
+    // 自身行高亮与分隔线 Sep 对齐的几何（每侧缩进 / 上下内缩）
+    const float RowSideInsetDesign = 8f;
+    const float RowPlateVInsetDesign = 2f;
 
     static RankPanel _instance;
 
@@ -514,7 +523,7 @@ public class RankPanel : MonoBehaviour
         card.transform.SetParent(rt, false);
         var cardRt = card.AddComponent<RectTransform>();
         UiSlices.Anchor(cardRt, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(0f, UiSlices.D(12f)), UiSlices.Ds(312f, 72f));
+            new Vector2(0f, UiSlices.D(MyCardBottomDesign)), UiSlices.Ds(312f, 72f));
         var cardHit = card.AddComponent<Image>();
         cardHit.sprite = UiSlices.White();
         cardHit.color = new Color(1f, 1f, 1f, 0.001f);
@@ -1049,12 +1058,18 @@ public class RankPanel : MonoBehaviour
         if (isMe)
         {
             var selfPlate = UiOpenStyle.AddFlatPlate(rt, "SelfPlate", new Color(0.2f, 0.42f, 0.5f, 0.18f));
-            Stretch(selfPlate.rectTransform);
+            var prt = selfPlate.rectTransform;
+            prt.anchorMin = Vector2.zero;
+            prt.anchorMax = Vector2.one;
+            prt.pivot = new Vector2(0.5f, 0.5f);
+            // 与 Sep 同一套栏框：左右缩进一致，上下内缩，不顶到相邻行
+            prt.offsetMin = new Vector2(UiSlices.D(RowSideInsetDesign), UiSlices.D(RowPlateVInsetDesign));
+            prt.offsetMax = new Vector2(-UiSlices.D(RowSideInsetDesign), -UiSlices.D(RowPlateVInsetDesign));
             selfPlate.raycastTarget = false;
         }
 
-        // 自己行字号 +2 设计 px（13 → 15），其余行保持 13 不变
-        int rowTextSize = isMe ? 15 : 13;
+        // 自己行字号 16 设计 px（原 15），其余行保持 13 不变
+        int rowTextSize = isMe ? 16 : 13;
 
         var rankT = MakeLabel(rt, "Rank", "第 " + rank + " 名", rowTextSize, FontStyle.Bold, TextAnchor.MiddleLeft,
             new Vector2(0f, 0.5f), new Vector2(UiSlices.D(10f), 0f), UiSlices.Ds(72f, 30f));
@@ -1112,7 +1127,7 @@ public class RankPanel : MonoBehaviour
         srt.anchorMax = new Vector2(1f, 0f);
         srt.pivot = new Vector2(0.5f, 0f);
         srt.anchoredPosition = new Vector2(0f, 0f);
-        srt.sizeDelta = new Vector2(-UiSlices.D(16f), Mathf.Max(1f, UiSlices.D(1f)));
+        srt.sizeDelta = new Vector2(-UiSlices.D(RowSideInsetDesign * 2f), Mathf.Max(1f, UiSlices.D(1f)));
         return go;
     }
 
@@ -1185,37 +1200,47 @@ public class RankPanel : MonoBehaviour
     }
 
     /// <summary>
-    /// 我的卡内右下角「（去设置修改昵称）」小字入口。独立 Button 置于卡 Image 之上，
-    /// 点击由子级 Button 消费，不会触发卡片定位自身行。与是否上榜无关，始终展示。
-    /// 运行时创建（Prefab 未烘焙也可用），幂等：已存在则只重绑事件。
+    /// 我的卡正下方一行「（去设置修改昵称）」入口。挂内容根（与 MyCard 同级），不再是卡内子元素，
+    /// 命中区与 myCardButton 不重叠：点入口只走改名跳转，点卡片只定位自身行。与是否上榜无关，始终展示。
+    /// 同时把卡上移到入口之上（卡底 30 设计 px），保证入口不被 ContentBottom 裁切。
+    /// 运行时创建（Prefab 未烘焙也可用），幂等：已存在则只重绑事件；旧版卡内入口残留会被移除。
     /// </summary>
     void EnsureNicknameEditLink(RankContentView c)
     {
         if (c == null) return;
+        var root = c.transform as RectTransform;
         var cardRt = c.transform.Find("MyCard") as RectTransform;
-        if (cardRt == null) return;
+        if (root == null || cardRt == null) return;
 
-        var linkTf = cardRt.Find(NicknameLinkName) as RectTransform;
+        var cardPos = cardRt.anchoredPosition;
+        cardPos.y = UiSlices.D(MyCardBottomDesign);
+        cardRt.anchoredPosition = cardPos;
+
+        var oldLink = cardRt.Find(NicknameLinkName);
+        if (oldLink != null) Object.Destroy(oldLink.gameObject);
+
+        var linkTf = root.Find(NicknameLinkName) as RectTransform;
         if (linkTf == null)
         {
             var linkGo = new GameObject(NicknameLinkName);
-            linkGo.transform.SetParent(cardRt, false);
+            linkGo.transform.SetParent(root, false);
             linkTf = linkGo.AddComponent<RectTransform>();
-            UiSlices.Anchor(linkTf, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(-UiSlices.D(12f), UiSlices.D(6f)), UiSlices.Ds(112f, 18f));
+            UiSlices.Anchor(linkTf, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, UiSlices.D(NicknameLinkBottomDesign)),
+                UiSlices.Ds(NicknameLinkWidthDesign, NicknameLinkHeightDesign));
             var hit = linkGo.AddComponent<Image>();
             hit.sprite = UiSlices.White();
             hit.color = new Color(1f, 1f, 1f, 0.001f);
             linkGo.AddComponent<Button>().transition = Selectable.Transition.None;
 
-            var label = MakeLabel(linkTf, "Label", TxtNicknameLink, 11, FontStyle.Normal,
-                TextAnchor.MiddleRight, new Vector2(1f, 0.5f), Vector2.zero, UiSlices.Ds(112f, 18f));
-            label.color = new Color(0.66f, 0.8f, 0.88f, 0.95f);
+            var label = MakeLabel(linkTf, "Label", TxtNicknameLink, NicknameLinkFontDesign, FontStyle.Normal,
+                TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), Vector2.zero,
+                UiSlices.Ds(NicknameLinkWidthDesign, NicknameLinkHeightDesign));
+            label.color = new Color(0.72f, 0.86f, 0.94f, 0.98f);
         }
 
         var linkBtn = linkTf.GetComponent<Button>();
         var hitImg = linkTf.GetComponent<Image>();
-        // EnsureMyCardButton 会把卡内子图形的 raycast 全部关掉，这里在其之后恢复入口自身的命中。
         if (hitImg != null) hitImg.raycastTarget = true;
         if (linkBtn != null) BindTab(linkBtn, OnNicknameEditLinkClicked);
     }
