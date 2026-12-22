@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -6,6 +7,10 @@ using UnityEngine.UI;
 /// </summary>
 public class SettingsPanel : MonoBehaviour
 {
+    // 等待旧壳（排行榜）收起动画的上限 / 等待资料回包的上限（ProfileServer 超时为 10s，留余量）
+    const float ShellCloseWaitSeconds = 2f;
+    const float ProfileWaitSeconds = 12f;
+
     static SettingsPanel _instance;
 
     SettingsContentView _content;
@@ -13,6 +18,8 @@ public class SettingsPanel : MonoBehaviour
     bool _editing;
     bool _submitting;
     int _pageToken;
+    bool _profileFetched;   // 本次打开后 FetchProfile 是否已回包（含失败回落缓存）
+    bool _jumpPending;      // 排行榜「去修改昵称」跳转等待中
 
     public static bool IsOpen => UiModalHost.CurrentId == "settings";
 
@@ -25,6 +32,59 @@ public class SettingsPanel : MonoBehaviour
         }
         _instance.Show();
     }
+
+    /// <summary>
+    /// 排行榜入口：打开设置，待资料回包（_profile 就绪）后直接展开昵称编辑条并弹键盘。
+    /// 复用 OnModifyNicknameClicked 同一条键盘/提交链路；重复调用在等待中时忽略。
+    /// </summary>
+    public static void OpenAndEditNickname()
+    {
+        if (_instance == null)
+        {
+            var host = new GameObject("SettingsPanelHost");
+            _instance = host.AddComponent<SettingsPanel>();
+        }
+        if (_instance._jumpPending) return;
+        _instance._jumpPending = true;
+        _instance.StartCoroutine(_instance.CoOpenAndEditNickname());
+    }
+
+    IEnumerator CoOpenAndEditNickname()
+    {
+        // 排行榜刚 Close：旧壳收起动画未结束前不开新壳，避免两层叠显与 HUD 闪动
+        float guard = Time.unscaledTime + ShellCloseWaitSeconds;
+        while (UiModalShellAnim.IsBusy && Time.unscaledTime < guard) yield return null;
+        if (!_jumpPending) yield break;
+
+        _profileFetched = false;
+        Show();
+        int token = _pageToken;
+
+        float deadline = Time.unscaledTime + ProfileWaitSeconds;
+        while (token == _pageToken && !IsProfileEditReady() && Time.unscaledTime < deadline)
+            yield return null;
+        // 期间已关闭/重开：CancelProfileInteraction 已清 _jumpPending，直接退出
+        if (token != _pageToken) yield break;
+        _jumpPending = false;
+
+        if (_content == null || _content.profileSection == null) yield break;
+        var section = _content.profileSection;
+        if (_editing || _submitting) yield break;
+
+        if (!_profileFetched)
+        {
+            // 回包超时兜底：仅当本地缓存里有合法昵称时才用它作 initial；否则不弹键盘，绝不用空值覆盖已有昵称
+            string normalized, error;
+            if (!ProfileServer.ValidateNickname(_profile.nickname, out normalized, out error))
+            {
+                section.SetFeedback("资料还在加载，请稍后再点修改", true);
+                yield break;
+            }
+        }
+        BeginNicknameEdit(section);
+    }
+
+    bool IsProfileEditReady() => _profileFetched && _content != null && _content.profileSection != null;
 
     public static void Close()
     {
@@ -78,6 +138,7 @@ public class SettingsPanel : MonoBehaviour
     {
         _editing = false;
         _submitting = false;
+        _jumpPending = false;
         _pageToken++;
         SleepBugNativeUi.CancelKeyboard();
         if (_content != null && _content.profileSection != null)
@@ -298,6 +359,7 @@ public class SettingsPanel : MonoBehaviour
         {
             if (token != _pageToken) return;
             _profile = res;
+            _profileFetched = true;
             if (_content != null) RefreshProfileView(_content);
         });
     }
@@ -306,8 +368,12 @@ public class SettingsPanel : MonoBehaviour
     {
         if (_content == null || _content.profileSection == null) return;
         if (_submitting) return;
-        var section = _content.profileSection;
+        BeginNicknameEdit(_content.profileSection);
+    }
 
+    void BeginNicknameEdit(ProfileSectionView section)
+    {
+        if (section == null) return;
         string initial;
         if (section.IsEditing)
         {

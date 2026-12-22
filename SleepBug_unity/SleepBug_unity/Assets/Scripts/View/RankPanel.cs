@@ -52,6 +52,8 @@ public class RankPanel : MonoBehaviour
     public const string TxtMilestoneOverpass = "你超过了一位好友";
     public const string TxtMilestoneTop1 = "你现在是好友里浮得最深的";
     public const string TxtMilestoneNewWeek = "新的一周，重新上浮";
+    public const string TxtNicknameLink = "（去设置修改昵称）";
+    const string NicknameLinkName = "NicknameLink";
 
     static RankPanel _instance;
 
@@ -225,6 +227,7 @@ public class RankPanel : MonoBehaviour
         c.weekTabUnderline = EnsureTabUnderline(c.weekTab);
         c.monthTabUnderline = EnsureTabUnderline(c.monthTab);
         c.myCardButton = EnsureMyCardButton(c);
+        EnsureNicknameEditLink(c);
 
         // 一期只做总榜：隐藏日/周周期 Tab（纯表现，逻辑上固定 RankPeriod.Total）。
         if (c.dayTab != null) c.dayTab.gameObject.SetActive(false);
@@ -1042,11 +1045,27 @@ public class RankPanel : MonoBehaviour
         else le.flexibleWidth = 1f;
         rt.sizeDelta = new Vector2(w, h);
 
-        var rankT = MakeLabel(rt, "Rank", "第 " + rank + " 名", 13, FontStyle.Bold, TextAnchor.MiddleLeft,
+        // 自己行：淡青蓝高亮底（先建，置于文字之下）
+        if (isMe)
+        {
+            var selfPlate = UiOpenStyle.AddFlatPlate(rt, "SelfPlate", new Color(0.2f, 0.42f, 0.5f, 0.18f));
+            Stretch(selfPlate.rectTransform);
+            selfPlate.raycastTarget = false;
+        }
+
+        // 自己行字号 +2 设计 px（13 → 15），其余行保持 13 不变
+        int rowTextSize = isMe ? 15 : 13;
+
+        var rankT = MakeLabel(rt, "Rank", "第 " + rank + " 名", rowTextSize, FontStyle.Bold, TextAnchor.MiddleLeft,
             new Vector2(0f, 0.5f), new Vector2(UiSlices.D(10f), 0f), UiSlices.Ds(72f, 30f));
-        rankT.color = rank <= 3
-            ? new Color(0.78f, 0.725f, 0.522f, 0.95f)
-            : new Color(0.72f, 0.86f, 0.94f, 0.85f);
+        if (isMe)
+            rankT.color = rank <= 3
+                ? new Color(0.92f, 0.86f, 0.62f, 1f)
+                : new Color(0.91f, 0.957f, 1f, 0.98f);
+        else
+            rankT.color = rank <= 3
+                ? new Color(0.78f, 0.725f, 0.522f, 0.95f)
+                : new Color(0.72f, 0.86f, 0.94f, 0.85f);
 
         // 头像位：URL 为空或加载失败时保留首字占位兜底。
         var avatarGo = new GameObject("Avatar");
@@ -1070,19 +1089,21 @@ public class RankPanel : MonoBehaviour
         if (!string.IsNullOrEmpty(avatarUrl))
             BeginLoadAvatar(avatarUrl, avatarRaw, avatarInitial);
 
+        // 自己行昵称框略加宽（同行内，15 号字 + 「（我）」不易换行）；score 框保持不变
         var nameT = MakeLabel(rt, "Name", isMe ? name + "（我）" : name,
-            isMe ? 14 : 13, isMe ? FontStyle.Bold : FontStyle.Normal, TextAnchor.MiddleLeft,
-            new Vector2(0f, 0.5f), new Vector2(UiSlices.D(114f), 0f), UiSlices.Ds(100f, 30f));
+            rowTextSize, isMe ? FontStyle.Bold : FontStyle.Normal, TextAnchor.MiddleLeft,
+            new Vector2(0f, 0.5f), new Vector2(UiSlices.D(114f), 0f),
+            UiSlices.Ds(isMe ? 112f : 100f, 30f));
         nameT.color = isMe
-            ? new Color(0.91f, 0.957f, 1f, 0.98f)
+            ? new Color(0.91f, 0.957f, 1f, 1f)
             : new Color(0.91f, 0.957f, 1f, 0.88f);
 
         var scoreT = MakeLabel(rt, "Score",
             FormatScore(score) + " " + RankBridge.UnitFor(_metric),
-            13, FontStyle.Bold, TextAnchor.MiddleRight,
+            rowTextSize, FontStyle.Bold, TextAnchor.MiddleRight,
             new Vector2(1f, 0.5f), new Vector2(-UiSlices.D(10f), 0f), UiSlices.Ds(110f, 30f));
         scoreT.color = isMe
-            ? new Color(0.5f, 0.9f, 1f, 0.95f)
+            ? new Color(0.5f, 0.9f, 1f, 1f)
             : new Color(0.72f, 0.86f, 0.94f, 0.9f);
 
         var sep = UiOpenStyle.AddFlatPlate(rt, "Sep", new Color(1f, 1f, 1f, 0.12f));
@@ -1161,6 +1182,49 @@ public class RankPanel : MonoBehaviour
         if (_content == null) return;
         // 真机主域服务端列表与编辑器 Stub 共用同一行渲染通路，均可定位自身行。
         ScrollToStubSelfRow();
+    }
+
+    /// <summary>
+    /// 我的卡内右下角「（去设置修改昵称）」小字入口。独立 Button 置于卡 Image 之上，
+    /// 点击由子级 Button 消费，不会触发卡片定位自身行。与是否上榜无关，始终展示。
+    /// 运行时创建（Prefab 未烘焙也可用），幂等：已存在则只重绑事件。
+    /// </summary>
+    void EnsureNicknameEditLink(RankContentView c)
+    {
+        if (c == null) return;
+        var cardRt = c.transform.Find("MyCard") as RectTransform;
+        if (cardRt == null) return;
+
+        var linkTf = cardRt.Find(NicknameLinkName) as RectTransform;
+        if (linkTf == null)
+        {
+            var linkGo = new GameObject(NicknameLinkName);
+            linkGo.transform.SetParent(cardRt, false);
+            linkTf = linkGo.AddComponent<RectTransform>();
+            UiSlices.Anchor(linkTf, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f),
+                new Vector2(-UiSlices.D(12f), UiSlices.D(6f)), UiSlices.Ds(112f, 18f));
+            var hit = linkGo.AddComponent<Image>();
+            hit.sprite = UiSlices.White();
+            hit.color = new Color(1f, 1f, 1f, 0.001f);
+            linkGo.AddComponent<Button>().transition = Selectable.Transition.None;
+
+            var label = MakeLabel(linkTf, "Label", TxtNicknameLink, 11, FontStyle.Normal,
+                TextAnchor.MiddleRight, new Vector2(1f, 0.5f), Vector2.zero, UiSlices.Ds(112f, 18f));
+            label.color = new Color(0.66f, 0.8f, 0.88f, 0.95f);
+        }
+
+        var linkBtn = linkTf.GetComponent<Button>();
+        var hitImg = linkTf.GetComponent<Image>();
+        // EnsureMyCardButton 会把卡内子图形的 raycast 全部关掉，这里在其之后恢复入口自身的命中。
+        if (hitImg != null) hitImg.raycastTarget = true;
+        if (linkBtn != null) BindTab(linkBtn, OnNicknameEditLinkClicked);
+    }
+
+    void OnNicknameEditLinkClicked()
+    {
+        if (_content == null) return;
+        RankPanel.Close();
+        SettingsPanel.OpenAndEditNickname();
     }
 
     void ResetStubScrollTick()
